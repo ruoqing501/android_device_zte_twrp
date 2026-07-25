@@ -1,13 +1,11 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # All rights reserved.
-# Confidential and Proprietary - Qualcomm Technologies, Inc. 
+# Confidential and Proprietary - Qualcomm Technologies, Inc.
 
-service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-service-spu-qti
+# 真机 (NX809J, Android 16) vendor.gatekeeper.is_security_level_spu=0
+# 使用 TrustZone rust 版 gatekeeper,recovery 中常驻,不再做 SPU 判断
+service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-rust-service-qti
     class early_hal
     user root
-    group root
-    disabled
+    group root drmrpc
     seclabel u:r:recovery:s0
-
-on property:vendor.gatekeeper.is_security_level_spu=0
-    enable vendor.gatekeeper_default
