@@ -23,8 +23,8 @@ struct ModelInfo {
 
 // Маппинг устройств на основе реальных SKU плат ZTE / Nubia
 const std::unordered_map<std::string, ModelInfo> kModelInfoMap = {
-    {"NX741J",  {"ZTE",   "Z80_Ultra",       "ZTE",   "Z80 Ultra",       "ZTE-Z80-Ultra"}},
-    {"NX809J",  {"nubia", "RedMagic_11_Pro", "nubia", "RedMagic 11 Pro", "RedMagic-11-Pro"}},
+    {"NX741J",  {"nubia",    "PQ85A01", "nubia", "NX741J", "Nubia-NX741J"}},
+    {"NX809J",  {"REDMAGIC", "NX809J",  "nubia", "NX809J", "Nubia-NX809J"}},
     {"DEFAULT", {"ZTE",   "SM88XX",          "ZTE",   "SM88XX",          "ZTE-SM88XX"}},
 };
 
