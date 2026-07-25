@@ -51,6 +51,10 @@ on init
     setprop sys.usb.configfs 1
    # start vendor.boot-qti
     setprop prepdecrypt.setpatch true
+    # This device is AIDL-only: hwservicemanager disables itself and never
+    # sets hwservicemanager.ready, so sys.boot_completed must be set here,
+    # otherwise keystore2 stays in await_boot_completed and FBE decrypt fails.
+    setprop sys.boot_completed 1
 
 on property:ro.boot.usbcontroller=*
     setprop sys.usb.controller ${ro.boot.usbcontroller}
@@ -76,9 +80,6 @@ on property:twrp.modules.loaded=true
 
 on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
     start prepdecrypt.vendor
-
-on property:hwservicemanager.ready=true
-    setprop sys.boot_completed 1
 
 on property:vendor.sys.listeners.registered=true
     start vendor.keymint-strongbox

@@ -207,6 +207,44 @@ jobs:
             raise SystemExit("events.cpp LED haptics path block not found")
         events.write_text(text.replace(old, new))
         PY
+    - name: Patch Decrypt.cpp diagnostics for NX809J
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("system/vold/Decrypt.cpp")
+        text = p.read_text()
+
+        # 1) report whether the AIDL gatekeeper returned an auth token
+        old1 = '\t\t\t\t\tgkResponse = GKResponse::ok(authToken2AidlVec(rsp.hardwareAuthToken));\n'
+        new1 = old1 + '\t\t\t\t\tprintf("NXDBG: hat_present=%d gk_payload_size=%zu\\n", rsp.hardwareAuthToken.has_value() ? 1 : 0, gkResponse.payload().size());\n'
+        if old1 not in text:
+            raise SystemExit("anchor1 not found")
+        text = text.replace(old1, new1)
+
+        # 2) always log entry of the addAuthToken block
+        old2 = '\t\t\t\tif (gkResponse.payload().size() != 0) {\n'
+        new2 = '\t\t\t\tprintf("NXDBG: token block, payload_size=%zu\\n", gkResponse.payload().size());\n' + old2
+        if old2 not in text:
+            raise SystemExit("anchor2 not found")
+        text = text.replace(old2, new2)
+
+        # 3) log binder result of addAuthToken
+        old3 = '\t\t\t\t\tauto binder_result = service->addAuthToken(authToken);\n'
+        new3 = old3 + '\t\t\t\t\tprintf("NXDBG: addAuthToken isOk=%d\\n", binder_result.isOk() ? 1 : 0);\n'
+        if old3 not in text:
+            raise SystemExit("anchor3 not found")
+        text = text.replace(old3, new3)
+
+        # 4) log keystore2 createOperation failure description
+        old4 = '\t\t\t\tprintf("Begin Operation failed\\n");\n'
+        new4 = old4 + '\t\t\t\tprintf("NXDBG: begin_rc=%s\\n", begin_rc.getDescription().c_str());\n'
+        if old4 not in text:
+            raise SystemExit("anchor4 not found")
+        text = text.replace(old4, new4)
+
+        p.write_text(text)
+        PY
     - name: Generate build info
       run: |
         echo -e "$BUILD_INFO" >> INFO.txt
