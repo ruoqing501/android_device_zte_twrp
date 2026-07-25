@@ -215,9 +215,9 @@ jobs:
         p = Path("system/vold/Decrypt.cpp")
         text = p.read_text()
 
-        # 1) report whether the AIDL gatekeeper returned an auth token
+        # 1) report the gatekeeper auth token mac length (0 means empty token)
         old1 = '\t\t\t\t\tgkResponse = GKResponse::ok(authToken2AidlVec(rsp.hardwareAuthToken));\n'
-        new1 = old1 + '\t\t\t\t\tprintf("NXDBG: hat_present=%d gk_payload_size=%zu\\n", rsp.hardwareAuthToken.has_value() ? 1 : 0, gkResponse.payload().size());\n'
+        new1 = old1 + '\t\t\t\t\tprintf("NXDBG: hat_mac_len=%zu gk_payload_size=%zu\\n", rsp.hardwareAuthToken.mac.size(), gkResponse.payload().size());\n'
         if old1 not in text:
             raise SystemExit("anchor1 not found")
         text = text.replace(old1, new1)
