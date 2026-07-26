@@ -80,14 +80,14 @@ Needs more testing:
 > [!CAUTION]
 > Do not install this TWRP while Magisk or KernelSU modules are active.
 
-Using a userdebug ABL can make installation easier because it enables fastboot access. The `abl_unlock.elf` file is included in this repository.
+Using a userdebug ABL can make installation easier because it enables fastboot access.
 
 To enable fastboot with ZTE Toolbox:
 
 1. Open ZTE Toolbox.
 2. Select option `12`.
 3. Enter the target ABL partition name: `abl_a` or `abl_b`.
-4. Flash the included `abl_unlock.elf` userdebug ABL.
+4. Flash a userdebug ABL image.
 5. Reboot the phone into fastboot:
 
 ```shell
