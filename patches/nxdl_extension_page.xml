@@ -30,19 +30,28 @@
 			<button style="main_button_half_height">
 				<placement x="%center_x%" y="%row9_y%"/>
 				<text>开始下载</text>
-				<action function="cmd">romdl.sh "%tw_rom_url%"</action>
+				<actions>
+					<action function="page">action_page</action>
+					<action function="romdl">%tw_rom_url%</action>
+				</actions>
 			</button>
 
 			<button style="main_button_half_height">
 				<placement x="%indent%" y="%row11_y%"/>
 				<text>HyperOS(NX809J)</text>
-				<action function="cmd">romdl.sh nx809j</action>
+				<actions>
+					<action function="page">action_page</action>
+					<action function="romdl">nx809j</action>
+				</actions>
 			</button>
 
 			<button style="main_button_half_height">
 				<placement x="%center_x%" y="%row11_y%"/>
 				<text>HyperOS(Z80 Ultra)</text>
-				<action function="cmd">romdl.sh z80ultra</action>
+				<actions>
+					<action function="page">action_page</action>
+					<action function="romdl">z80ultra</action>
+				</actions>
 			</button>
 
 			<text style="text_m">

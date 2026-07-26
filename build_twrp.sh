@@ -185,6 +185,61 @@ patch("default timezone guisel",
     'mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0");',
     'mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST-8;");')
 
+
+# 9 下载进度显示:新增 romdl GUI 动作(实时输出 + 进度条)
+patch("romdl action decl",
+    "bootable/recovery/gui/objects.hpp",
+    "\tint terminalcommand(std::string arg);",
+    "\tint terminalcommand(std::string arg);\n\tint romdl(std::string arg);")
+patch("romdl action register",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(terminalcommand);",
+    "\t\tADD_ACTION(terminalcommand);\n\t\tADD_ACTION(romdl);")
+patch("romdl action impl",
+    "bootable/recovery/gui/action.cpp",
+    "int GUIAction::terminalcommand(std::string arg)\n{",
+    """int GUIAction::romdl(std::string arg)
+{
+	int op_status = 0;
+	operation_start("ROM Download");
+	if (arg.empty()) {
+		gui_print("未设置下载地址\\n");
+		operation_end(1);
+		return 0;
+	}
+	if (simulate) {
+		simulate_progress_bar();
+		operation_end(op_status);
+		return 0;
+	}
+	std::string command = "romdl.sh \\"" + arg + "\\" 2>&1";
+	LOGINFO("romdl command: '%s'\\n", command.c_str());
+	FILE* fp = popen(command.c_str(), "r");
+	if (fp == NULL) {
+		gui_print("无法启动下载: %s\\n", strerror(errno));
+		operation_end(1);
+		return 0;
+	}
+	char line[512];
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		gui_print("%s", line);
+		int pct = 0;
+		long got = 0, total = 0;
+		if (sscanf(line, "nxdl: %d%% (%ld/%ld bytes)", &pct, &got, &total) == 3)
+			DataManager::SetValue("ui_progress", pct);
+	}
+	int rc = pclose(fp);
+	if (rc != 0) {
+		op_status = 1;
+	} else {
+		DataManager::SetValue("ui_progress", 100);
+	}
+	operation_end(op_status);
+	return 0;
+}
+
+""" + "int GUIAction::terminalcommand(std::string arg)\n{")
+
 # 8 扩展页:ROM 下载(页面块在设备仓库 patches/ 下,单一来源)
 def nxdl_page():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
