@@ -42,7 +42,8 @@ Works:
 - [X] WPA2-PSK connection
 - [X] DHCP / DNS / internet access from TWRP
 - [X] ROM downloader (Advanced -> Extension): downloads a ROM zip over HTTP/HTTPS
-      to internal storage `Download/`, ready to flash from Install
+      to internal storage `Download/`, ready to flash from Install;
+      `.7z` packages are extracted automatically after download (bundled 7zr)
 - [X] Default language Simplified Chinese, default timezone Asia/Shanghai
 
 Needs more testing:

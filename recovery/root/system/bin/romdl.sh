@@ -42,9 +42,30 @@ echo ""
 nxdl "$URL" "$DEST_DIR/$FNAME"
 RC=$?
 echo ""
-if [ $RC -eq 0 ]; then
-	echo "下载完成,可到 安装 页面选择 $FNAME 刷入"
-else
+if [ $RC -ne 0 ]; then
 	echo "下载失败(rc=$RC)"
+	exit $RC
 fi
-exit $RC
+
+# 7z 包自动解压到同名目录
+case "$FNAME" in
+	*.7z)
+		echo "检测到 7z 压缩包,开始解压..."
+		EXTRACT_DIR="$DEST_DIR/${FNAME%.7z}"
+		mkdir -p "$EXTRACT_DIR"
+		7zr x "$DEST_DIR/$FNAME" -o"$EXTRACT_DIR" -y
+		if [ $? -ne 0 ]; then
+			echo "解压失败"
+			exit 1
+		fi
+		echo ""
+		echo "解压完成:$EXTRACT_DIR"
+		ls "$EXTRACT_DIR"
+		echo ""
+		echo "可到 安装 页面选择解压出的 zip 刷入"
+		;;
+	*)
+		echo "下载完成,可到 安装 页面选择 $FNAME 刷入"
+		;;
+esac
+exit 0

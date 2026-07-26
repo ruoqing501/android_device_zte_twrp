@@ -142,6 +142,11 @@ jobs:
         '''
             bp.write_text(text)
         PY
+    - name: Restore p7zip source
+      run: |
+        if [ ! -d external/p7zip ]; then
+          git clone --depth=1 https://github.com/p7zip-project/p7zip external/p7zip
+        fi
     - name: Patch recovery touch input for NX809J
       run: |
         set -e

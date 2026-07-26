@@ -28,7 +28,8 @@ PRODUCT_USE_DYNAMIC_PARTITIONS := true
 PRODUCT_PACKAGES += \
     fastbootd \
     gktest \
-    nxdl
+    nxdl \
+    7zr
 
 # Wi-Fi
 PRODUCT_PACKAGES += \
