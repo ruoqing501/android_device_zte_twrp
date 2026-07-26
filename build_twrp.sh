@@ -204,6 +204,7 @@ PY
 
 echo "==> [4/5] 加载构建环境"
 source build/envsetup.sh >/dev/null
+export ALLOW_MISSING_DEPENDENCIES=true
 
 echo "==> [5/5] 编译 recoveryimage (-j$JOBS, 最多重试 $RETRIES 次)"
 # soong 偶发 panic/SIGSEGV 时 ninja 已落盘的部分可复用,重试即续建

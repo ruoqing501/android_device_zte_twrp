@@ -31,6 +31,7 @@ flaky failures:
 
 ```shell
 source build/envsetup.sh
+export ALLOW_MISSING_DEPENDENCIES=true
 lunch twrp_sm88XX-bp2a-eng
 m recoveryimage
 ```
