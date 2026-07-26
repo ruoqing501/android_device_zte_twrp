@@ -31,6 +31,10 @@ p7zr_cflags = [
     "-Wno-unused-function",
     "-Wno-sign-compare",
     "-Wno-missing-field-initializers",
+    // CBaseHandle_WFMO in CPP/Windows/Synchronization.h has virtual
+    // functions but a non-virtual destructor (upstream 7-Zip issue);
+    // silence -Werror=non-virtual-dtor from the global -Werror.
+    "-Wno-non-virtual-dtor",
 ]
 
 // fast-lzma2 (bundled in C/fast-lzma2), required by Lzma2Encoder.cpp.
