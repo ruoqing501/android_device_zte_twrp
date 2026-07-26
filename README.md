@@ -31,15 +31,9 @@ flaky failures:
 
 ```shell
 source build/envsetup.sh
-lunch twrp_sm88XX-aosp_current-eng
+lunch twrp_sm88XX-bp2a-eng
 m recoveryimage
 ```
-
-> [!NOTE]
-> If your local tree fails with `panic: Missing config trunk_staging`, its
-> `build/release` is older than CI's; use `lunch twrp_sm88XX-bp2a-eng` instead
-> (matches this tree's BUILD_ID `BP2A.250605.031.A2`). The build script already
-> uses it.
 
 If there is no error, `recovery.img` will be generated at:
 

@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 JOBS="${JOBS:-10}"
-LUNCH_COMBO="twrp_sm88XX-bp2a-eng"   # 本地树没有 trunk_staging,aosp_current 会 panic;bp2a 对应 BUILD_ID BP2A.250605.031.A2
+LUNCH_COMBO="twrp_sm88XX-bp2a-eng"   # 统一使用 bp2a(对应 BUILD_ID BP2A.250605.031.A2)
 DEVICE_DIR="device/zte/sm88XX"
 RETRIES=3
 
