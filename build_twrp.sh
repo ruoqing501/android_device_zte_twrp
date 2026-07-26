@@ -190,13 +190,22 @@ def nxdl_page():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
     block = Path("device/zte/sm88XX/patches/nxdl_extension_page.xml").read_text().strip()
     text = theme.read_text()
-    if 'page name="nxdl_url"' in text:
+    if block in text:
         print("[skip] nxdl extension page")
         return
+    # 删除旧的 extension 页
     start = text.index('<page name="extension">')
     start = text.rindex('\n', 0, start) + 1
     end = text.index('</page>', start) + len('</page>')
-    theme.write_text(text[:start] + block + text[end:])
+    text = text[:start] + text[end:]
+    # 删除旧版补丁留下的 nxdl_url 页
+    if '<page name="nxdl_url">' in text:
+        s2 = text.index('<page name="nxdl_url">')
+        s2 = text.rindex('\n', 0, s2) + 1
+        e2 = text.index('</page>', s2) + len('</page>')
+        text = text[:s2] + text[e2:]
+    text = text[:start] + block + text[start:]
+    theme.write_text(text)
     print("[done] nxdl extension page")
 
 nxdl_page()

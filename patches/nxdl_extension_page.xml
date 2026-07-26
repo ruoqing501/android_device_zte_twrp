@@ -33,13 +33,25 @@
 				<action function="cmd">romdl.sh "%tw_rom_url%"</action>
 			</button>
 
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row11_y%"/>
+				<text>HyperOS(NX809J)</text>
+				<action function="cmd">romdl.sh nx809j</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%center_x%" y="%row11_y%"/>
+				<text>HyperOS(Z80 Ultra)</text>
+				<action function="cmd">romdl.sh z80ultra</action>
+			</button>
+
 			<text style="text_m">
-				<placement x="%indent%" y="%row12_y%"/>
+				<placement x="%indent%" y="%row13_y%"/>
 				<text>文件保存到 内部存储/Download</text>
 			</text>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row13_y%"/>
+				<placement x="%indent%" y="%row14_y%"/>
 				<text>下载完成后到 安装 页面选择刷入</text>
 			</text>
 

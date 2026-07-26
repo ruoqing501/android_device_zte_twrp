@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# romdl.sh <url> - download a ROM zip into internal storage (TWRP 扩展页用)
+# romdl.sh <url|预设名> - 下载 ROM 刷机包到内部存储(TWRP 扩展页用)
+# 预设名: nx809j = RedMagic 11 Pro HyperOS; z80ultra = Z80 Ultra HyperOS
 URL="$1"
 DEST_DIR="/data/media/0/Download"
 
@@ -9,6 +10,12 @@ if [ -z "$URL" ]; then
 fi
 
 case "$URL" in
+	nx809j)
+		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/RedMagic%2011%20%E7%B3%BB%E5%88%97/HyperOS/NX809J_HyperOS_3.0.307.6_A16_7.21.zip?sign=K7dL9PGvIirbd1b0oKPyaB54-KQlK4ZA2euuWlLSwFs=:0"
+		;;
+	z80ultra)
+		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/Nubia%20Z80%20Ultra/HyperOS/NX741J_HyperOS_3.0.307.6_A16_7.21.zip?sign=54g3peMj1_5GmYNKKgn5OQwYDEY-JiY7ELNFc609bXo=:0"
+		;;
 	http://*|https://*) ;;
 	*)
 		echo "错误:地址必须以 http:// 或 https:// 开头"
