@@ -79,6 +79,14 @@ void vendor_load_properties() {
     if (sku.empty()) {
         sku = GetProperty("ro.boot.board_id", "");
     }
+    // This device's bootloader exposes none of the sku props above; the only
+    // reliable identifier in recovery is the boot image's model/device name.
+    if (sku.empty()) {
+        sku = GetProperty("ro.product.bootimage.model", "");
+    }
+    if (sku.empty()) {
+        sku = GetProperty("ro.product.bootimage.device", "");
+    }
     if (sku.empty()) {
         sku = "DEFAULT";
     }
