@@ -66,6 +66,16 @@ on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
+    # qseecomd DrmLibFs (GPFS) serves the gatekeeper/keymint TA files from
+    # /mnt/vendor/persist (see /vendor/etc/gpfspath_oem_config.xml).
+    # TWRP only mounts persist at /persist on demand, so the TA's GPFS
+    # requests fail and gatekeeper verify returns an empty auth token,
+    # breaking FBE synthetic-password unwrap. Mount it here, rw because
+    # the TA updates its throttling state on each verify.
+    wait /dev/block/bootdevice/by-name/persist
+    mkdir /mnt/vendor 0755 root root
+    mkdir /mnt/vendor/persist 0771 root root
+    mount ext4 /dev/block/bootdevice/by-name/persist /mnt/vendor/persist nosuid nodev noatime
    
 on property:twrp.modules.loaded=true
     # Mount firmware
