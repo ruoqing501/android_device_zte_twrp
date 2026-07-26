@@ -1,0 +1,232 @@
+#!/bin/bash
+# NX809J TWRP 本地完整构建脚本(含全部补丁,单文件自给自足)
+#
+# 用法:
+#   ./build_twrp.sh              # 增量构建(默认 -j10,失败自动重试)
+#   ./build_twrp.sh --sync       # 先 repo sync + 拉设备树最新代码再构建
+#   ./build_twrp.sh --clean      # 清 out 全量构建
+#   JOBS=16 ./build_twrp.sh      # 指定并行度
+#
+# 产物: out/target/product/sm88XX/recovery.img
+#       并复制为 out/target/product/sm88XX/TWRP-3.7.1-16-sm88XX-<日期>.img
+
+set -euo pipefail
+cd "$(dirname "$0")"
+
+JOBS="${JOBS:-10}"
+LUNCH_COMBO="twrp_sm88XX-bp2a-eng"   # 本地树没有 trunk_staging,aosp_current 会 panic;bp2a 对应 BUILD_ID BP2A.250605.031.A2
+DEVICE_DIR="device/zte/sm88XX"
+RETRIES=3
+
+DO_SYNC=false
+DO_CLEAN=false
+for arg in "$@"; do
+	case "$arg" in
+		--sync)  DO_SYNC=true ;;
+		--clean) DO_CLEAN=true ;;
+		*) echo "未知参数: $arg"; exit 1 ;;
+	esac
+done
+
+echo "==> [1/5] 同步源码"
+if $DO_SYNC; then
+	repo sync -j"$JOBS" --no-tags
+	git -C "$DEVICE_DIR" pull --rebase
+else
+	echo "    跳过(加 --sync 开启)"
+fi
+
+echo "==> [2/5] 清理"
+if $DO_CLEAN; then
+	rm -rf out
+	echo "    out/ 已删除"
+else
+	echo "    增量构建(加 --clean 全量)"
+fi
+
+echo "==> [3/5] 应用补丁(幂等)"
+
+# wpa_supplicant 源码不在 manifest 里,缺了就克隆
+if [ ! -d external/wpa_supplicant_8 ]; then
+	echo "    克隆 wpa_supplicant 源码..."
+	git clone --depth=1 --branch android-16.0.0_r1 \
+		https://android.googlesource.com/platform/external/wpa_supplicant_8 \
+		external/wpa_supplicant_8
+fi
+
+python3 - <<'PY'
+from pathlib import Path
+
+def patch(name, path, old, new, append=False):
+    """幂等替换补丁:new 已存在则跳过;append=True 时把 new 追加到文件尾。"""
+    p = Path(path)
+    text = p.read_text()
+    if new in text:
+        print(f"[skip] {name}")
+        return
+    if append:
+        p.write_text(text + new)
+        print(f"[done] {name}")
+        return
+    assert old in text, f"{name}: 锚点未找到,源码可能已变更,需要更新补丁"
+    p.write_text(text.replace(old, new))
+    print(f"[done] {name}")
+
+# 1 wpa_supplicant recovery 编译目标
+patch("wpa_supplicant recovery targets",
+    "external/wpa_supplicant_8/wpa_supplicant/Android.bp",
+    None,
+    r'''
+cc_binary {
+    name: "wpa_cli_recovery",
+    recovery: true,
+    srcs: [
+        "wpa_cli.c",
+        "src/common/cli.c",
+        "src/common/wpa_ctrl.c",
+        "src/utils/common.c",
+        "src/utils/edit.c",
+        "src/utils/eloop.c",
+        "src/utils/os_unix.c",
+        "src/utils/wpa_debug.c",
+    ],
+    shared_libs: [
+        "libcutils",
+        "liblog",
+    ],
+    defaults: [
+        "wpa_supplicant_no_aidl_cflags_default",
+        "wpa_supplicant_includes_default",
+    ],
+}
+cc_binary {
+    name: "wpa_supplicant_recovery",
+    recovery: true,
+    shared_libs: [
+        "libc",
+        "libcrypto",
+        "libcutils",
+        "libkeystore-engine-wifi-hidl",
+        "liblog",
+        "libnl",
+        "libssl",
+    ],
+    defaults: [
+        "wpa_supplicant_srcs_default",
+        "wpa_supplicant_no_aidl_cflags_default",
+        "wpa_supplicant_includes_default",
+    ],
+}
+''',
+    append=True)
+
+# 2 触屏:按键事件放行 BTN_TOUCH/BTN_TOOL_FINGER
+patch("touch key events",
+    "bootable/recovery/minuitwrp/events.cpp",
+    "\t// Handle keyboard events, value of 1 indicates key down, 0 indicates key up\n"
+    "\tif (ev->type == EV_KEY) {\n"
+    "\t\treturn 0;\n"
+    "\t}\n",
+    "\t// Handle keyboard events, value of 1 indicates key down, 0 indicates key up\n"
+    "\tif (ev->type == EV_KEY) {\n"
+    "\t\tif (ev->code == BTN_TOUCH || ev->code == BTN_TOOL_FINGER)\n"
+    "\t\t\treturn 1;\n"
+    "\t\treturn 0;\n"
+    "\t}\n")
+
+# 3 触屏:高分屏坐标缩放
+patch("touch coordinate scaling",
+    "bootable/recovery/minuitwrp/events.cpp",
+    "    *x = (p->x - p->xi.minimum) * (fb_width - 1) / (p->xi.maximum - p->xi.minimum);\n"
+    "    *y = (p->y - p->yi.minimum) * (fb_height - 1) / (p->yi.maximum - p->yi.minimum);\n",
+    "    if (p->xi.maximum > fb_width * 4 && p->yi.maximum > fb_height * 4 &&\n"
+    "        p->x >= 0 && p->x < fb_width && p->y >= 0 && p->y < fb_height) {\n"
+    "        *x = p->x;\n"
+    "        *y = p->y;\n"
+    "    } else {\n"
+    "        *x = (p->x - p->xi.minimum) * (fb_width - 1) / (p->xi.maximum - p->xi.minimum);\n"
+    "        *y = (p->y - p->yi.minimum) * (fb_height - 1) / (p->yi.maximum - p->yi.minimum);\n"
+    "    }\n")
+
+# 4 震动:ZTE 马达 sysfs 路径
+patch("haptics sysfs paths",
+    "bootable/recovery/minuitwrp/events.cpp",
+    '#define LEDS_HAPTICS_DURATION_FILE\t"/sys/class/leds/vibrator/duration"\n'
+    '#define LEDS_HAPTICS_ACTIVATE_FILE\t"/sys/class/leds/vibrator/activate"\n',
+    '#define LEDS_HAPTICS_DURATION_FILE\t"/sys/class/leds/zte_vibrator/duration_aw"\n'
+    '#define LEDS_HAPTICS_ACTIVATE_FILE\t"/sys/class/leds/zte_vibrator/activate_aw"\n')
+
+# 5 开机解密:Decrypt_DE 重试 3x2ms -> 500x20ms(等 keymint/gatekeeper HAL 就绪)
+patch("Decrypt_DE boot retry",
+    "bootable/recovery/partition.cpp",
+    "\tint retry_count = 3;\n"
+    "\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n"
+    "\t\tusleep(2000);\n",
+    "\t// keymint/gatekeeper/secretkeeper HALs may still be starting when TWRP\n"
+    "\t// gets here (the keymint TEE channel alone can take seconds). 3x2ms is\n"
+    "\t// not nearly enough; wait up to ~10s so the decrypt page reliably shows.\n"
+    "\tint retry_count = 500;\n"
+    "\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n"
+    "\t\tusleep(20000);\n")
+
+# 6 WLAN 页:日志框下边缘 row16a -> row14a(不再盖住第一排按钮)
+patch("wlan page logbox",
+    "bootable/recovery/gui/theme/common/portrait.xml",
+    '<borderedlogbox toprow="%row3_y%" bottomrow="%row16a_y%"',
+    '<borderedlogbox toprow="%row3_y%" bottomrow="%row14a_y%"')
+
+# 7 默认时区:美国中部 -> 上海(UTC+8,无夏令时)
+patch("default timezone Asia/Shanghai",
+    "bootable/recovery/data.cpp",
+    'mPersist.SetValue(TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0");',
+    'mPersist.SetValue(TW_TIME_ZONE_VAR, "CST-8");')
+patch("default timezone guisel",
+    "bootable/recovery/data.cpp",
+    'mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0");',
+    'mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST-8;");')
+
+# 8 扩展页:ROM 下载(页面块在设备仓库 patches/ 下,单一来源)
+def nxdl_page():
+    theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+    block = Path("device/zte/sm88XX/patches/nxdl_extension_page.xml").read_text().strip()
+    text = theme.read_text()
+    if 'page name="nxdl_url"' in text:
+        print("[skip] nxdl extension page")
+        return
+    start = text.index('<page name="extension">')
+    start = text.rindex('\n', 0, start) + 1
+    end = text.index('</page>', start) + len('</page>')
+    theme.write_text(text[:start] + block + text[end:])
+    print("[done] nxdl extension page")
+
+nxdl_page()
+PY
+
+echo "==> [4/5] 加载构建环境"
+source build/envsetup.sh >/dev/null
+
+echo "==> [5/5] 编译 recoveryimage (-j$JOBS, 最多重试 $RETRIES 次)"
+# soong 偶发 panic/SIGSEGV 时 ninja 已落盘的部分可复用,重试即续建
+rc=1
+for i in $(seq 1 "$RETRIES"); do
+	echo "---- 第 $i 次尝试 ----"
+	if ( lunch "$LUNCH_COMBO" >/dev/null 2>&1 ) && mka -j"$JOBS" recoveryimage; then
+		rc=0
+		break
+	fi
+	echo "    失败,3 秒后重试..."
+	sleep 3
+done
+if [ $rc -ne 0 ]; then
+	echo "构建连续 $RETRIES 次失败,请检查日志;若日志里有 SIGSEGV/panic 且位置随机,先排查宿主机内存/散热"
+	exit 1
+fi
+
+IMG="out/target/product/sm88XX/recovery.img"
+DATED="out/target/product/sm88XX/TWRP-3.7.1-16-sm88XX-$(date +%Y%m%d-%H%M%S).img"
+cp "$IMG" "$DATED"
+
+echo ""
+echo "==> 构建完成"
+echo "    镜像: $IMG"
+echo "    备份: $DATED"

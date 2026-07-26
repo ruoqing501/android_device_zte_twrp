@@ -14,11 +14,32 @@ repo sync
 git clone --depth=1 https://github.com/Coding-BR/android_device_zte_sm88XX-twrp device/zte/sm88XX
 ```
 
+### One-script local build (recommended)
+
+`build_twrp.sh` (in this repo, copy it to the root of the synced tree) applies all
+source patches (wpa_supplicant recovery targets, touch, haptics, Decrypt_DE retry,
+WLAN layout, Asia/Shanghai timezone, ROM download page), builds, and retries on
+flaky failures:
+
+```shell
+./build_twrp.sh           # incremental build (JOBS=10 default, JOBS=8 to lower load)
+./build_twrp.sh --sync    # repo sync + device tree pull first
+./build_twrp.sh --clean   # wipe out/ for a full rebuild
+```
+
+### Manual build
+
 ```shell
 source build/envsetup.sh
 lunch twrp_sm88XX-aosp_current-eng
 m recoveryimage
 ```
+
+> [!NOTE]
+> If your local tree fails with `panic: Missing config trunk_staging`, its
+> `build/release` is older than CI's; use `lunch twrp_sm88XX-bp2a-eng` instead
+> (matches this tree's BUILD_ID `BP2A.250605.031.A2`). The build script already
+> uses it.
 
 If there is no error, `recovery.img` will be generated at:
 
@@ -32,7 +53,7 @@ Works:
 
 - [X] ADB
 - [X] Display
-- [X] Decryption
+- [X] Decryption (PIN / pattern via Gatekeeper + KeyMint + Secretkeeper)
 - [X] Fastbootd
 - [X] Flashing
 - [X] Haptic feedback / vibration
@@ -43,6 +64,9 @@ Works:
 - [X] Wi-Fi
 - [X] WPA2-PSK connection
 - [X] DHCP / DNS / internet access from TWRP
+- [X] ROM downloader (Advanced -> Extension): downloads a ROM zip over HTTP/HTTPS
+      to internal storage `Download/`, ready to flash from Install
+- [X] Default language Simplified Chinese, default timezone Asia/Shanghai
 
 Needs more testing:
 
@@ -113,3 +137,4 @@ If the phone enters a bootloop after installation, open ZTE Toolbox and select o
 - ADB sideload mode was fixed and tested. The host now detects the device as `sideload` after starting sideload from TWRP.
 - Full ZIP sideload installation still needs a harmless test package before marking the complete install flow as fully verified.
 - It is not possible to fix the device fingerprint using TWRP.
+- FBE decryption: persist must be mounted at `/mnt/vendor/persist` (done in `on fs`), otherwise qseecomd's GPFS file service fails and gatekeeper returns an empty auth token. The ROM downloader's TLS verification is disabled (recovery ships no CA store) — verify packages before flashing.
