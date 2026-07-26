@@ -267,14 +267,30 @@ jobs:
             p.write_text(text.replace(old, new))
             print("patched")
         PY
+    - name: Patch WLAN page layout for NX809J
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("bootable/recovery/gui/theme/common/portrait.xml")
+        text = p.read_text()
+        old = '<borderedlogbox toprow="%row3_y%" bottomrow="%row16a_y%"'
+        new = '<borderedlogbox toprow="%row3_y%" bottomrow="%row14a_y%"'
+        if new in text:
+            print("already patched")
+        else:
+            if old not in text:
+                raise SystemExit("wlan borderedlogbox not found")
+            p.write_text(text.replace(old, new))
+            print("patched")
+        PY
     - name: Generate build info
       run: |
         echo -e "$BUILD_INFO" >> INFO.txt
         echo "Change log:" >> INFO.txt
         set +e
         LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null)
-        if [ $? -eq 0 ]; then
-          git log "$LAST_TAG"..HEAD --pretty=format:"- %h-%an: %s" >> INFO.txt
+        if [ $? -eq 0 ]; then          git log "$LAST_TAG"..HEAD --pretty=format:"- %h-%an: %s" >> INFO.txt
         else
           git log --pretty=format:"- %h-%an: %s" >> INFO.txt
         fi
