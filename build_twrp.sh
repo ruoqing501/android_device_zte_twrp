@@ -247,6 +247,45 @@ patch("romdl action impl",
 
 """ + "int GUIAction::terminalcommand(std::string arg)\n{")
 
+
+# 10 安装页直接刷 7z(flash 动作里解压 + 文件过滤器加 .7z)
+patch("flash 7z support",
+    "bootable/recovery/gui/action.cpp",
+    """		DataManager::SetValue("tw_filename", zip_path);
+		DataManager::SetValue("tw_file", zip_filename);
+		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
+""",
+    """		if (zip_path.size() >= 3 && zip_path.compare(zip_path.size() - 3, 3, ".7z") == 0) {
+			// Flash a .7z package: extract with 7zr and flash the inner zip
+			string ext_dir = zip_path.substr(0, zip_path.size() - 3) + "_extracted";
+			gui_msg("extract_7z=Extracting 7z package...");
+			if (TWFunc::Exec_Cmd("mkdir -p '" + ext_dir + "' && 7zr x '" + zip_path + "' -o'" + ext_dir + "' -y") != 0) {
+				gui_msg(Msg(msg::kError, "extract_7z_fail=Failed to extract 7z package"));
+				ret_val = 1;
+				break;
+			}
+			string inner;
+			TWFunc::Exec_Cmd("ls '" + ext_dir + "'/*.zip 2>/dev/null | head -n1", inner, false);
+			while (!inner.empty() && (inner.back() == '\\n' || inner.back() == '\\r'))
+				inner.pop_back();
+			if (inner.empty() || !TWFunc::Path_Exists(inner)) {
+				gui_msg(Msg(msg::kError, "extract_7z_nozip=No zip file found in 7z package"));
+				ret_val = 1;
+				break;
+			}
+			zip_path = inner;
+			size_t sp = zip_path.find_last_of('/');
+			zip_filename = (sp == string::npos) ? zip_path : zip_path.substr(sp + 1);
+		}
+""" + """		DataManager::SetValue("tw_filename", zip_path);
+		DataManager::SetValue("tw_file", zip_filename);
+		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
+""")
+patch("install page 7z filter",
+    "bootable/recovery/gui/theme/common/portrait.xml",
+    '<filter extn=".zip;.ozip;.ZIP;.OZIP;.img;.IMG"',
+    '<filter extn=".zip;.ozip;.ZIP;.OZIP;.7z;.7Z;.img;.IMG"')
+
 # 8 扩展页:ROM 下载(页面块在设备仓库 patches/ 下,单一来源)
 def nxdl_page():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
