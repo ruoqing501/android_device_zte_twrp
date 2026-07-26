@@ -7,15 +7,6 @@
 
 ## Build
 
-```shell
-mkdir twrp && cd twrp
-repo init --depth=1 -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0
-repo sync
-git clone --depth=1 https://github.com/Coding-BR/android_device_zte_sm88XX-twrp device/zte/sm88XX
-```
-
-### One-script local build (recommended)
-
 `build_twrp.sh` (in this repo, copy it to the root of the synced tree) applies all
 source patches (wpa_supplicant recovery targets, touch, haptics, Decrypt_DE retry,
 WLAN layout, Asia/Shanghai timezone, ROM download page), builds, and retries on
@@ -25,15 +16,6 @@ flaky failures:
 ./build_twrp.sh           # incremental build (JOBS=10 default, JOBS=8 to lower load)
 ./build_twrp.sh --sync    # repo sync + device tree pull first
 ./build_twrp.sh --clean   # wipe out/ for a full rebuild
-```
-
-### Manual build
-
-```shell
-source build/envsetup.sh
-export ALLOW_MISSING_DEPENDENCIES=true
-lunch twrp_sm88XX-bp2a-eng
-m recoveryimage
 ```
 
 If there is no error, `recovery.img` will be generated at:
