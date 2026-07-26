@@ -9,8 +9,8 @@
 
 `build_twrp.sh` (in this repo, copy it to the root of the synced tree) applies all
 source patches (wpa_supplicant recovery targets, touch, haptics, Decrypt_DE retry,
-WLAN layout, Asia/Shanghai timezone, ROM download page), builds, and retries on
-flaky failures:
+WLAN layout, Asia/Shanghai timezone, ROM download page, p7zip build fix), builds,
+and retries on flaky failures:
 
 ```shell
 ./build_twrp.sh           # incremental build (JOBS=10 default, JOBS=8 to lower load)
@@ -30,7 +30,9 @@ Works:
 
 - [X] ADB
 - [X] Display
-- [X] Decryption (PIN / pattern via Gatekeeper + KeyMint + Secretkeeper)
+- [X] **FBE decryption — fully verified**
+    - Data decrypts automatically when no lock-screen password is set
+    - PIN / pattern decryption verified end-to-end (Gatekeeper + KeyMint + Secretkeeper)
 - [X] Fastbootd
 - [X] Flashing
 - [X] Haptic feedback / vibration
@@ -48,16 +50,28 @@ Works:
       the inner zip)
 - [X] Default language Simplified Chinese, default timezone Asia/Shanghai
 
-
 ## Notes
 
+- Decryption fix verified on device: with no lock-screen password, `/data` mounts
+  decrypted on its own; with a PIN or pattern set, entering the correct credential
+  in TWRP decrypts successfully.
+- FBE decryption requirement: persist must be mounted at `/mnt/vendor/persist`
+  (done in `on fs`), otherwise qseecomd's GPFS file service fails and gatekeeper
+  returns an empty auth token.
 - Touchscreen was tested on REDMAGIC 11 Pro / NX809J.
 - Touch coordinate mapping is fixed for the `synaptics_tcm_touch` panel.
 - The touch debug pointer trail is disabled.
 - Fastbootd was tested successfully.
 - Wi-Fi scanning, WPA2 connection, DHCP, DNS, and network access were tested in TWRP.
-- Haptic feedback was tested through the AWINIC driver using the `zte_vibrator` `duration_aw` / `activate_aw` path.
-- ADB sideload mode was fixed and tested. The host now detects the device as `sideload` after starting sideload from TWRP.
-- Full ZIP sideload installation still needs a harmless test package before marking the complete install flow as fully verified.
+- Haptic feedback was tested through the AWINIC driver using the `zte_vibrator`
+  `duration_aw` / `activate_aw` path.
+- ADB sideload mode was fixed and tested. The host now detects the device as
+  `sideload` after starting sideload from TWRP.
+- Full ZIP sideload installation still needs a harmless test package before marking
+  the complete install flow as fully verified.
 - It is not possible to fix the device fingerprint using TWRP.
-- FBE decryption: persist must be mounted at `/mnt/vendor/persist` (done in `on fs`), otherwise qseecomd's GPFS file service fails and gatekeeper returns an empty auth token. The ROM downloader's TLS verification is disabled (recovery ships no CA store) — verify packages before flashing.
+- The ROM downloader's TLS verification is disabled (recovery ships no CA store) —
+  verify packages before flashing.
+- p7zip build: `patches/p7zip_Android.bp` adds `-Wno-non-virtual-dtor` to work
+  around upstream 7-Zip's `CBaseHandle_WFMO` non-virtual destructor tripping
+  `-Werror=non-virtual-dtor`.
