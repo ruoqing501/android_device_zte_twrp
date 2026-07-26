@@ -59,6 +59,7 @@ if [ ! -d external/p7zip ]; then
 	echo "    克隆 p7zip 源码..."
 	git clone --depth=1 https://github.com/p7zip-project/p7zip external/p7zip
 fi
+cp -f "$DEVICE_DIR/patches/p7zip_Android.bp" external/p7zip/Android.bp
 
 python3 - <<'PY'
 from pathlib import Path

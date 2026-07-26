@@ -147,6 +147,7 @@ jobs:
         if [ ! -d external/p7zip ]; then
           git clone --depth=1 https://github.com/p7zip-project/p7zip external/p7zip
         fi
+        cp -f device/zte/sm88XX/patches/p7zip_Android.bp external/p7zip/Android.bp
     - name: Patch recovery touch input for NX809J
       run: |
         set -e
