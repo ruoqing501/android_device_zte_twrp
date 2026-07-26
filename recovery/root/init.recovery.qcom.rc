@@ -76,6 +76,11 @@ on fs
     mkdir /mnt/vendor 0755 root root
     mkdir /mnt/vendor/persist 0771 root root
     mount ext4 /dev/block/bootdevice/by-name/persist /mnt/vendor/persist nosuid nodev noatime
+    # Also mount at /persist so TWRP sees it as mounted in /proc/mounts and
+    # doesn't retry (its ro remount attempt fails with EBUSY because the
+    # device is already mounted rw here, printing "Failed to mount /persist").
+    mkdir /persist 0771 root root
+    mount ext4 /dev/block/bootdevice/by-name/persist /persist nosuid nodev noatime
    
 on property:twrp.modules.loaded=true
     # Mount firmware
