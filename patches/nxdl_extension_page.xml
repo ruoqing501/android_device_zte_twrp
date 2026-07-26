@@ -31,8 +31,14 @@
 				<placement x="%center_x%" y="%row9_y%"/>
 				<text>开始下载</text>
 				<actions>
+					<action function="set">tw_back=extension</action>
+					<action function="set">tw_action=romdl</action>
+					<action function="set">tw_action_param=%tw_rom_url%</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=ROM 下载</action>
+					<action function="set">tw_action_text2=</action>
+					<action function="set">tw_complete_text1=下载完成</action>
 					<action function="page">action_page</action>
-					<action function="romdl">%tw_rom_url%</action>
 				</actions>
 			</button>
 
@@ -40,8 +46,14 @@
 				<placement x="%indent%" y="%row12_y%"/>
 				<text>HyperOS(NX809J)</text>
 				<actions>
+					<action function="set">tw_back=extension</action>
+					<action function="set">tw_action=romdl</action>
+					<action function="set">tw_action_param=nx809j</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=ROM 下载</action>
+					<action function="set">tw_action_text2=HyperOS(NX809J)</action>
+					<action function="set">tw_complete_text1=下载完成</action>
 					<action function="page">action_page</action>
-					<action function="romdl">nx809j</action>
 				</actions>
 			</button>
 
@@ -49,8 +61,14 @@
 				<placement x="%center_x%" y="%row12_y%"/>
 				<text>HyperOS(Z80 Ultra)</text>
 				<actions>
+					<action function="set">tw_back=extension</action>
+					<action function="set">tw_action=romdl</action>
+					<action function="set">tw_action_param=z80ultra</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=ROM 下载</action>
+					<action function="set">tw_action_text2=HyperOS(Z80 Ultra)</action>
+					<action function="set">tw_complete_text1=下载完成</action>
 					<action function="page">action_page</action>
-					<action function="romdl">z80ultra</action>
 				</actions>
 			</button>
 
