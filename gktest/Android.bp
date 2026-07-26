@@ -1,0 +1,9 @@
+cc_binary {
+    name: "gktest",
+    srcs: ["gktest.cpp"],
+    recovery: true,
+    shared_libs: [
+        "libbinder_ndk",
+        "android.hardware.gatekeeper-V1-ndk",
+    ],
+}

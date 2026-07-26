@@ -1,0 +1,9 @@
+cc_binary {
+    name: "nxdl",
+    srcs: ["nxdl.cpp"],
+    recovery: true,
+    shared_libs: [
+        "libssl",
+        "libcrypto",
+    ],
+}

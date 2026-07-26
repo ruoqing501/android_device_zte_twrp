@@ -1,0 +1,43 @@
+#!/system/bin/sh
+# romdl.sh <url> - download a ROM zip into internal storage (TWRP 扩展页用)
+URL="$1"
+DEST_DIR="/data/media/0/Download"
+
+if [ -z "$URL" ]; then
+	echo "错误:未设置下载地址,请先点 设置下载地址"
+	exit 1
+fi
+
+case "$URL" in
+	http://*|https://*) ;;
+	*)
+		echo "错误:地址必须以 http:// 或 https:// 开头"
+		exit 1
+		;;
+esac
+
+if [ ! -d /data/media/0 ]; then
+	echo "错误:内部存储不可用(请先在解密页输入密码解密 data)"
+	exit 1
+fi
+
+mkdir -p "$DEST_DIR"
+
+# 从 URL 取文件名(去掉 query 参数)
+FNAME="${URL%%\?*}"
+FNAME="${FNAME##*/}"
+[ -z "$FNAME" ] && FNAME="rom.zip"
+
+echo "下载地址:$URL"
+echo "保存位置:$DEST_DIR/$FNAME"
+echo ""
+
+nxdl "$URL" "$DEST_DIR/$FNAME"
+RC=$?
+echo ""
+if [ $RC -eq 0 ]; then
+	echo "下载完成,可到 安装 页面选择 $FNAME 刷入"
+else
+	echo "下载失败(rc=$RC)"
+fi
+exit $RC

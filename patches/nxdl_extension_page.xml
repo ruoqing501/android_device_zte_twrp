@@ -1,0 +1,94 @@
+		<page name="extension">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>{@extension_btn=Extension}</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>ROM 下载(请先在 WLAN 页面连接网络)</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row6_y%"/>
+				<text>当前下载地址:</text>
+			</text>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row7_y%"/>
+				<text>%tw_rom_url%</text>
+			</text>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row9_y%"/>
+				<text>设置下载地址</text>
+				<action function="page">nxdl_url</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%center_x%" y="%row9_y%"/>
+				<text>开始下载</text>
+				<action function="cmd">romdl.sh "%tw_rom_url%"</action>
+			</button>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row12_y%"/>
+				<text>文件保存到 内部存储/Download</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row13_y%"/>
+				<text>下载完成后到 安装 页面选择刷入</text>
+			</text>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<actions>
+					<action function="page">advanced</action>
+				</actions>
+			</action>
+		</page>
+
+		<page name="nxdl_url">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>设置下载地址</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>输入 ROM 刷机包的 http(s) 直链:</text>
+			</text>
+
+			<input>
+				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_rom_url%</text>
+				<data name="tw_rom_url"/>
+				<action function="page">extension</action>
+			</input>
+
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_line_width%"/>
+			</fill>
+
+			<template name="keyboardtemplate"/>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">extension</action>
+			</action>
+		</page>
