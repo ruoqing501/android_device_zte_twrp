@@ -69,7 +69,6 @@ Works:
   `sideload` after starting sideload from TWRP.
 - Full ZIP sideload installation still needs a harmless test package before marking
   the complete install flow as fully verified.
-- It is not possible to fix the device fingerprint using TWRP.
 - The ROM downloader's TLS verification is disabled (recovery ships no CA store) —
   verify packages before flashing.
 - p7zip build: `patches/p7zip_Android.bp` adds `-Wno-non-virtual-dtor` to work
