@@ -1,17 +1,36 @@
 #!/system/bin/sh
 
-MODDIR=/tmp/vendor/lib/modules
+# vendor is mounted at /vendor by `twrp mount vendor`; keep /tmp/vendor
+# as a fallback for trees that bind-mount it there.
+MODDIR=/vendor/lib/modules
+[ -d "$MODDIR" ] || MODDIR=/tmp/vendor/lib/modules
 SYSDLKM=/system_dlkm/lib/modules
+[ -d "$SYSDLKM" ] || SYSDLKM=/vendor_dlkm/lib/modules
 CTRL_DIR=/tmp/recovery/sockets
 WPA_CONF=/tmp/recovery/wpa_supplicant.conf
 WPA_SUPP=/system/bin/wpa_supplicant_recovery
+LOG=/tmp/recovery/init_wlan.log
 LD_LIBRARY_PATH=/vendor/lib64:/system/lib64
 export LD_LIBRARY_PATH
 
-load_module() {
-    [ -f "$1" ] || return 0
-    insmod "$1" 2>/dev/null || true
+log() {
+    echo "$(date '+%H:%M:%S') $*" >> "$LOG"
 }
+
+load_module() {
+    if [ ! -f "$1" ]; then
+        log "skip (missing): $1"
+        return 0
+    fi
+    if insmod "$1" 2>>"$LOG"; then
+        log "loaded: $1"
+    else
+        log "FAILED: $1"
+    fi
+}
+
+: > "$LOG"
+log "MODDIR=$MODDIR SYSDLKM=$SYSDLKM"
 
 /system/bin/twrp mount vendor >/dev/null 2>&1 || true
 /system/bin/twrp mount system_dlkm >/dev/null 2>&1 || true
@@ -41,7 +60,8 @@ load_module "$MODDIR/cnss2.ko"
 load_module "$MODDIR/qca_cld3_peach_v2.ko"
 
 if ! pidof cnss-daemon >/dev/null 2>&1; then
-    /vendor/bin/cnss-daemon >/dev/null 2>&1 &
+    /vendor/bin/cnss-daemon >>"$LOG" 2>&1 &
+    log "cnss-daemon started"
 fi
 
 sleep 1
@@ -51,11 +71,16 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
     if ifconfig wlan0 >/dev/null 2>&1; then
         ifconfig wlan0 up >/dev/null 2>&1 || true
         if ifconfig wlan0 2>/dev/null | grep -q "UP"; then
+            log "wlan0 is UP"
             break
         fi
     fi
     sleep 1
 done
+
+if ! ifconfig wlan0 >/dev/null 2>&1; then
+    log "ERROR: wlan0 never appeared"
+fi
 
 mkdir -p /tmp/recovery "$CTRL_DIR"
 chmod 0775 /tmp/recovery
@@ -71,5 +96,6 @@ fi
 chmod 0644 "$WPA_CONF"
 
 if ! pidof wpa_supplicant_recovery >/dev/null 2>&1 && [ -x "$WPA_SUPP" ]; then
+    log "starting wpa_supplicant_recovery"
     exec "$WPA_SUPP" -iwlan0 -Dnl80211 -c"$WPA_CONF" -O"$CTRL_DIR"
 fi
