@@ -1,11 +1,8 @@
 #!/system/bin/sh
 
-# vendor is mounted at /vendor by `twrp mount vendor`; keep /tmp/vendor
-# as a fallback for trees that bind-mount it there.
-MODDIR=/vendor/lib/modules
-[ -d "$MODDIR" ] || MODDIR=/tmp/vendor/lib/modules
-SYSDLKM=/system_dlkm/lib/modules
-[ -d "$SYSDLKM" ] || SYSDLKM=/vendor_dlkm/lib/modules
+# Module search dirs, in priority order. vendor is mounted at /vendor by
+# `twrp mount vendor`; ko files may live in vendor, vendor_dlkm or
+# system_dlkm depending on the firmware super layout.
 CTRL_DIR=/tmp/recovery/sockets
 WPA_CONF=/tmp/recovery/wpa_supplicant.conf
 WPA_SUPP=/system/bin/wpa_supplicant_recovery
@@ -17,47 +14,54 @@ log() {
     echo "$(date '+%H:%M:%S') $*" >> "$LOG"
 }
 
+# insmod the first existing match for <name>.ko across all candidate dirs
 load_module() {
-    if [ ! -f "$1" ]; then
-        log "skip (missing): $1"
-        return 0
-    fi
-    if insmod "$1" 2>>"$LOG"; then
-        log "loaded: $1"
-    else
-        log "FAILED: $1"
-    fi
+    name="$1"
+    for dir in /vendor/lib/modules /vendor_dlkm/lib/modules \
+               /system_dlkm/lib/modules /tmp/vendor/lib/modules; do
+        if [ -f "$dir/$name" ]; then
+            if insmod "$dir/$name" 2>>"$LOG"; then
+                log "loaded: $dir/$name"
+            else
+                log "FAILED: $dir/$name"
+            fi
+            return 0
+        fi
+    done
+    log "skip (not found anywhere): $name"
 }
 
 : > "$LOG"
-log "MODDIR=$MODDIR SYSDLKM=$SYSDLKM"
 
 /system/bin/twrp mount vendor >/dev/null 2>&1 || true
+/system/bin/twrp mount vendor_dlkm >/dev/null 2>&1 || true
 /system/bin/twrp mount system_dlkm >/dev/null 2>&1 || true
 
-load_module "$SYSDLKM/rfkill.ko"
-load_module "$MODDIR/smem-mailbox.ko"
-load_module "$MODDIR/cnss_prealloc.ko"
-load_module "$MODDIR/wlan_firmware_service.ko"
-load_module "$MODDIR/cnss_utils.ko"
-load_module "$MODDIR/cnss_nl.ko"
-load_module "$MODDIR/cnss_plat_ipc_qmi_svc.ko"
-load_module "$MODDIR/qcom_ramdump.ko"
-load_module "$MODDIR/qcom_va_minidump.ko"
-load_module "$MODDIR/gsim.ko"
-load_module "$MODDIR/rmnet_mem.ko"
-load_module "$MODDIR/wcd_usbss_i2c.ko"
-load_module "$MODDIR/repeater.ko"
-load_module "$MODDIR/redriver.ko"
-load_module "$MODDIR/dwc3-msm.ko"
-load_module "$MODDIR/usb_f_gsi.ko"
-load_module "$MODDIR/ipam.ko"
-load_module "$MODDIR/cfg80211.ko"
-load_module "$MODDIR/mhi.ko"
-load_module "$MODDIR/pcie-pdc.ko"
-load_module "$MODDIR/pci-msm-drv.ko"
-load_module "$MODDIR/cnss2.ko"
-load_module "$MODDIR/qca_cld3_peach_v2.ko"
+log "vendor modules: $(ls /vendor/lib/modules 2>/dev/null | wc -l), vendor_dlkm: $(ls /vendor_dlkm/lib/modules 2>/dev/null | wc -l), system_dlkm: $(ls /system_dlkm/lib/modules 2>/dev/null | wc -l)"
+
+load_module rfkill.ko
+load_module smem-mailbox.ko
+load_module cnss_prealloc.ko
+load_module wlan_firmware_service.ko
+load_module cnss_utils.ko
+load_module cnss_nl.ko
+load_module cnss_plat_ipc_qmi_svc.ko
+load_module qcom_ramdump.ko
+load_module qcom_va_minidump.ko
+load_module gsim.ko
+load_module rmnet_mem.ko
+load_module wcd_usbss_i2c.ko
+load_module repeater.ko
+load_module redriver.ko
+load_module dwc3-msm.ko
+load_module usb_f_gsi.ko
+load_module ipam.ko
+load_module cfg80211.ko
+load_module mhi.ko
+load_module pcie-pdc.ko
+load_module pci-msm-drv.ko
+load_module cnss2.ko
+load_module qca_cld3_peach_v2.ko
 
 if ! pidof cnss-daemon >/dev/null 2>&1; then
     /vendor/bin/cnss-daemon >>"$LOG" 2>&1 &
