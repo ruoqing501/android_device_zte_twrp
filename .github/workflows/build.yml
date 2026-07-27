@@ -21,7 +21,7 @@ on:
       LUNCH_TARGET:
         description: "lunch twrp_xxx"
         required: true
-        default: "sm88XX-bp2a-eng"
+        default: "sm88XX-aosp_current-eng"
 permissions:
   contents: write
 jobs:
