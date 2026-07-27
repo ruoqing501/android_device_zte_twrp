@@ -1,11 +1,6 @@
 cc_binary {
     name: "nxdl",
     srcs: ["nxdl.cpp"],
-    recovery: true,
-    // The device tree is a soong_namespace; without public visibility the
-    // module is unresolvable from bootable/recovery's TWRP_REQUIRED_MODULES
-    // dependency and ALLOW_MISSING_DEPENDENCIES silently drops it from the
-    // recovery ramdisk.
     visibility: ["//visibility:public"],
     shared_libs: [
         "libssl",
