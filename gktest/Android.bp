@@ -2,6 +2,9 @@ cc_binary {
     name: "gktest",
     srcs: ["gktest.cpp"],
     recovery: true,
+    // Same soong_namespace visibility issue as nxdl: without this the module
+    // is silently dropped from the recovery ramdisk.
+    visibility: ["//visibility:public"],
     shared_libs: [
         "libbinder_ndk",
         "android.hardware.gatekeeper-V1-ndk",
