@@ -127,7 +127,7 @@ TARGET_RECOVERY_DEVICE_MODULES += debuggerd
 TARGET_RECOVERY_DEVICE_MODULES += strace
 TARGET_RECOVERY_DEVICE_MODULES += wpa_cli_recovery
 TARGET_RECOVERY_DEVICE_MODULES += wpa_supplicant_recovery
-# Device-tree soong binaries (nxdl, gktest) ship via
+# Device-tree soong binaries (nxdl) ship via
 # RECOVERY_BINARY_SOURCE_FILES; TARGET_RECOVERY_DEVICE_MODULES does not
 # pick up device-tree modules in this build (verified by unpacking the
 # CI image: debuggerd/strace arrive via the copy path, nxdl never did).
@@ -136,7 +136,6 @@ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/strace
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_cli_recovery
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_supplicant_recovery
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/nxdl
-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/gktest
 
 # TWRP display
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
