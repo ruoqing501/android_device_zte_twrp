@@ -127,15 +127,18 @@ TARGET_RECOVERY_DEVICE_MODULES += debuggerd
 TARGET_RECOVERY_DEVICE_MODULES += strace
 TARGET_RECOVERY_DEVICE_MODULES += wpa_cli_recovery
 TARGET_RECOVERY_DEVICE_MODULES += wpa_supplicant_recovery
-# Device-tree soong binaries (nxdl) ship via
-# RECOVERY_BINARY_SOURCE_FILES; TARGET_RECOVERY_DEVICE_MODULES does not
-# pick up device-tree modules in this build (verified by unpacking the
-# CI image: debuggerd/strace arrive via the copy path, nxdl never did).
+# Binaries without a recovery variant ship via RECOVERY_BINARY_SOURCE_FILES
+# (relink.sh copies them into the ramdisk; missing sources are silently
+# skipped, so each one must also be in TARGET_RECOVERY_DEVICE_MODULES above
+# to guarantee it is built in a recoveryimage-only build).
+# nxdl is NOT here: it uses recovery: true in its Android.bp, so soong
+# installs it (plus recovery variants of libssl/libcrypto) directly into
+# the ramdisk. Same pattern as wpa_*_recovery.
+TARGET_RECOVERY_DEVICE_MODULES += nxdl
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/debuggerd
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/strace
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_cli_recovery
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_supplicant_recovery
-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/nxdl
 
 # TWRP display
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"

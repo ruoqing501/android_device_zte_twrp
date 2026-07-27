@@ -24,6 +24,12 @@ PRODUCT_TARGET_VNDK_VERSION := 36
 # Dynamic partitions
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
 
+# Register this tree's soong namespace (declared by the soong_namespace{}
+# in Android.bp). Without it every soong module under this directory
+# (nxdl, libinit_zte_sm88XX, ...) is invisible to the build and make-side
+# references are silently dropped by ALLOW_MISSING_DEPENDENCIES.
+PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
+
 # Fastbootd
 PRODUCT_PACKAGES += \
     fastbootd \

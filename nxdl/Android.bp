@@ -1,6 +1,11 @@
 cc_binary {
     name: "nxdl",
     srcs: ["nxdl.cpp"],
+    // Install the recovery variant straight into the ramdisk
+    // ($(TARGET_RECOVERY_ROOT_OUT)/system/bin) with recovery variants of
+    // libssl/libcrypto pulled in automatically. Same pattern as the
+    // wpa_*_recovery binaries patched in by build_twrp.sh.
+    recovery: true,
     visibility: ["//visibility:public"],
     shared_libs: [
         "libssl",

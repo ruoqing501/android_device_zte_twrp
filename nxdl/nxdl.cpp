@@ -154,6 +154,10 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
         return 1;
 
     struct io io = { -1, NULL };
+    /* declared up front: goto fail must not bypass initializations */
+    int status = 0;
+    long content_length = -1;
+    char location[1500] = "";
     io.fd = tcp_connect(u.host, u.port);
     if (io.fd < 0)
         return 1;
@@ -186,13 +190,10 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
         fprintf(stderr, "nxdl: no response from %s\n", u.host);
         goto fail;
     }
-    int status = 0;
     sscanf(line, "HTTP/%*s %d", &status);
     printf("nxdl: %s -> HTTP %d\n", url, status);
 
     /* headers */
-    long content_length = -1;
-    char location[1500] = "";
     while (io_readline(&io, line, sizeof(line)) > 0) {
         if (strncasecmp(line, "Content-Length:", 15) == 0)
             content_length = atol(line + 15);
