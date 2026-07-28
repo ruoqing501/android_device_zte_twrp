@@ -40,6 +40,10 @@ echo "下载地址:$URL"
 echo "保存位置:$DEST_DIR/$FNAME"
 echo ""
 
+# 失败或被停止时删除不完整文件
+OK=0
+trap '[ "$OK" = 1 ] || rm -f "$DEST_DIR/$FNAME" 2>/dev/null' EXIT
+
 nxdl "$URL" "$DEST_DIR/$FNAME"
 RC=$?
 echo ""
@@ -48,5 +52,6 @@ if [ $RC -ne 0 ]; then
 	exit $RC
 fi
 
+OK=1
 echo "下载完成:$DEST_DIR/$FNAME"
 exit 0

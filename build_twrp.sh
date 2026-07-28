@@ -205,10 +205,16 @@ patch("romdl action register",
     "bootable/recovery/gui/action.cpp",
     "\t\tADD_ACTION(terminalcommand);",
     "\t\tADD_ACTION(terminalcommand);\n\t\tADD_ACTION(romdl);")
-patch("romdl action impl",
-    "bootable/recovery/gui/action.cpp",
-    "int GUIAction::terminalcommand(std::string arg)\n{",
-    """int GUIAction::romdl(std::string arg)
+def romdl_impl():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "int GUIAction::romdl(" in text:
+        print("[skip] romdl action impl")
+        return
+    anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+    assert anchor in text, "romdl_impl: 锚点未找到"
+    print("[done] romdl action impl")
+    p.write_text(text.replace(anchor, """int GUIAction::romdl(std::string arg)
 {
 	int op_status = 0;
 	operation_start("ROM Download");
@@ -248,7 +254,60 @@ patch("romdl action impl",
 	return 0;
 }
 
-""" + "int GUIAction::terminalcommand(std::string arg)\n{")
+""" + anchor, 1))
+
+romdl_impl()
+
+# 9b 停止下载(romdlstop)+ Wi-Fi 状态检查(wlancheck)动作
+patch("romdlstop wlancheck decl",
+    "bootable/recovery/gui/objects.hpp",
+    "\tint romdl(std::string arg);",
+    "\tint romdl(std::string arg);\n\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);")
+patch("romdlstop wlancheck register",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(romdl);",
+    "\t\tADD_ACTION(romdl);\n\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(wlancheck);")
+patch("romdl cancel flag reset",
+    "bootable/recovery/gui/action.cpp",
+    '\toperation_start("ROM Download");',
+    '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);')
+patch("romdl cancel check in loop",
+    "bootable/recovery/gui/action.cpp",
+    '\twhile (fgets(line, sizeof(line), fp) != NULL) {\n\t\tgui_print("%s", line);',
+    '\twhile (fgets(line, sizeof(line), fp) != NULL) {\n\t\tif (DataManager::GetIntValue("tw_romdl_cancel"))\n\t\t\tbreak;\n\t\tgui_print("%s", line);')
+patch("romdl cancel result",
+    "bootable/recovery/gui/action.cpp",
+    '\tint rc = pclose(fp);\n\tif (rc != 0) {\n\t\top_status = 1;\n\t} else {\n\t\tDataManager::SetValue("ui_progress", 100);\n\t}',
+    '\tint rc = pclose(fp);\n\tif (DataManager::GetIntValue("tw_romdl_cancel")) {\n\t\tgui_print("下载已停止\\n");\n\t\top_status = 1;\n\t} else if (rc != 0) {\n\t\top_status = 1;\n\t} else {\n\t\tDataManager::SetValue("ui_progress", 100);\n\t}')
+def romdlstop_impl():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "int GUIAction::romdlstop(" in text:
+        print("[skip] romdlstop wlancheck impl")
+        return
+    anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+    assert anchor in text, "romdlstop_impl: 锚点未找到"
+    print("[done] romdlstop wlancheck impl")
+    p.write_text(text.replace(anchor, """int GUIAction::romdlstop(std::string arg __unused)
+{
+	DataManager::SetValue("tw_romdl_cancel", 1);
+	gui_print("正在停止下载...\\n");
+	TWFunc::Exec_Cmd("pkill nxdl; pkill -f romdl.sh");
+	return 0;
+}
+
+int GUIAction::wlancheck(std::string arg __unused)
+{
+	std::string out;
+	TWFunc::Exec_Cmd("ifconfig wlan0 2>/dev/null", out, false);
+	bool connected = out.find("inet addr:") != std::string::npos || out.find(" inet ") != std::string::npos;
+	DataManager::SetValue("tw_wlan_connected", connected ? 1 : 0);
+	return 0;
+}
+
+""" + anchor, 1))
+
+romdlstop_impl()
 
 
 # 10 安装页直接刷压缩包:按 magic 自动识别 zstd/7z 并解压(支持

@@ -48,7 +48,9 @@ Works:
       on the next boot (plaintext, same as Android's own wpa_supplicant.conf)
 - [X] ROM downloader (Advanced -> Extension): downloads a ROM zip over HTTP/HTTPS
       to internal storage `Download/`, ready to flash from Install;
-      `.7z` packages are extracted automatically after download (bundled 7zr)
+      `.7z` packages are extracted automatically after download (bundled 7zr);
+      shows a connect-Wi-Fi prompt when offline, downloads can be cancelled
+      (partial files are cleaned up)
 - [X] Compressed package flashing (Install page): `.zst` and `.7z` packages are
       auto-detected by magic bytes and decompressed with the matching tool
       (bundled zstd / 7zr) before flashing; chained packages like

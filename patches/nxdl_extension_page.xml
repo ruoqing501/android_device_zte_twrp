@@ -1,49 +1,57 @@
 		<page name="extension">
 			<template name="page"/>
 
+			<action>
+				<action function="wlancheck"/>
+			</action>
+
 			<text style="text_l">
 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 				<text>{@extension_btn=Extension}</text>
 			</text>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row4_y%"/>
-				<text>ROM 下载(请先在 WLAN 页面连接网络)</text>
+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+				<text>ROM 下载</text>
 			</text>
 
+			<!-- 未连接 Wi-Fi:只给提示和去连接按钮 -->
 			<text style="text_m">
+				<condition var1="tw_wlan_connected" var2="0"/>
+				<placement x="%center_x%" y="%row8_y%" placement="5"/>
+				<text>未连接 Wi-Fi,请先连接网络后再下载</text>
+			</text>
+
+			<button style="main_button">
+				<condition var1="tw_wlan_connected" var2="0"/>
+				<placement x="%indent%" y="%row11_y%"/>
+				<text>去连接 Wi-Fi</text>
+				<action function="page">wlan</action>
+			</button>
+
+			<!-- 已连接 Wi-Fi:完整下载界面 -->
+			<text style="text_m">
+				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row6_y%"/>
 				<text>当前下载地址:</text>
 			</text>
 
 			<text style="text_m_accent">
+				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row7_y%"/>
 				<text>%tw_rom_url%</text>
 			</text>
 
 			<button style="main_button_half_height">
+				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row9_y%"/>
 				<text>设置下载地址</text>
 				<action function="page">nxdl_url</action>
 			</button>
 
 			<button style="main_button_half_height">
+				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%center_x%" y="%row9_y%"/>
-				<text>开始下载</text>
-				<actions>
-					<action function="set">tw_back=extension</action>
-					<action function="set">tw_action=romdl</action>
-					<action function="set">tw_action_param=%tw_rom_url%</action>
-					<action function="set">tw_has_action2=0</action>
-					<action function="set">tw_action_text1=ROM 下载</action>
-					<action function="set">tw_action_text2=</action>
-					<action function="set">tw_complete_text1=下载完成</action>
-					<action function="page">action_page</action>
-				</actions>
-			</button>
-
-			<button style="main_button_half_height">
-				<placement x="%indent%" y="%row12_y%"/>
 				<text>HyperOS(NX809J)</text>
 				<actions>
 					<action function="set">tw_back=extension</action>
@@ -53,12 +61,16 @@
 					<action function="set">tw_action_text1=ROM 下载</action>
 					<action function="set">tw_action_text2=HyperOS(NX809J)</action>
 					<action function="set">tw_complete_text1=下载完成</action>
+					<action function="set">tw_has_cancel=1</action>
+					<action function="set">tw_cancel_action=romdlstop</action>
+					<action function="set">tw_cancel_param=</action>
 					<action function="page">action_page</action>
 				</actions>
 			</button>
 
 			<button style="main_button_half_height">
-				<placement x="%center_x%" y="%row12_y%"/>
+				<condition var1="tw_wlan_connected" var2="1"/>
+				<placement x="%indent%" y="%row12_y%"/>
 				<text>HyperOS(Z80 Ultra)</text>
 				<actions>
 					<action function="set">tw_back=extension</action>
@@ -68,17 +80,42 @@
 					<action function="set">tw_action_text1=ROM 下载</action>
 					<action function="set">tw_action_text2=HyperOS(Z80 Ultra)</action>
 					<action function="set">tw_complete_text1=下载完成</action>
+					<action function="set">tw_has_cancel=1</action>
+					<action function="set">tw_cancel_action=romdlstop</action>
+					<action function="set">tw_cancel_param=</action>
+					<action function="page">action_page</action>
+				</actions>
+			</button>
+
+			<button style="main_button">
+				<condition var1="tw_wlan_connected" var2="1"/>
+				<condition var1="tw_rom_url" op="!=" var2=""/>
+				<placement x="%indent%" y="%row15_y%"/>
+				<text>开始下载</text>
+				<actions>
+					<action function="set">tw_back=extension</action>
+					<action function="set">tw_action=romdl</action>
+					<action function="set">tw_action_param=%tw_rom_url%</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=ROM 下载</action>
+					<action function="set">tw_action_text2=</action>
+					<action function="set">tw_complete_text1=下载完成</action>
+					<action function="set">tw_has_cancel=1</action>
+					<action function="set">tw_cancel_action=romdlstop</action>
+					<action function="set">tw_cancel_param=</action>
 					<action function="page">action_page</action>
 				</actions>
 			</button>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row16_y%"/>
+				<condition var1="tw_wlan_connected" var2="1"/>
+				<placement x="%indent%" y="%row18_y%"/>
 				<text>文件保存到 内部存储/Download</text>
 			</text>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row17_y%"/>
+				<condition var1="tw_wlan_connected" var2="1"/>
+				<placement x="%indent%" y="%row19_y%"/>
 				<text>下载完成后到 安装 页面选择刷入</text>
 			</text>
 
