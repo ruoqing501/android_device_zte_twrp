@@ -484,6 +484,26 @@ jobs:
             theme.write_text(text[:start] + page.replace(old, new) + text[end:])
         print("action thread busy guard patched")
         PY
+    - name: Patch Wi-Fi credential persistence on connect
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("bootable/recovery/gui/action.cpp")
+        t = p.read_text()
+        if "save_config" not in t:
+            old = "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {"
+            new = ("    // Persist the configured network(s) so Wi-Fi reconnects automatically\n"
+                   "    // on the next boot (init_wlan.sh copies this back before starting\n"
+                   "    // wpa_supplicant).\n"
+                   "    run_command_get_output(std::string(WPACLI) + \" -i\" + IFACE + \" -p\" + CTRL_DIR + \" save_config\");\n"
+                   "    run_command_get_output(\"mkdir -p /sdcard/TWRP && cp /tmp/recovery/wpa_supplicant.conf /sdcard/TWRP/wpa_supplicant.conf\");\n"
+                   "\n"
+                   "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {")
+            if old not in t: raise SystemExit("wlanconnect tail anchor not found")
+            p.write_text(t.replace(old, new))
+        print("wifi save config on connect patched")
+        PY
     - name: Generate build info
       run: |
         echo -e "$BUILD_INFO" >> INFO.txt

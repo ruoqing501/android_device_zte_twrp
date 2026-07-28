@@ -428,6 +428,27 @@ def wlan_button_guard():
     print("[done] wlan button busy guard")
 
 wlan_button_guard()
+
+# 12 Wi-Fi 记住密码:wlanconnect 成功后把 wpa_supplicant.conf 持久化到
+#    /sdcard/TWRP/(init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)
+patch("wifi save config on connect",
+    "bootable/recovery/gui/action.cpp",
+    """    gui_forceRender();
+    return 0;
+}
+
+int GUIAction::wlangetstatus(std::string arg __unused) {""",
+    """    // Persist the configured network(s) so Wi-Fi reconnects automatically
+    // on the next boot (init_wlan.sh copies this back before starting
+    // wpa_supplicant).
+    run_command_get_output(std::string(WPACLI) + " -i" + IFACE + " -p" + CTRL_DIR + " save_config");
+    run_command_get_output("mkdir -p /sdcard/TWRP && cp /tmp/recovery/wpa_supplicant.conf /sdcard/TWRP/wpa_supplicant.conf");
+
+    gui_forceRender();
+    return 0;
+}
+
+int GUIAction::wlangetstatus(std::string arg __unused) {""")
 PY
 
 echo "==> [4/5] 加载构建环境"

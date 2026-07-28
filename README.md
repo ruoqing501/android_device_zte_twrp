@@ -43,6 +43,9 @@ Works:
 - [X] Wi-Fi
 - [X] WPA2-PSK connection
 - [X] DHCP / DNS / internet access from TWRP
+- [X] Wi-Fi credential persistence: networks saved on connect
+      (`/sdcard/TWRP/wpa_supplicant.conf`) and reconnected automatically
+      on the next boot (plaintext, same as Android's own wpa_supplicant.conf)
 - [X] ROM downloader (Advanced -> Extension): downloads a ROM zip over HTTP/HTTPS
       to internal storage `Download/`, ready to flash from Install;
       `.7z` packages are extracted automatically after download (bundled 7zr)

@@ -61,6 +61,17 @@ mkdir -p /tmp/recovery "$CTRL_DIR"
 chmod 0775 /tmp/recovery
 chmod 0777 "$CTRL_DIR"
 
+# 恢复上次保存的 Wi-Fi 配置(记住密码 + 开机自动连接)。
+# 持久副本在 /sdcard/TWRP/;设密码时 /data 解密前不可用,等 25 秒兜底。
+PERSIST_CONF=/sdcard/TWRP/wpa_supplicant.conf
+for _ in $(seq 1 25); do
+    [ -d /data/media/0 ] && break
+    sleep 1
+done
+if [ -f "$PERSIST_CONF" ]; then
+    cp "$PERSIST_CONF" "$WPA_CONF"
+fi
+
 if [ ! -s "$WPA_CONF" ]; then
     cat > "$WPA_CONF" <<EOF
 ctrl_interface=$CTRL_DIR
@@ -69,6 +80,11 @@ ap_scan=1
 EOF
 fi
 chmod 0644 "$WPA_CONF"
+
+# 后台 dhcpcd:自动连接上保存的 Wi-Fi 后无需打开页面即可拿到 IP
+if ! pidof dhcpcd >/dev/null 2>&1 && [ -x /system/bin/dhcpcd ]; then
+    /system/bin/dhcpcd -b -q wlan0 >/dev/null 2>&1 || true
+fi
 
 if ! pidof wpa_supplicant_recovery >/dev/null 2>&1 && [ -x "$WPA_SUPP" ]; then
     exec "$WPA_SUPP" -iwlan0 -Dnl80211 -c"$WPA_CONF" -O"$CTRL_DIR"
