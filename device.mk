@@ -34,7 +34,8 @@ PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
 PRODUCT_PACKAGES += \
     fastbootd \
     nxdl \
-    7zr
+    7zr \
+    zstd
 
 # Wi-Fi
 PRODUCT_PACKAGES += \

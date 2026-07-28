@@ -45,9 +45,11 @@ Works:
 - [X] DHCP / DNS / internet access from TWRP
 - [X] ROM downloader (Advanced -> Extension): downloads a ROM zip over HTTP/HTTPS
       to internal storage `Download/`, ready to flash from Install;
-      `.7z` packages are extracted automatically after download (bundled 7zr);
-      the Install page can also flash a `.7z` directly (extracts, then flashes
-      the inner zip)
+      `.7z` packages are extracted automatically after download (bundled 7zr)
+- [X] Compressed package flashing (Install page): `.zst` and `.7z` packages are
+      auto-detected by magic bytes and decompressed with the matching tool
+      (bundled zstd / 7zr) before flashing; chained packages like
+      `rom.7z.zst` are unpacked fully
 - [X] Default language Simplified Chinese, default timezone Asia/Shanghai
 
 ## Notes

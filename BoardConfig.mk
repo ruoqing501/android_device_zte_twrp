@@ -135,6 +135,11 @@ TARGET_RECOVERY_DEVICE_MODULES += wpa_supplicant_recovery
 # installs it (plus recovery variants of libssl/libcrypto) directly into
 # the ramdisk. Same pattern as wpa_*_recovery.
 TARGET_RECOVERY_DEVICE_MODULES += nxdl
+# zstd CLI (install-page flashing of .zst packages): TW_INCLUDE_ZSTD makes
+# TWRP relink $(TARGET_OUT_EXECUTABLES)/zstd into the ramdisk; the module
+# entry guarantees it is actually built in a recoveryimage-only build.
+TARGET_RECOVERY_DEVICE_MODULES += zstd
+TW_INCLUDE_ZSTD := true
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/debuggerd
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/strace
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_cli_recovery

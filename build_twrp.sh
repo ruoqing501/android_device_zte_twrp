@@ -61,13 +61,8 @@ if [ ! -d external/p7zip ]; then
 fi
 cp -f "$DEVICE_DIR/patches/p7zip_Android.bp" external/p7zip/Android.bp
 
-# zstd(官方 CLI,安装页直接刷 .zst 包;manifest 里的 external/zstd 只有库,
-# 所以单独克隆到 external/zstd-cli)
-if [ ! -d external/zstd-cli ]; then
-	echo "    克隆 zstd 源码..."
-	git clone --depth=1 --branch v1.5.7 https://github.com/facebook/zstd external/zstd-cli
-fi
-cp -f "$DEVICE_DIR/patches/zstd_Android.bp" external/zstd-cli/Android.bp
+# zstd 直接用 manifest 里 external/zstd 的官方 CLI 模块(BoardConfig 里
+# TW_INCLUDE_ZSTD := true 把它 relink 进 ramdisk),无需额外克隆
 
 python3 - <<'PY'
 from pathlib import Path
@@ -256,65 +251,95 @@ patch("romdl action impl",
 """ + "int GUIAction::terminalcommand(std::string arg)\n{")
 
 
-# 10a 安装页直接刷 zstd 压缩包(flash 动作里 zstd 解压后再走后续流程;
-#     必须排在 7z 补丁前面,.7z.zst 才能链式处理)
-patch("flash zstd support",
-    "bootable/recovery/gui/action.cpp",
-    """		DataManager::SetValue("tw_filename", zip_path);
-		DataManager::SetValue("tw_file", zip_filename);
-		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
-""",
-    """		if (zip_path.size() >= 4 && zip_path.compare(zip_path.size() - 4, 4, ".zst") == 0) {
-			// Flash a zstd-compressed package: decompress with zstd, then flash the result
-			string out_zip = zip_path.substr(0, zip_path.size() - 4);
-			gui_msg("decompress_zstd=Decompressing zstd package...");
-			if (TWFunc::Exec_Cmd("zstd -d -f '" + zip_path + "' -o '" + out_zip + "'") != 0 || !TWFunc::Path_Exists(out_zip)) {
-				gui_msg(Msg(msg::kError, "decompress_zstd_fail=Failed to decompress zstd package"));
-				ret_val = 1;
-				break;
+# 10 安装页直接刷压缩包:按 magic 自动识别 zstd/7z 并解压(支持
+#    .7z.zst 链式;旧版 7z/zstd 补丁块会被先移除,幂等)
+def flash_unpack():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "Auto-decompress compressed ROM packages" in text:
+        print("[skip] flash compressed package support")
+        return
+    anchor = ('\t\tDataManager::SetValue("tw_filename", zip_path);\n'
+              '\t\tDataManager::SetValue("tw_file", zip_filename);\n'
+              '\t\tDataManager::SetValue(TW_ZIP_INDEX, (i + 1));\n')
+    assert anchor in text, "flash_unpack: 锚点未找到,源码可能已变更,需要更新补丁"
+    # 移除紧贴锚点之前的旧版补丁块(旧 zstd 块 + 旧 7z 块,可能只有一个)
+    for sig in ('zip_path.compare(zip_path.size() - 4, 4, ".zst") == 0',
+                'zip_path.compare(zip_path.size() - 3, 3, ".7z") == 0'):
+        while True:
+            a = text.find(anchor)
+            sig_pos = text.find(sig)
+            if sig_pos < 0 or sig_pos > a:
+                break
+            start = text.rfind("\n\t\tif (zip_path", 0, sig_pos)
+            assert start >= 0, "flash_unpack: 旧补丁块起点未找到"
+            text = text[:start + 1] + text[a:]
+    block = r"""		// Auto-decompress compressed ROM packages before flashing.
+		// Detects zstd / 7z by magic bytes (extension-independent) and
+		// loops so chained packages like rom.7z.zst unpack fully.
+		bool unpack_failed = false;
+		for (int unpack_round = 0; !unpack_failed && unpack_round < 3; unpack_round++) {
+			unsigned char magic[4] = {0};
+			FILE* mf = fopen(zip_path.c_str(), "rb");
+			if (mf) {
+				fread(magic, 1, sizeof(magic), mf);
+				fclose(mf);
 			}
-			zip_path = out_zip;
+			bool is_zst = magic[0] == 0x28 && magic[1] == 0xB5 && magic[2] == 0x2F && magic[3] == 0xFD;
+			bool is_7z = magic[0] == 0x37 && magic[1] == 0x7A && magic[2] == 0xBC && magic[3] == 0xAF;
+			if (!is_zst && !is_7z)
+				break;
+			if (is_zst) {
+				// zstd frame: decompress, then loop to handle the result
+				// (--long=31 accepts large-window archives)
+				string out_path = zip_path;
+				if (out_path.size() >= 4 && out_path.compare(out_path.size() - 4, 4, ".zst") == 0)
+					out_path = out_path.substr(0, out_path.size() - 4);
+				else
+					out_path += ".decompressed";
+				gui_msg("decompress_zstd=Decompressing zstd package...");
+				if (TWFunc::Exec_Cmd("zstd -d --long=31 -f '" + zip_path + "' -o '" + out_path + "'") != 0 || !TWFunc::Path_Exists(out_path)) {
+					gui_msg(Msg(msg::kError, "decompress_zstd_fail=Failed to decompress zstd package"));
+					unpack_failed = true;
+					break;
+				}
+				zip_path = out_path;
+			} else {
+				// 7z archive: extract and flash the inner zip
+				string ext_dir = zip_path;
+				if (ext_dir.size() >= 3 && ext_dir.compare(ext_dir.size() - 3, 3, ".7z") == 0)
+					ext_dir = ext_dir.substr(0, ext_dir.size() - 3);
+				ext_dir += "_extracted";
+				gui_msg("extract_7z=Extracting 7z package...");
+				if (TWFunc::Exec_Cmd("mkdir -p '" + ext_dir + "' && 7zr x '" + zip_path + "' -o'" + ext_dir + "' -y") != 0) {
+					gui_msg(Msg(msg::kError, "extract_7z_fail=Failed to extract 7z package"));
+					unpack_failed = true;
+					break;
+				}
+				string inner;
+				TWFunc::Exec_Cmd("ls '" + ext_dir + "'/*.zip 2>/dev/null | head -n1", inner, false);
+				while (!inner.empty() && (inner.back() == '\n' || inner.back() == '\r'))
+					inner.pop_back();
+				if (inner.empty() || !TWFunc::Path_Exists(inner)) {
+					gui_msg(Msg(msg::kError, "extract_7z_nozip=No zip file found in 7z package"));
+					unpack_failed = true;
+					break;
+				}
+				zip_path = inner;
+			}
 			size_t sp = zip_path.find_last_of('/');
 			zip_filename = (sp == string::npos) ? zip_path : zip_path.substr(sp + 1);
 		}
-""" + """		DataManager::SetValue("tw_filename", zip_path);
-		DataManager::SetValue("tw_file", zip_filename);
-		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
-""")
+		if (unpack_failed) {
+			ret_val = 1;
+			break;
+		}
+"""
+    text = text.replace(anchor, block + anchor)
+    p.write_text(text)
+    print("[done] flash compressed package support")
 
-# 10 安装页直接刷 7z(flash 动作里解压 + 文件过滤器加 .7z)
-patch("flash 7z support",
-    "bootable/recovery/gui/action.cpp",
-    """		DataManager::SetValue("tw_filename", zip_path);
-		DataManager::SetValue("tw_file", zip_filename);
-		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
-""",
-    """		if (zip_path.size() >= 3 && zip_path.compare(zip_path.size() - 3, 3, ".7z") == 0) {
-			// Flash a .7z package: extract with 7zr and flash the inner zip
-			string ext_dir = zip_path.substr(0, zip_path.size() - 3) + "_extracted";
-			gui_msg("extract_7z=Extracting 7z package...");
-			if (TWFunc::Exec_Cmd("mkdir -p '" + ext_dir + "' && 7zr x '" + zip_path + "' -o'" + ext_dir + "' -y") != 0) {
-				gui_msg(Msg(msg::kError, "extract_7z_fail=Failed to extract 7z package"));
-				ret_val = 1;
-				break;
-			}
-			string inner;
-			TWFunc::Exec_Cmd("ls '" + ext_dir + "'/*.zip 2>/dev/null | head -n1", inner, false);
-			while (!inner.empty() && (inner.back() == '\\n' || inner.back() == '\\r'))
-				inner.pop_back();
-			if (inner.empty() || !TWFunc::Path_Exists(inner)) {
-				gui_msg(Msg(msg::kError, "extract_7z_nozip=No zip file found in 7z package"));
-				ret_val = 1;
-				break;
-			}
-			zip_path = inner;
-			size_t sp = zip_path.find_last_of('/');
-			zip_filename = (sp == string::npos) ? zip_path : zip_path.substr(sp + 1);
-		}
-""" + """		DataManager::SetValue("tw_filename", zip_path);
-		DataManager::SetValue("tw_file", zip_filename);
-		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
-""")
+flash_unpack()
 patch("install page 7z filter",
     "bootable/recovery/gui/theme/common/portrait.xml",
     '<filter extn=".zip;.ozip;.ZIP;.OZIP;.img;.IMG"',
