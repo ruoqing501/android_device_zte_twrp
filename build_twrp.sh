@@ -61,6 +61,14 @@ if [ ! -d external/p7zip ]; then
 fi
 cp -f "$DEVICE_DIR/patches/p7zip_Android.bp" external/p7zip/Android.bp
 
+# zstd(官方 CLI,安装页直接刷 .zst 包;manifest 里的 external/zstd 只有库,
+# 所以单独克隆到 external/zstd-cli)
+if [ ! -d external/zstd-cli ]; then
+	echo "    克隆 zstd 源码..."
+	git clone --depth=1 --branch v1.5.7 https://github.com/facebook/zstd external/zstd-cli
+fi
+cp -f "$DEVICE_DIR/patches/zstd_Android.bp" external/zstd-cli/Android.bp
+
 python3 - <<'PY'
 from pathlib import Path
 
@@ -248,7 +256,7 @@ patch("romdl action impl",
 """ + "int GUIAction::terminalcommand(std::string arg)\n{")
 
 
-# 10a 安装页直接刷 zstd 压缩包(flash 动作里 zstddec 解压后再走后续流程;
+# 10a 安装页直接刷 zstd 压缩包(flash 动作里 zstd 解压后再走后续流程;
 #     必须排在 7z 补丁前面,.7z.zst 才能链式处理)
 patch("flash zstd support",
     "bootable/recovery/gui/action.cpp",
@@ -257,10 +265,10 @@ patch("flash zstd support",
 		DataManager::SetValue(TW_ZIP_INDEX, (i + 1));
 """,
     """		if (zip_path.size() >= 4 && zip_path.compare(zip_path.size() - 4, 4, ".zst") == 0) {
-			// Flash a zstd-compressed package: decompress with zstddec, then flash the result
+			// Flash a zstd-compressed package: decompress with zstd, then flash the result
 			string out_zip = zip_path.substr(0, zip_path.size() - 4);
 			gui_msg("decompress_zstd=Decompressing zstd package...");
-			if (TWFunc::Exec_Cmd("zstddec '" + zip_path + "' '" + out_zip + "'") != 0 || !TWFunc::Path_Exists(out_zip)) {
+			if (TWFunc::Exec_Cmd("zstd -d -f '" + zip_path + "' -o '" + out_zip + "'") != 0 || !TWFunc::Path_Exists(out_zip)) {
 				gui_msg(Msg(msg::kError, "decompress_zstd_fail=Failed to decompress zstd package"));
 				ret_val = 1;
 				break;
