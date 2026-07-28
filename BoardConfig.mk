@@ -135,10 +135,12 @@ TARGET_RECOVERY_DEVICE_MODULES += wpa_supplicant_recovery
 # installs it (plus recovery variants of libssl/libcrypto) directly into
 # the ramdisk. Same pattern as wpa_*_recovery.
 TARGET_RECOVERY_DEVICE_MODULES += nxdl
+TARGET_RECOVERY_DEVICE_MODULES += zstddec
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/debuggerd
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/strace
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_cli_recovery
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_supplicant_recovery
+RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/zstddec
 
 # TWRP display
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
