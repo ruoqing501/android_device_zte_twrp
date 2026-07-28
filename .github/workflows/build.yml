@@ -455,6 +455,35 @@ jobs:
             theme.write_text(text[:start] + block + text[start:])
             print("patched")
         PY
+    - name: Patch action thread busy guard for WLAN page
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("bootable/recovery/gui/action.cpp")
+        t = p.read_text()
+        if "tw_action_thread_running" not in t:
+            old_set = "void ActionThread::run(void *data)\n{\n\tThreadData *d = (ThreadData*)data;"
+            new_set = "void ActionThread::run(void *data)\n{\n\tDataManager::SetValue(\"tw_action_thread_running\", 1);\n\tThreadData *d = (ThreadData*)data;"
+            if old_set not in t: raise SystemExit("ActionThread::run anchor not found")
+            t = t.replace(old_set, new_set)
+            old_clear = "\tpthread_mutex_lock(&m_act_lock);\n\tm_thread_running = false;\n\tpthread_mutex_unlock(&m_act_lock);\n\tdelete d;\n}"
+            new_clear = "\tpthread_mutex_lock(&m_act_lock);\n\tm_thread_running = false;\n\tpthread_mutex_unlock(&m_act_lock);\n\tDataManager::SetValue(\"tw_action_thread_running\", 0);\n\tdelete d;\n}"
+            if old_clear not in t: raise SystemExit("ActionThread::run clear anchor not found")
+            t = t.replace(old_clear, new_clear)
+            p.write_text(t)
+        theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+        text = theme.read_text()
+        if "tw_action_thread_running" not in text:
+            start = text.index('<page name="wlan">')
+            end = text.index('</page>', start)
+            page = text[start:end]
+            old = '<condition var1="tw_disable_network" var2="0"/>'
+            new = old + '\n\t\t\t\t<condition var1="tw_action_thread_running" var2="0"/>'
+            if old not in page: raise SystemExit("wlan button condition anchor not found")
+            theme.write_text(text[:start] + page.replace(old, new) + text[end:])
+        print("action thread busy guard patched")
+        PY
     - name: Generate build info
       run: |
         echo -e "$BUILD_INFO" >> INFO.txt

@@ -340,14 +340,26 @@ def flash_unpack():
     print("[done] flash compressed package support")
 
 flash_unpack()
-patch("install page 7z filter",
-    "bootable/recovery/gui/theme/common/portrait.xml",
-    '<filter extn=".zip;.ozip;.ZIP;.OZIP;.img;.IMG"',
-    '<filter extn=".zip;.ozip;.ZIP;.OZIP;.7z;.7Z;.img;.IMG"')
-patch("install page zst filter",
-    "bootable/recovery/gui/theme/common/portrait.xml",
-    '<filter extn=".zip;.ozip;.ZIP;.OZIP;.7z;.7Z;.img;.IMG"',
-    '<filter extn=".zip;.ozip;.ZIP;.OZIP;.7z;.7Z;.zst;.ZST;.img;.IMG"')
+
+# 安装页文件过滤器:一次到位(兼容原始/仅 7z/完整三种现状,幂等)
+def install_filter():
+    p = Path("bootable/recovery/gui/theme/common/portrait.xml")
+    text = p.read_text()
+    old = '<filter extn=".zip;.ozip;.ZIP;.OZIP;.img;.IMG"'
+    mid = '<filter extn=".zip;.ozip;.ZIP;.OZIP;.7z;.7Z;.img;.IMG"'
+    new = '<filter extn=".zip;.ozip;.ZIP;.OZIP;.7z;.7Z;.zst;.ZST;.img;.IMG"'
+    if new in text:
+        print("[skip] install page filter")
+        return
+    if mid in text:
+        text = text.replace(mid, new)
+    else:
+        assert old in text, "install_filter: 锚点未找到,主题可能已变更"
+        text = text.replace(old, new)
+    p.write_text(text)
+    print("[done] install page filter")
+
+install_filter()
 
 # 8 扩展页:ROM 下载(页面块在设备仓库 patches/ 下,单一来源)
 def nxdl_page():
@@ -373,6 +385,49 @@ def nxdl_page():
     print("[done] nxdl extension page")
 
 nxdl_page()
+
+# 11 ActionThread 忙碌状态暴露给主题变量,WLAN 页按钮忙碌时隐藏,
+#    避免重复点击的动作被丢弃并刷 "Another threaded action" 错误日志
+patch("action thread busy var set",
+    "bootable/recovery/gui/action.cpp",
+    """void ActionThread::run(void *data)
+{
+	ThreadData *d = (ThreadData*)data;""",
+    """void ActionThread::run(void *data)
+{
+	DataManager::SetValue("tw_action_thread_running", 1);
+	ThreadData *d = (ThreadData*)data;""")
+patch("action thread busy var clear",
+    "bootable/recovery/gui/action.cpp",
+    """	pthread_mutex_lock(&m_act_lock);
+	m_thread_running = false;
+	pthread_mutex_unlock(&m_act_lock);
+	delete d;
+}""",
+    """	pthread_mutex_lock(&m_act_lock);
+	m_thread_running = false;
+	pthread_mutex_unlock(&m_act_lock);
+	DataManager::SetValue("tw_action_thread_running", 0);
+	delete d;
+}""")
+
+def wlan_button_guard():
+    theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+    text = theme.read_text()
+    if "tw_action_thread_running" in text:
+        print("[skip] wlan button busy guard")
+        return
+    start = text.index('<page name="wlan">')
+    end = text.index('</page>', start)
+    page = text[start:end]
+    old = '<condition var1="tw_disable_network" var2="0"/>'
+    new = old + '\n\t\t\t\t<condition var1="tw_action_thread_running" var2="0"/>'
+    assert old in page, "wlan_button_guard: 锚点未找到,主题可能已变更"
+    text = text[:start] + page.replace(old, new) + text[end:]
+    theme.write_text(text)
+    print("[done] wlan button busy guard")
+
+wlan_button_guard()
 PY
 
 echo "==> [4/5] 加载构建环境"
