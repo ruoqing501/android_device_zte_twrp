@@ -1,0 +1,8 @@
+cc_binary {
+    name: "zstddec",
+    srcs: ["zstddec.cpp"],
+    visibility: ["//visibility:public"],
+    shared_libs: [
+        "libzstd",
+    ],
+}
