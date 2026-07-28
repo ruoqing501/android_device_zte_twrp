@@ -191,8 +191,9 @@ TW_USE_TOOLBOX := true
 TW_EXCLUDE_APEX := true
 
 
-# se_omapi
-TW_INCLUDE_OMAPI := true
+# se_omapi: 本机没有 eSE HAL(只有走 qcril 的 SIM1/SIM2 SE,recovery 里
+# 起不来),se_omapi 硬编码找 eSE1 会无限重试刷日志,禁用
+TW_INCLUDE_OMAPI := false
 
 # COPY
 TARGET_COPY_OUT_VENDOR := vendor

@@ -4,7 +4,7 @@
 [ -n "$interface" ] || interface=wlan0
 BUSYBOX=
 
-for candidate in /data/adb/ksu/bin/busybox /data/local/Droidspaces/bin/busybox /system/bin/busybox; do
+for candidate in /system/bin/busybox /data/adb/ksu/bin/busybox /data/local/Droidspaces/bin/busybox; do
     if [ -x "$candidate" ]; then
         BUSYBOX="$candidate"
         break
