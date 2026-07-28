@@ -185,15 +185,31 @@ patch("wlan page logbox",
     '<borderedlogbox toprow="%row3_y%" bottomrow="%row16a_y%"',
     '<borderedlogbox toprow="%row3_y%" bottomrow="%row14a_y%"')
 
-# 7 默认时区:美国中部 -> 上海(UTC+8,无夏令时)
-patch("default timezone Asia/Shanghai",
-    "bootable/recovery/data.cpp",
-    'mPersist.SetValue(TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0");',
-    'mPersist.SetValue(TW_TIME_ZONE_VAR, "CST-8");')
-patch("default timezone guisel",
-    "bootable/recovery/data.cpp",
-    'mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0");',
-    'mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST-8;");')
+# 7 默认时区:Olson 名称 Asia/Shanghai(UTC+8,无夏令时)。
+#    不用 POSIX 形式的 "CST-8":显示结果一样,但 TWRP 会把它写进
+#    persist.sys.timezone,而 Android 只认 Olson 名称,非法值有副作用。
+#    兼容三种现状:原厂默认值 / 旧补丁 CST-8 / 已是 Asia/Shanghai。
+def timezone_shanghai():
+    p = Path("bootable/recovery/data.cpp")
+    text = p.read_text()
+    if '"Asia/Shanghai"' in text:
+        print("[skip] default timezone Asia/Shanghai")
+        return
+    replaced = False
+    for old, new in [
+        ('TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0"', 'TW_TIME_ZONE_VAR, "Asia/Shanghai"'),
+        ('TW_TIME_ZONE_VAR, "CST-8"', 'TW_TIME_ZONE_VAR, "Asia/Shanghai"'),
+        ('TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0"', 'TW_TIME_ZONE_GUISEL, "Asia/Shanghai;"'),
+        ('TW_TIME_ZONE_GUISEL, "CST-8;"', 'TW_TIME_ZONE_GUISEL, "Asia/Shanghai;"'),
+    ]:
+        if old in text:
+            text = text.replace(old, new)
+            replaced = True
+    assert replaced, "timezone_shanghai: 锚点未找到,源码可能已变更"
+    p.write_text(text)
+    print("[done] default timezone Asia/Shanghai")
+
+timezone_shanghai()
 
 
 # 9 下载进度显示:新增 romdl GUI 动作(实时输出 + 进度条)
