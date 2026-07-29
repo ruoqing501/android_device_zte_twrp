@@ -23,9 +23,23 @@ load_module() {
     insmod "$1" 2>/dev/null || true
 }
 
-/system/bin/twrp mount vendor >/dev/null 2>&1 || true
-/system/bin/twrp mount system_dlkm >/dev/null 2>&1 || true
-/system/bin/twrp mount persist >/dev/null 2>&1 || true
+# 直接挂分区,不走 `twrp mount` CLI:ORS 命令要经 GUI 主循环处理,
+# 设了锁屏密码后 decrypt 页阶段上一条命令收尾重建管道时会丢掉下一条
+# 命令(CLI 写进旧管道后无读者),把整个脚本死锁在 twrp mount 上。
+SLOT=$(getprop ro.boot.slot_suffix)
+mount_part() {
+    grep -q " /$1 " /proc/mounts && return 0
+    blk=$(readlink -f "/dev/block/mapper/$1$SLOT" 2>/dev/null)
+    [ -b "$blk" ] || return 1
+    mkdir -p "/$1"
+    mount -t erofs -o ro "$blk" "/$1" 2>/dev/null || \
+        mount -t ext4 -o ro "$blk" "/$1" 2>/dev/null
+}
+mount_part vendor
+mount_part system_dlkm
+# /persist 已由 init.recovery.qcom.rc 在 on fs 挂载(rw),这里只兜底
+grep -q " /persist " /proc/mounts || \
+    mount -t ext4 /dev/block/bootdevice/by-name/persist /persist 2>/dev/null || true
 
 load_module "$SYSDLKM/rfkill.ko"
 load_module "$MODDIR/smem-mailbox.ko"

@@ -513,13 +513,15 @@ wlan_button_guard()
 
 # 12 Wi-Fi 记住密码:wlanconnect 后把 wpa_supplicant.conf 持久化到
 #    /persist/twrp/(/persist 不参与 FBE 加密,不依赖 /data 解密;
+#    init.recovery.qcom.rc 在 on fs 已把 /persist 挂为 rw,无需再 mount;
+#    不要用 `twrp mount` CLI——decrypt 页阶段 ORS 管道重建会丢命令死锁)。
 #    init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)。
 #    保存前校验配置里确有 network= 块,防止空模板覆盖已保存的配置。
 #    兼容三种现状:未打过补丁 / 旧 /sdcard 版 / 旧 /data/media/0 版。
 def wifi_save_persist():
     p = Path("bootable/recovery/gui/action.cpp")
     text = p.read_text()
-    new_cmd = ('run_command_get_output("twrp mount persist 2>/dev/null; mkdir -p /persist/twrp; '
+    new_cmd = ('run_command_get_output("mkdir -p /persist/twrp; '
                'grep -q ^network= /tmp/recovery/wpa_supplicant.conf && '
                'cp /tmp/recovery/wpa_supplicant.conf /persist/twrp/wpa_supplicant.conf");')
     if new_cmd in text:
