@@ -118,10 +118,22 @@ EOF
 fi
 chmod 0644 "$WPA_CONF"
 
-# 后台 dhcpcd:自动连接上保存的 Wi-Fi 后无需打开页面即可拿到 IP
-if ! pidof dhcpcd >/dev/null 2>&1 && [ -x /system/bin/dhcpcd ]; then
-    /system/bin/dhcpcd -b -q wlan0 >/dev/null 2>&1 || true
-fi
+# 后台看守:wpa_supplicant 自动连上保存的 Wi-Fi 后再跑 DHCP。
+# dhcpcd 封装的是 toybox dhcp(-n 前台 -q 拿到租约即退),没有等待
+# carrier 的能力,必须在关联(wpa_state=COMPLETED)之后调用,否则
+# DISCOVER 发在空链路上,超时后直接退出,开机自动连永远拿不到 IP。
+(
+    for _ in $(seq 1 90); do
+        if /system/bin/wpa_cli -i wlan0 -p "$CTRL_DIR" status 2>/dev/null | grep -q "wpa_state=COMPLETED"; then
+            if ! ifconfig wlan0 2>/dev/null | grep -q "inet addr"; then
+                /system/bin/dhcpcd wlan0 >/dev/null 2>&1 || true
+                log "dhcp watchdog: got ip $(ifconfig wlan0 2>/dev/null | sed -n 's/.*inet addr:\([^ ]*\).*/\1/p')"
+            fi
+            break
+        fi
+        sleep 2
+    done
+) &
 
 # 后台看守:用户进 recovery 后才输锁屏密码解密 /data 时,
 # 旧位置的有效配置此时才可见,补做迁移并 reconfigure 触发自动重连

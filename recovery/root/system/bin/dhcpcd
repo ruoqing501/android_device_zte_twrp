@@ -1,4 +1,12 @@
 #!/system/bin/sh
 
-IFACE="${1:-wlan0}"
+# 调用方可能带 -b/-q 等 dhcpcd 风格参数(如 init_wlan.sh 的 `dhcpcd -b -q wlan0`),
+# 跳过所有横线开头的参数,只取接口名;直接 $1 会把 "-b" 当成接口名导致 DHCP 静默失败。
+IFACE=wlan0
+for arg in "$@"; do
+    case "$arg" in
+        -*) ;;
+        *) IFACE="$arg" ;;
+    esac
+done
 exec toybox dhcp -i "$IFACE" -q -n -s /system/bin/dhcp_toybox.sh
