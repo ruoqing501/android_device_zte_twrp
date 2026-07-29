@@ -497,13 +497,15 @@ jobs:
         from pathlib import Path
         p = Path("bootable/recovery/gui/action.cpp")
         t = p.read_text()
-        if "save_config" not in t:
+        if "/persist/twrp" not in t:
             old = "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {"
             new = ("    // Persist the configured network(s) so Wi-Fi reconnects automatically\n"
-                   "    // on the next boot (init_wlan.sh copies this back before starting\n"
-                   "    // wpa_supplicant).\n"
+                   "    // on the next boot. Stored on /persist (not FBE-encrypted, available\n"
+                   "    // without decrypting /data); init_wlan.sh copies it back at boot.\n"
+                   "    // Only overwrite the persisted copy when the config actually has a\n"
+                   "    // network block, so an empty template can never clobber it.\n"
                    "    run_command_get_output(std::string(WPACLI) + \" -i\" + IFACE + \" -p\" + CTRL_DIR + \" save_config\");\n"
-                   "    run_command_get_output(\"mkdir -p /data/media/0/TWRP && cp /tmp/recovery/wpa_supplicant.conf /data/media/0/TWRP/wpa_supplicant.conf\");\n"
+                   "    run_command_get_output(\"twrp mount persist 2>/dev/null; mkdir -p /persist/twrp; grep -q ^network= /tmp/recovery/wpa_supplicant.conf && cp /tmp/recovery/wpa_supplicant.conf /persist/twrp/wpa_supplicant.conf\");\n"
                    "\n"
                    "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {")
             if old not in t: raise SystemExit("wlanconnect tail anchor not found")
