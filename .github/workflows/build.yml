@@ -503,7 +503,7 @@ jobs:
                    "    // on the next boot (init_wlan.sh copies this back before starting\n"
                    "    // wpa_supplicant).\n"
                    "    run_command_get_output(std::string(WPACLI) + \" -i\" + IFACE + \" -p\" + CTRL_DIR + \" save_config\");\n"
-                   "    run_command_get_output(\"mkdir -p /sdcard/TWRP && cp /tmp/recovery/wpa_supplicant.conf /sdcard/TWRP/wpa_supplicant.conf\");\n"
+                   "    run_command_get_output(\"mkdir -p /data/media/0/TWRP && cp /tmp/recovery/wpa_supplicant.conf /data/media/0/TWRP/wpa_supplicant.conf\");\n"
                    "\n"
                    "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {")
             if old not in t: raise SystemExit("wlanconnect tail anchor not found")
@@ -573,6 +573,22 @@ jobs:
             if anchor not in t: raise SystemExit("romdlstop impl anchor not found")
             p.write_text(t.replace(anchor, IMPL + anchor))
         print("romdl stop / wlan check patched")
+        PY
+    - name: Patch romdlstop to run on cancel thread
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("bootable/recovery/gui/action.cpp")
+        t = p.read_text()
+        old = '\tif (needsThread) {\n\t\tif (func == "cancelbackup")\n\t\t\treturn THREAD_CANCEL;'
+        new = '\tif (needsThread) {\n\t\tif (func == "cancelbackup" || func == "romdlstop")\n\t\t\treturn THREAD_CANCEL;'
+        if new in t:
+            print("already patched")
+        else:
+            if old not in t: raise SystemExit("getThreadType anchor not found")
+            p.write_text(t.replace(old, new))
+            print("romdlstop cancel thread patched")
         PY
     - name: Generate build info
       run: |
