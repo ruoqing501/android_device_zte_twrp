@@ -513,6 +513,83 @@ jobs:
             p.write_text(t.replace(old, new))
         print("wifi save config on connect patched")
         PY
+    - name: Patch updater env fixup (flash script env auto-correction)
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("bootable/recovery/twrpinstall/twinstall.cpp")
+        text = p.read_text()
+        if "Sanitize_Updater_Binary" not in text:
+            inc_anchor = "#include <android-base/unique_fd.h>"
+            if inc_anchor not in text: raise SystemExit("include anchor not found")
+            text = text.replace(inc_anchor,
+                inc_anchor + "\n\n#include <algorithm>\n#include <fstream>", 1)
+            run_anchor = ("static int Run_Update_Binary(const char *path, int* wipe_cache, zip_type ztype) {\n"
+                          "\tint ret_val, pipe_fd[2], status, zip_verify;\n")
+            if run_anchor not in text: raise SystemExit("Run_Update_Binary anchor not found")
+            sanitize_fn = r'''// Sanitize the extracted updater script: strip CR line endings and add a
+        // shebang to plain scripts that lack one. Some packages ship update-binary
+        // with CRLF line endings or without a #! line, which makes execve fail.
+        static void Sanitize_Updater_Binary() {
+        	struct stat st;
+        	if (stat(TMP_UPDATER_BINARY_PATH, &st) != 0 || st.st_size < 4)
+        		return;
+        	std::ifstream in(TMP_UPDATER_BINARY_PATH, std::ios::binary);
+        	std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        	in.close();
+        	if (content.compare(0, 4, "\x7f" "ELF") == 0)
+        		return;
+        	bool dirty = false;
+        	if (content.find('\r') != std::string::npos) {
+        		content.erase(std::remove(content.begin(), content.end(), '\r'), content.end());
+        		dirty = true;
+        	}
+        	if (content.compare(0, 2, "#!") != 0) {
+        		content.insert(0, "#!/sbin/sh\n");
+        		dirty = true;
+        	}
+        	if (dirty) {
+        		std::ofstream out(TMP_UPDATER_BINARY_PATH, std::ios::binary | std::ios::trunc);
+        		out << content;
+        	}
+        }
+
+        '''
+            text = text.replace(run_anchor,
+                sanitize_fn + run_anchor + "\n\tSanitize_Updater_Binary();", 1)
+            fork_anchor = ("""\tif (pid == 0) {\n"""
+                           """\t\tclose(pipe_fd[0]);\n"""
+                           """\t\texecve(chr_args[0], const_cast<char**>(chr_args), environ);\n"""
+                           """\t\tprintf("E:Can't execute '%s': %s\\n", chr_args[0], strerror(errno));\n"""
+                           """\t\t_exit(-1);\n"""
+                           """\t}\n""")
+            if fork_anchor not in text: raise SystemExit("fork anchor not found")
+            fork_new = ("""\tif (pid == 0) {\n"""
+                        """\t\tclose(pipe_fd[0]);\n"""
+                        """\t\t// Flash scripts often assume a full Android shell environment.\n"""
+                        """\t\tsetenv("PATH", "/sbin:/system/bin:/system/xbin:/vendor/bin:/odm/bin:/tmp", 1);\n"""
+                        """\t\tsetenv("LD_LIBRARY_PATH", "/sbin:/system/lib64:/vendor/lib64:/odm/lib64", 1);\n"""
+                        """\t\texecve(chr_args[0], const_cast<char**>(chr_args), environ);\n"""
+                        """\t\tif (errno == ENOEXEC) {\n"""
+                        """\t\t\t// Plain script without a shebang: run it with the recovery shell.\n"""
+                        """\t\t\tstd::vector<std::string> sh_args;\n"""
+                        """\t\t\tsh_args.push_back("/sbin/sh");\n"""
+                        """\t\t\tfor (size_t i = 0; i < args.size(); i++)\n"""
+                        """\t\t\t\tsh_args.push_back(args[i]);\n"""
+                        """\t\t\tconst char* sh_argv[sh_args.size() + 1];\n"""
+                        """\t\t\tsh_argv[sh_args.size()] = NULL;\n"""
+                        """\t\t\tfor (size_t i = 0; i < sh_args.size(); i++)\n"""
+                        """\t\t\t\tsh_argv[i] = sh_args[i].c_str();\n"""
+                        """\t\t\texecve("/sbin/sh", const_cast<char**>(sh_argv), environ);\n"""
+                        """\t\t}\n"""
+                        """\t\tprintf("E:Can't execute '%s': %s\\n", chr_args[0], strerror(errno));\n"""
+                        """\t\t_exit(-1);\n"""
+                        """\t}\n""")
+            text = text.replace(fork_anchor, fork_new, 1)
+            p.write_text(text)
+        print("updater env fixup patched")
+        PY
     - name: Patch romdl stop and wlan check actions
       run: |
         set -e
