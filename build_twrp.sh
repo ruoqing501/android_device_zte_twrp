@@ -559,6 +559,92 @@ int GUIAction::wlangetstatus(std::string arg __unused) {"""
     print("[done] wifi save config on connect")
 
 wifi_save_persist()
+
+# 13 刷机脚本环境自动修正:有的刷机包 update-binary 没配环境。
+#    a) 解出 /tmp/updater 后预处理:去 CRLF(否则 #! 行解释器带 \r 直接
+#       ENOENT)、非 ELF 且缺 shebang 的脚本补 #!/sbin/sh;
+#    b) fork 子进程 execve 前注入 PATH / LD_LIBRARY_PATH(所有后代进程继承,
+#       覆盖脚本里 run_program 调外部命令的场景);
+#    c) execve 返回 ENOEXEC(还是碰到没 shebang 的纯脚本)时兜底用 /sbin/sh 跑。
+def updater_env_fixup():
+    p = Path("bootable/recovery/twrpinstall/twinstall.cpp")
+    text = p.read_text()
+    if "Sanitize_Updater_Binary" in text:
+        print("[skip] updater env fixup")
+        return
+
+    inc_anchor = "#include <android-base/unique_fd.h>"
+    assert inc_anchor in text, "updater_env_fixup: include 锚点未找到"
+    text = text.replace(inc_anchor,
+        inc_anchor + "\n\n#include <algorithm>\n#include <fstream>", 1)
+
+    run_anchor = ("static int Run_Update_Binary(const char *path, int* wipe_cache, zip_type ztype) {\n"
+                  "\tint ret_val, pipe_fd[2], status, zip_verify;\n")
+    assert run_anchor in text, "updater_env_fixup: Run_Update_Binary 锚点未找到"
+    sanitize_fn = r'''// Sanitize the extracted updater script: strip CR line endings and add a
+// shebang to plain scripts that lack one. Some packages ship update-binary
+// with CRLF line endings or without a #! line, which makes execve fail.
+static void Sanitize_Updater_Binary() {
+	struct stat st;
+	if (stat(TMP_UPDATER_BINARY_PATH, &st) != 0 || st.st_size < 4)
+		return;
+	std::ifstream in(TMP_UPDATER_BINARY_PATH, std::ios::binary);
+	std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	in.close();
+	if (content.compare(0, 4, "\x7f" "ELF") == 0)
+		return;
+	bool dirty = false;
+	if (content.find('\r') != std::string::npos) {
+		content.erase(std::remove(content.begin(), content.end(), '\r'), content.end());
+		dirty = true;
+	}
+	if (content.compare(0, 2, "#!") != 0) {
+		content.insert(0, "#!/sbin/sh\n");
+		dirty = true;
+	}
+	if (dirty) {
+		std::ofstream out(TMP_UPDATER_BINARY_PATH, std::ios::binary | std::ios::trunc);
+		out << content;
+	}
+}
+
+'''
+    text = text.replace(run_anchor,
+        sanitize_fn + run_anchor + "\n\tSanitize_Updater_Binary();", 1)
+
+    fork_anchor = ("""\tif (pid == 0) {\n"""
+                   """\t\tclose(pipe_fd[0]);\n"""
+                   """\t\texecve(chr_args[0], const_cast<char**>(chr_args), environ);\n"""
+                   """\t\tprintf("E:Can't execute '%s': %s\\n", chr_args[0], strerror(errno));\n"""
+                   """\t\t_exit(-1);\n"""
+                   """\t}\n""")
+    assert fork_anchor in text, "updater_env_fixup: fork 锚点未找到"
+    fork_new = ("""\tif (pid == 0) {\n"""
+                """\t\tclose(pipe_fd[0]);\n"""
+                """\t\t// Flash scripts often assume a full Android shell environment.\n"""
+                """\t\tsetenv("PATH", "/sbin:/system/bin:/system/xbin:/vendor/bin:/odm/bin:/tmp", 1);\n"""
+                """\t\tsetenv("LD_LIBRARY_PATH", "/sbin:/system/lib64:/vendor/lib64:/odm/lib64", 1);\n"""
+                """\t\texecve(chr_args[0], const_cast<char**>(chr_args), environ);\n"""
+                """\t\tif (errno == ENOEXEC) {\n"""
+                """\t\t\t// Plain script without a shebang: run it with the recovery shell.\n"""
+                """\t\t\tstd::vector<std::string> sh_args;\n"""
+                """\t\t\tsh_args.push_back("/sbin/sh");\n"""
+                """\t\t\tfor (size_t i = 0; i < args.size(); i++)\n"""
+                """\t\t\t\tsh_args.push_back(args[i]);\n"""
+                """\t\t\tconst char* sh_argv[sh_args.size() + 1];\n"""
+                """\t\t\tsh_argv[sh_args.size()] = NULL;\n"""
+                """\t\t\tfor (size_t i = 0; i < sh_args.size(); i++)\n"""
+                """\t\t\t\tsh_argv[i] = sh_args[i].c_str();\n"""
+                """\t\t\texecve("/sbin/sh", const_cast<char**>(sh_argv), environ);\n"""
+                """\t\t}\n"""
+                """\t\tprintf("E:Can't execute '%s': %s\\n", chr_args[0], strerror(errno));\n"""
+                """\t\t_exit(-1);\n"""
+                """\t}\n""")
+    text = text.replace(fork_anchor, fork_new, 1)
+    p.write_text(text)
+    print("[done] updater env fixup")
+
+updater_env_fixup()
 PY
 
 echo "==> [4/5] 加载构建环境"
