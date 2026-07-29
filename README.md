@@ -2,7 +2,7 @@
 
 ## Supported devices
 
-- REDMAGIC 11 Pro
+- REDMAGIC 11 Pro +
 - ZTE Z80 Ultra
 
 ## Build
@@ -13,12 +13,12 @@ WLAN layout, Asia/Shanghai timezone, ROM download page, p7zip build fix), builds
 and retries on flaky failures:
 
 ```shell
-./build_twrp.sh           # incremental build (JOBS=10 default, JOBS=8 to lower load)
-./build_twrp.sh --sync    # repo sync + device tree pull first
-./build_twrp.sh --clean   # wipe out/ for a full rebuild
+./build_twrp.sh
+./build_twrp.sh --sync
+./build_twrp.sh --clean
 ```
 
-If there is no error, `recovery.img` will be generated at:
+`recovery.img` will be generated at:
 
 ```text
 out/target/product/sm88XX/recovery.img
@@ -31,8 +31,8 @@ Works:
 - [X] ADB
 - [X] Display
 - [X] **FBE decryption — fully verified**
-    - Data decrypts automatically when no lock-screen password is set
-    - PIN / pattern decryption verified end-to-end (Gatekeeper + KeyMint + Secretkeeper)
+- Data decrypts automatically when no lock-screen password is set
+- PIN / pattern decryption verified end-to-end (Gatekeeper + KeyMint + Secretkeeper)
 - [X] Fastbootd
 - [X] Flashing
 - [X] Haptic feedback / vibration
