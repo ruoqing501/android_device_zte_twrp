@@ -325,6 +325,13 @@ int GUIAction::wlancheck(std::string arg __unused)
 
 romdlstop_impl()
 
+# 9c 取消下载走独立 cancel 线程:原生代码只有 cancelbackup 返回
+#    THREAD_CANCEL,romdlstop 会被排进正在下载的主动作线程,
+#    触发 "Another threaded action is already running"(线程错误)
+patch("romdlstop cancel thread",
+    "bootable/recovery/gui/action.cpp",
+    '\tif (needsThread) {\n\t\tif (func == "cancelbackup")\n\t\t\treturn THREAD_CANCEL;',
+    '\tif (needsThread) {\n\t\tif (func == "cancelbackup" || func == "romdlstop")\n\t\t\treturn THREAD_CANCEL;')
 
 # 10 安装页直接刷压缩包:按 magic 自动识别 zstd/7z 并解压(支持
 #    .7z.zst 链式;旧版 7z/zstd 补丁块会被先移除,幂等)
@@ -505,7 +512,8 @@ def wlan_button_guard():
 wlan_button_guard()
 
 # 12 Wi-Fi 记住密码:wlanconnect 成功后把 wpa_supplicant.conf 持久化到
-#    /sdcard/TWRP/(init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)
+#    /data/media/0/TWRP/(真实路径,不走 /sdcard 符号链接;
+#    init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)
 patch("wifi save config on connect",
     "bootable/recovery/gui/action.cpp",
     """    gui_forceRender();
@@ -517,7 +525,7 @@ int GUIAction::wlangetstatus(std::string arg __unused) {""",
     // on the next boot (init_wlan.sh copies this back before starting
     // wpa_supplicant).
     run_command_get_output(std::string(WPACLI) + " -i" + IFACE + " -p" + CTRL_DIR + " save_config");
-    run_command_get_output("mkdir -p /sdcard/TWRP && cp /tmp/recovery/wpa_supplicant.conf /sdcard/TWRP/wpa_supplicant.conf");
+    run_command_get_output("mkdir -p /data/media/0/TWRP && cp /tmp/recovery/wpa_supplicant.conf /data/media/0/TWRP/wpa_supplicant.conf");
 
     gui_forceRender();
     return 0;
