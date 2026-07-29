@@ -511,27 +511,52 @@ def wlan_button_guard():
 
 wlan_button_guard()
 
-# 12 Wi-Fi 记住密码:wlanconnect 成功后把 wpa_supplicant.conf 持久化到
-#    /data/media/0/TWRP/(真实路径,不走 /sdcard 符号链接;
-#    init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)
-patch("wifi save config on connect",
-    "bootable/recovery/gui/action.cpp",
-    """    gui_forceRender();
+# 12 Wi-Fi 记住密码:wlanconnect 后把 wpa_supplicant.conf 持久化到
+#    /persist/twrp/(/persist 不参与 FBE 加密,不依赖 /data 解密;
+#    init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)。
+#    保存前校验配置里确有 network= 块,防止空模板覆盖已保存的配置。
+#    兼容三种现状:未打过补丁 / 旧 /sdcard 版 / 旧 /data/media/0 版。
+def wifi_save_persist():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    new_cmd = ('run_command_get_output("twrp mount persist 2>/dev/null; mkdir -p /persist/twrp; '
+               'grep -q ^network= /tmp/recovery/wpa_supplicant.conf && '
+               'cp /tmp/recovery/wpa_supplicant.conf /persist/twrp/wpa_supplicant.conf");')
+    if new_cmd in text:
+        print("[skip] wifi save config on connect")
+        return
+    anchor = """    gui_forceRender();
     return 0;
 }
 
-int GUIAction::wlangetstatus(std::string arg __unused) {""",
-    """    // Persist the configured network(s) so Wi-Fi reconnects automatically
-    // on the next boot (init_wlan.sh copies this back before starting
-    // wpa_supplicant).
-    run_command_get_output(std::string(WPACLI) + " -i" + IFACE + " -p" + CTRL_DIR + " save_config");
-    run_command_get_output("mkdir -p /data/media/0/TWRP && cp /tmp/recovery/wpa_supplicant.conf /data/media/0/TWRP/wpa_supplicant.conf");
+int GUIAction::wlangetstatus(std::string arg __unused) {"""
+    # 先清掉旧版补丁(/sdcard 或 /data/media/0 变体),回到原始锚点
+    import re
+    text2 = re.sub(
+        r"    // Persist the configured network\(s\).*?"
+        r"run_command_get_output\([^\n]*wpa_supplicant\.conf[^\n]*\);\n"
+        r"\n",
+        "",
+        text,
+        flags=re.S,
+    )
+    # 旧版补丁是两行 run_command_get_output,上面的正则只吃掉一行,再兜底逐行删
+    lines = [l for l in text2.split("\n")
+             if "save_config" not in l and "/sdcard/TWRP" not in l and "/data/media/0/TWRP" not in l]
+    text2 = "\n".join(lines)
+    assert anchor in text2, "wifi_save_persist: 锚点未找到,源码可能已变更"
+    new_block = ("    // Persist the configured network(s) so Wi-Fi reconnects automatically\n"
+                 "    // on the next boot. Stored on /persist (not FBE-encrypted, available\n"
+                 "    // without decrypting /data); init_wlan.sh copies it back at boot.\n"
+                 "    // Only overwrite the persisted copy when the config actually has a\n"
+                 "    // network block, so an empty template can never clobber it.\n"
+                 "    " + new_cmd.replace("run_command_get_output",
+                     "run_command_get_output(std::string(WPACLI) + \" -i\" + IFACE + \" -p\" + CTRL_DIR + \" save_config\");\n    run_command_get_output", 1) + "\n"
+                 "\n" + anchor)
+    p.write_text(text2.replace(anchor, new_block))
+    print("[done] wifi save config on connect")
 
-    gui_forceRender();
-    return 0;
-}
-
-int GUIAction::wlangetstatus(std::string arg __unused) {""")
+wifi_save_persist()
 PY
 
 echo "==> [4/5] 加载构建环境"
