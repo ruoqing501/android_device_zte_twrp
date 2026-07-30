@@ -32,7 +32,9 @@ PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
 
 # Fastbootd
 PRODUCT_PACKAGES += \
+    brotli \
     fastbootd \
+    lz4_recovery \
     nxdl \
     7zr \
     xz \

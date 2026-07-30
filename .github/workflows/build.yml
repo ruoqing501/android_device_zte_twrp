@@ -590,6 +590,70 @@ jobs:
             p.write_text(text)
         print("updater env fixup patched")
         PY
+    - name: Patch brotli and lz4 recovery variants
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+
+        def patch(name, path, old, new, append=False):
+            p = Path(path)
+            t = p.read_text()
+            if new in t:
+                print(f"[skip] {name}")
+                return
+            if append:
+                p.write_text(t + new)
+                print(f"[done] {name}")
+                return
+            if old not in t:
+                raise SystemExit(f"{name}: anchor not found")
+            p.write_text(t.replace(old, new))
+            print(f"[done] {name}")
+
+        patch("brotli recovery variant",
+            "external/brotli/Android.bp",
+            """cc_binary {
+            name: "brotli",
+            host_supported: true,
+            cflags: ["-Werror"],""",
+            """cc_binary {
+            name: "brotli",
+            host_supported: true,
+            recovery: true,
+            static_executable: true,
+            cflags: ["-Werror"],""")
+
+        lz4_recovery_bp = '''
+        // Device variant for recovery ramdisk (twrp_sm88XX). Named lz4_recovery
+        // because the host cc_binary above already owns the "lz4" module name;
+        // stem keeps the installed binary name as plain "lz4".
+        cc_binary {
+            name: "lz4_recovery",
+            srcs: [
+                "bench.c",
+                "lz4io.c",
+                "lz4cli.c",
+                "timefn.c",
+                "threadpool.c",
+                "lorem.c",
+            ],
+            cflags: [
+                "-Wall",
+                "-Werror",
+                "-O3",
+            ],
+            recovery: true,
+            static_executable: true,
+            static_libs: ["liblz4"],
+            stl: "none",
+            stem: "lz4",
+        }
+        '''
+        patch("lz4 recovery variant",
+            "external/lz4/programs/Android.bp",
+            "", lz4_recovery_bp, append=True)
+        PY
     - name: Patch romdl stop and wlan check actions
       run: |
         set -e

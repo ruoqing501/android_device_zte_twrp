@@ -139,6 +139,11 @@ TARGET_RECOVERY_DEVICE_MODULES += nxdl
 # Android.bp, so soong installs it (statically linked with liblzma) directly
 # into the ramdisk. Same pattern as nxdl.
 TARGET_RECOVERY_DEVICE_MODULES += xz
+# lz4 CLI: same pattern as xz (recovery: true, statically linked liblz4).
+TARGET_RECOVERY_DEVICE_MODULES += lz4_recovery
+# brotli CLI (.br files in flash scripts): same pattern, recovery: true
+# added to external/brotli's cc_binary.
+TARGET_RECOVERY_DEVICE_MODULES += brotli
 # zstd CLI (install-page flashing of .zst packages): TW_INCLUDE_ZSTD makes
 # TWRP relink $(TARGET_OUT_EXECUTABLES)/zstd into the ramdisk; the module
 # entry guarantees it is actually built in a recoveryimage-only build.

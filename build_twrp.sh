@@ -645,6 +645,53 @@ static void Sanitize_Updater_Binary() {
     print("[done] updater env fixup")
 
 updater_env_fixup()
+
+# 14 brotli/lz4 recovery 变体:让刷机脚本能用 .br 和 .lz4。
+#    external 仓库是上游只读代码,本地改动不提交,由这里幂等打补丁。
+patch("brotli recovery variant",
+    "external/brotli/Android.bp",
+    """cc_binary {
+    name: "brotli",
+    host_supported: true,
+    cflags: ["-Werror"],""",
+    """cc_binary {
+    name: "brotli",
+    host_supported: true,
+    recovery: true,
+    static_executable: true,
+    cflags: ["-Werror"],""")
+
+# lz4:programs/Android.bp 里 host 已占用 "lz4" 模块名,设备版叫
+# lz4_recovery,stem 保持装出来的二进制仍叫 lz4
+lz4_recovery_bp = '''
+// Device variant for recovery ramdisk (twrp_sm88XX). Named lz4_recovery
+// because the host cc_binary above already owns the "lz4" module name;
+// stem keeps the installed binary name as plain "lz4".
+cc_binary {
+    name: "lz4_recovery",
+    srcs: [
+        "bench.c",
+        "lz4io.c",
+        "lz4cli.c",
+        "timefn.c",
+        "threadpool.c",
+        "lorem.c",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-O3",
+    ],
+    recovery: true,
+    static_executable: true,
+    static_libs: ["liblz4"],
+    stl: "none",
+    stem: "lz4",
+}
+'''
+patch("lz4 recovery variant",
+    "external/lz4/programs/Android.bp",
+    "", lz4_recovery_bp, append=True)
 PY
 
 echo "==> [4/5] 加载构建环境"
