@@ -51,6 +51,11 @@ out/target/product/sm88XX/recovery.img
   (bundled zstd / 7zr) before flashing; chained packages like `rom.7z.zst`
   are unpacked fully
 - Defaults: Simplified Chinese, Asia/Shanghai timezone
+- Bundled CLI tools: full `xz`, `lz4`, `brotli`, `zstd`, `7za`, plus
+  [otaripper](https://github.com/syedinsaf/otaripper) (Apache-2.0) for
+  extracting partitions from official OTA packages — usable from the TWRP
+  terminal, e.g. `otaripper /sdcard/Download/ota.zip -p boot,init_boot`,
+  or straight from a URL (`otaripper https://... -p boot`) over Wi-Fi
 
 ## Not fully verified
 
