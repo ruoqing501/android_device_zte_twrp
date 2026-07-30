@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# unlz4 别名:等价于 lz4 -d
+exec lz4 -d "$@"

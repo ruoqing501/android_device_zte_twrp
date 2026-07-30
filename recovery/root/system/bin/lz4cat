@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# lz4cat 别名:等价于 lz4 -dc
+exec lz4 -dc "$@"

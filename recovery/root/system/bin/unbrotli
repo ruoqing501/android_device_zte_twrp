@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# unbrotli 别名:等价于 brotli -d
+exec brotli -d "$@"
