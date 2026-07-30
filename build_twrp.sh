@@ -451,22 +451,101 @@ def nxdl_page():
     if block in text:
         print("[skip] nxdl extension page")
         return
-    # 删除旧的 extension 页
+    # 插入点:旧 extension 页的位置(stock 主题必有)
     start = text.index('<page name="extension">')
     start = text.rindex('\n', 0, start) + 1
-    end = text.index('</page>', start) + len('</page>')
-    text = text[:start] + text[end:]
-    # 删除旧版补丁留下的 nxdl_url 页
-    if '<page name="nxdl_url">' in text:
-        s2 = text.index('<page name="nxdl_url">')
-        s2 = text.rindex('\n', 0, s2) + 1
-        e2 = text.index('</page>', s2) + len('</page>')
-        text = text[:s2] + text[e2:]
+    # 删除本补丁会插入的所有页面(新旧版本都清理,防止重复插入)
+    for name in ("extension", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
+        tag = f'<page name="{name}">'
+        while tag in text:
+            s = text.index(tag)
+            s = text.rindex('\n', 0, s) + 1
+            e = text.index('</page>', s) + len('</page>')
+            text = text[:s] + text[e:]
     text = text[:start] + block + text[start:]
     theme.write_text(text)
     print("[done] nxdl extension page")
 
 nxdl_page()
+
+# 15 扩展页"官方 OTA 提取":otarip/otaripstop 动作。
+#    otarip 调用集成进 ramdisk 的 otaripper(支持本地包路径和 http(s) 直链,
+#    分区列表从 tw_ota_parts 读,留空提取全部),输出实时打到 action_page
+#    控制台;otaripstop 走 cancel 线程 pkill 掉(同 romdlstop 模式)。
+patch("otarip decl",
+    "bootable/recovery/gui/objects.hpp",
+    "\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);",
+    "\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);\n\tint otarip(std::string arg);\n\tint otaripstop(std::string arg);")
+patch("otarip register",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(wlancheck);",
+    "\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(wlancheck);\n\t\tADD_ACTION(otarip);\n\t\tADD_ACTION(otaripstop);")
+patch("otaripstop cancel thread",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tif (func == "cancelbackup" || func == "romdlstop")',
+    '\t\tif (func == "cancelbackup" || func == "romdlstop" || func == "otaripstop")')
+def otarip_impl():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "int GUIAction::otarip(" in text:
+        print("[skip] otarip action impl")
+        return
+    anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+    assert anchor in text, "otarip_impl: 锚点未找到"
+    print("[done] otarip action impl")
+    p.write_text(text.replace(anchor, """int GUIAction::otarip(std::string arg)
+{
+	int op_status = 0;
+	operation_start("OTA Extract");
+	DataManager::SetValue("tw_otarip_cancel", 0);
+	if (arg.empty()) {
+		gui_print("未选择 OTA 包或地址\\n");
+		operation_end(1);
+		return 0;
+	}
+	std::string parts;
+	DataManager::GetValue("tw_ota_parts", parts);
+	std::string command = "/system/bin/otaripper -n";
+	if (!parts.empty())
+		command += " -p \\"" + parts + "\\"";
+	command += " -o /sdcard/Download \\"" + arg + "\\" 2>&1";
+	LOGINFO("otarip command: '%s'\\n", command.c_str());
+	FILE* fp = popen(command.c_str(), "r");
+	if (fp == NULL) {
+		gui_print("无法启动 otaripper: %s\\n", strerror(errno));
+		operation_end(1);
+		return 0;
+	}
+	char line[512];
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		if (DataManager::GetIntValue("tw_otarip_cancel"))
+			break;
+		gui_print("%s", line);
+	}
+	int rc = pclose(fp);
+	if (DataManager::GetIntValue("tw_otarip_cancel")) {
+		gui_print("已停止提取\\n");
+		op_status = 1;
+	} else if (rc != 0) {
+		op_status = 1;
+	} else {
+		DataManager::SetValue("ui_progress", 100);
+	}
+	operation_end(op_status);
+	return 0;
+}
+
+int GUIAction::otaripstop(std::string arg __unused)
+{
+	DataManager::SetValue("tw_otarip_cancel", 1);
+	gui_print("正在停止提取...\\n");
+	TWFunc::Exec_Cmd("pkill otaripper");
+	return 0;
+}
+
+""" + anchor, 1))
+
+otarip_impl()
 
 # 11 ActionThread 忙碌状态暴露给主题变量,WLAN 页按钮忙碌时隐藏,
 #    避免重复点击的动作被丢弃并刷 "Another threaded action" 错误日志

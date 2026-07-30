@@ -108,14 +108,25 @@
 			</button>
 
 			<text style="text_m">
-				<condition var1="tw_wlan_connected" var2="1"/>
+				<placement x="%col1_x_header%" y="%row14_header_y%"/>
+				<text>官方 OTA 提取</text>
+			</text>
+
+			<button style="main_button_half_height">
 				<placement x="%indent%" y="%row16_y%"/>
-				<text>文件保存到 内部存储/Download</text>
+				<text>提取官方 OTA 包</text>
+				<action function="page">ota_menu</action>
+			</button>
+
+			<text style="text_m">
+				<condition var1="tw_wlan_connected" var2="1"/>
+				<placement x="%indent%" y="%row18_y%"/>
+				<text>下载文件保存到 内部存储/Download</text>
 			</text>
 
 			<text style="text_m">
 				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%indent%" y="%row17_y%"/>
+				<placement x="%indent%" y="%row19_y%"/>
 				<text>下载完成后到 安装 页面选择刷入</text>
 			</text>
 
@@ -166,5 +177,206 @@
 			<action>
 				<touch key="back"/>
 				<action function="page">extension</action>
+			</action>
+		</page>
+
+		<page name="ota_menu">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>官方 OTA 提取</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row5_y%"/>
+				<text>当前包:</text>
+			</text>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row6_y%"/>
+				<text>%tw_ota_src%</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row8_y%"/>
+				<text>指定分区:</text>
+			</text>
+
+			<text style="text_m_accent">
+				<condition var1="tw_ota_parts" op="!=" var2=""/>
+				<placement x="%indent%" y="%row9_y%"/>
+				<text>%tw_ota_parts%</text>
+			</text>
+
+			<text style="text_m">
+				<condition var1="tw_ota_parts" var2=""/>
+				<placement x="%indent%" y="%row9_y%"/>
+				<text>全部(默认)</text>
+			</text>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row11_y%"/>
+				<text>选择本地包</text>
+				<action function="page">ota_extract</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%center_x%" y="%row11_y%"/>
+				<text>输入地址/路径</text>
+				<action function="page">ota_url</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row13_y%"/>
+				<text>指定分区</text>
+				<action function="page">ota_parts</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<condition var1="tw_ota_src" op="!=" var2=""/>
+				<placement x="%center_x%" y="%row13_y%"/>
+				<text>开始提取</text>
+				<actions>
+					<action function="set">tw_back=ota_menu</action>
+					<action function="set">tw_action=otarip</action>
+					<action function="set">tw_action_param=%tw_ota_src%</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=OTA 提取</action>
+					<action function="set">tw_action_text2=</action>
+					<action function="set">tw_complete_text1=提取完成</action>
+					<action function="set">tw_has_cancel=1</action>
+					<action function="set">tw_cancel_action=otaripstop</action>
+					<action function="set">tw_cancel_param=</action>
+					<action function="page">action_page</action>
+				</actions>
+			</button>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row16_y%"/>
+				<text>镜像输出到 内部存储/Download/extracted_*</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row17_y%"/>
+				<text>提取后到 安装 页选 Install Image 刷入,或进 fastbootd</text>
+			</text>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">extension</action>
+			</action>
+		</page>
+
+		<page name="ota_extract">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>选择 OTA 包</text>
+			</text>
+
+			<fileselector>
+				<placement x="%indent%" y="%row5_y%" w="%content_width%" h="%fileselector_install_height%"/>
+				<text>选择要提取的 OTA 包(.zip):</text>
+				<filter extn=".zip;.ZIP" folders="1" files="1"/>
+				<path name="tw_ota_location" default="/sdcard/Download"/>
+				<data name="tw_ota_src"/>
+				<selection name="tw_ota_sel"/>
+			</fileselector>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row21a_y%"/>
+				<text>确定</text>
+				<action function="page">ota_menu</action>
+			</button>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">ota_menu</action>
+			</action>
+		</page>
+
+		<page name="ota_url">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>输入地址/路径</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>OTA 包的 http(s) 直链或本地完整路径:</text>
+			</text>
+
+			<input>
+				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_ota_src%</text>
+				<data name="tw_ota_src"/>
+				<action function="page">ota_menu</action>
+			</input>
+
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_line_width%"/>
+			</fill>
+
+			<template name="keyboardtemplate"/>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">ota_menu</action>
+			</action>
+		</page>
+
+		<page name="ota_parts">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>指定分区</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>逗号分隔,如 boot,init_boot;留空 = 提取全部</text>
+			</text>
+
+			<input>
+				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_ota_parts%</text>
+				<data name="tw_ota_parts"/>
+				<action function="page">ota_menu</action>
+			</input>
+
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_line_width%"/>
+			</fill>
+
+			<template name="keyboardtemplate"/>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">ota_menu</action>
 			</action>
 		</page>
