@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# 7z 别名:刷机脚本常直接调 7z,recovery 实际提供的是 7za(p7zip 完整单机版)
+exec 7za "$@"

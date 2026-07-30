@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# unxz:走 xz 封装(-d 解压)
+exec /system/bin/xz -d "$@"

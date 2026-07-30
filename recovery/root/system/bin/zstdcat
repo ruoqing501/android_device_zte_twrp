@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# zstdcat 别名:等价于 zstd -dc
+exec zstd -dc "$@"

@@ -1,0 +1,28 @@
+#!/system/bin/sh
+# xz 兼容封装(仅支持解压):recovery 没有完整 xz,用 toybox xzcat 实现。
+# 支持刷机脚本常见形式: xz -d/-dk/-dc file.xz ... / unxz file.xz ...
+# 压缩或其他参数直接报错,不静默做错事。
+stdout=0
+rc=0
+files=""
+for a in "$@"; do
+    case "$a" in
+        -dc|-cd) stdout=1 ;;
+        -d|-dk) ;;
+        -c) stdout=1 ;;
+        -k|-q|-f) ;;
+        -*) echo "xz: recovery wrapper only supports decompression (got '$a')" >&2; exit 1 ;;
+        *) files="$files $a" ;;
+    esac
+done
+[ -z "$files" ] && { echo "usage: xz -d[c] file.xz ..." >&2; exit 1; }
+for f in $files; do
+    if [ "$stdout" = 1 ]; then
+        toybox xzcat "$f" || rc=1
+    else
+        out="${f%.xz}"
+        [ "$out" = "$f" ] && out="$f.out"
+        toybox xzcat "$f" > "$out" || rc=1
+    fi
+done
+exit $rc

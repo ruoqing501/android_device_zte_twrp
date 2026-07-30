@@ -27,6 +27,7 @@
 
 import /init.recovery.wlan.rc
 import /init.recovery.haptics.rc
+import /init.recovery.busybox.rc
 
 on init
     write /sys/fs/selinux/checkreqprot 0
