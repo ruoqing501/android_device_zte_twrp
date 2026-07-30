@@ -135,6 +135,10 @@ TARGET_RECOVERY_DEVICE_MODULES += wpa_supplicant_recovery
 # installs it (plus recovery variants of libssl/libcrypto) directly into
 # the ramdisk. Same pattern as wpa_*_recovery.
 TARGET_RECOVERY_DEVICE_MODULES += nxdl
+# xz CLI (full encoder+decoder for flash scripts): recovery: true in its
+# Android.bp, so soong installs it (statically linked with liblzma) directly
+# into the ramdisk. Same pattern as nxdl.
+TARGET_RECOVERY_DEVICE_MODULES += xz
 # zstd CLI (install-page flashing of .zst packages): TW_INCLUDE_ZSTD makes
 # TWRP relink $(TARGET_OUT_EXECUTABLES)/zstd into the ramdisk; the module
 # entry guarantees it is actually built in a recoveryimage-only build.

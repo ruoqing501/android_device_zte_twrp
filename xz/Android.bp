@@ -1,0 +1,19 @@
+// xz -- 完整的 xz 命令行工具(压缩 + 解压),静态链接 external/lzma 的
+// liblzma (7-Zip SDK),以 recovery 变体直接装进 ramdisk
+// ($(TARGET_RECOVERY_ROOT_OUT)/system/bin),与 nxdl / wpa_*_recovery 同一模式。
+// 替代 recovery/root/system/bin/xz 里旧的 toybox xzcat 占位封装脚本。
+cc_binary {
+    name: "xz",
+    srcs: ["main.c"],
+    recovery: true,
+    visibility: ["//visibility:public"],
+    static_executable: true,
+    static_libs: ["liblzma"],
+    stl: "none",
+    cflags: [
+        "-DZ7_ST",
+        "-Wall",
+        "-Werror",
+    ],
+    include_dirs: ["external/lzma/C"],
+}

@@ -35,6 +35,7 @@ PRODUCT_PACKAGES += \
     fastbootd \
     nxdl \
     7zr \
+    xz \
     zstd
 
 # Wi-Fi
