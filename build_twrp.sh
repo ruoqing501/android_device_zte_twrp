@@ -328,10 +328,83 @@ romdlstop_impl()
 # 9c 取消下载走独立 cancel 线程:原生代码只有 cancelbackup 返回
 #    THREAD_CANCEL,romdlstop 会被排进正在下载的主动作线程,
 #    触发 "Another threaded action is already running"(线程错误)
-patch("romdlstop cancel thread",
+#    注意跳过判断不带右括号:后面 otaripstop 补丁会把该行扩成
+#    "cancelbackup || romdlstop || otaripstop",也算已打过。
+if 'func == "cancelbackup" || func == "romdlstop"' in Path("bootable/recovery/gui/action.cpp").read_text():
+    print("[skip] romdlstop cancel thread")
+else:
+    patch("romdlstop cancel thread",
+        "bootable/recovery/gui/action.cpp",
+        '\tif (needsThread) {\n\t\tif (func == "cancelbackup")\n\t\t\treturn THREAD_CANCEL;',
+        '\tif (needsThread) {\n\t\tif (func == "cancelbackup" || func == "romdlstop")\n\t\t\treturn THREAD_CANCEL;')
+
+# 9d 下载完成后可一键刷机:romdl.sh 成功时输出 ROMDL_FILE:<路径> 标记,
+#    romdl 动作解析它存进 tw_romdl_file;action_complete 页据此把右下
+#    "重启"按钮换成"安装",点安装把该包入队并跳到 flash_confirm 刷机。
+#    每次下载/提取开始时清空,失败或停止不会留下残留的安装按钮。
+patch("romdl file var clear on start",
     "bootable/recovery/gui/action.cpp",
-    '\tif (needsThread) {\n\t\tif (func == "cancelbackup")\n\t\t\treturn THREAD_CANCEL;',
-    '\tif (needsThread) {\n\t\tif (func == "cancelbackup" || func == "romdlstop")\n\t\t\treturn THREAD_CANCEL;')
+    '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);',
+    '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+patch("romdl file var clear on otarip",
+    "bootable/recovery/gui/action.cpp",
+    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);',
+    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+patch("romdl file marker parse",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tgui_print("%s", line);\n\t\tint pct = 0;',
+    '\t\tif (strncmp(line, "ROMDL_FILE:", 11) == 0) {\n'
+    '\t\t\tstd::string dl(line + 11);\n'
+    '\t\t\twhile (!dl.empty() && (dl.back() == \'\\n\' || dl.back() == \'\\r\'))\n'
+    '\t\t\t\tdl.pop_back();\n'
+    '\t\t\tDataManager::SetValue("tw_romdl_file", dl);\n'
+    '\t\t\tcontinue;\n'
+    '\t\t}\n'
+    '\t\tgui_print("%s", line);\n\t\tint pct = 0;')
+
+def romdl_install_button():
+    theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+    text = theme.read_text()
+    old = ("\t\t\t<button style=\"main_button_half_height\">\n"
+           "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+           "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
+           "\t\t\t\t<actions>\n"
+           "\t\t\t\t\t<action function=\"set\">tw_back=main2</action>\n"
+           "\t\t\t\t\t<action function=\"page\">reboot_system_routine</action>\n"
+           "\t\t\t\t</actions>\n"
+           "\t\t\t</button>")
+    new = ("\t\t\t<button style=\"main_button_half_height\">\n"
+           "\t\t\t\t<condition var1=\"tw_romdl_file\" var2=\"\"/>\n"
+           "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+           "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
+           "\t\t\t\t<actions>\n"
+           "\t\t\t\t\t<action function=\"set\">tw_back=main2</action>\n"
+           "\t\t\t\t\t<action function=\"page\">reboot_system_routine</action>\n"
+           "\t\t\t\t</actions>\n"
+           "\t\t\t</button>\n"
+           "\n"
+           "\t\t\t<!-- ROM 下载成功时替换上面的重启按钮:安装刚下载的包 -->\n"
+           "\t\t\t<button style=\"main_button_half_height\">\n"
+           "\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
+           "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+           "\t\t\t\t<text>{@install_btn=Install}</text>\n"
+           "\t\t\t\t<actions>\n"
+           "\t\t\t\t\t<action function=\"set\">tw_filename=%tw_romdl_file%</action>\n"
+           "\t\t\t\t\t<action function=\"set\">tw_file=%tw_romdl_file%</action>\n"
+           "\t\t\t\t\t<action function=\"set\">tw_zip_location=/sdcard/Download</action>\n"
+           "\t\t\t\t\t<action function=\"queuezip\"/>\n"
+           "\t\t\t\t\t<action function=\"set\">tw_romdl_file=</action>\n"
+           "\t\t\t\t\t<action function=\"page\">flash_confirm</action>\n"
+           "\t\t\t\t</actions>\n"
+           "\t\t\t</button>")
+    if new in text:
+        print("[skip] romdl install button")
+        return
+    assert text.count(old) == 1, "romdl_install_button: 锚点不唯一或未找到,主题可能已变更"
+    theme.write_text(text.replace(old, new))
+    print("[done] romdl install button")
+
+romdl_install_button()
 
 # 10 安装页直接刷压缩包:按 magic 自动识别 zstd/7z 并解压(支持
 #    .7z.zst 链式;旧版 7z/zstd 补丁块会被先移除,幂等)

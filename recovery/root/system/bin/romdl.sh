@@ -54,4 +54,6 @@ fi
 
 OK=1
 echo "下载完成:$DEST_DIR/$FNAME"
+# 机器可读标记:GUI romdl 动作据此设置 tw_romdl_file,完成页出现"安装"按钮
+echo "ROMDL_FILE:$DEST_DIR/$FNAME"
 exit 0
