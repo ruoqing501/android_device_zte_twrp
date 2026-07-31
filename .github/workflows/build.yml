@@ -452,7 +452,7 @@ jobs:
         else:
             start = text.index('<page name="extension">')
             start = text.rindex('\n', 0, start) + 1
-            for name in ("extension", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
+            for name in ("extension", "extension_menu", "romdl", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
                 tag = f'<page name="{name}">'
                 while tag in text:
                     s = text.index(tag)
@@ -821,6 +821,88 @@ jobs:
         
         """ + anchor, 1))
         print("otarip action patched")
+        PY
+    - name: Patch install button after ROM download
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+
+        def patch(name, path, old, new):
+            p = Path(path)
+            t = p.read_text()
+            if new in t:
+                print(f"[skip] {name}")
+                return
+            if old not in t:
+                raise SystemExit(f"{name}: anchor not found")
+            p.write_text(t.replace(old, new))
+            print(f"[done] {name}")
+
+        # romdl.sh 成功时输出 ROMDL_FILE:<路径>;romdl 动作解析存进
+        # tw_romdl_file,action_complete 页据此把"重启"按钮换成"安装"。
+        # 每次下载/提取开始时清空,失败或停止不残留安装按钮。
+        patch("romdl file var clear on start",
+            "bootable/recovery/gui/action.cpp",
+            '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);',
+            '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+        patch("romdl file var clear on otarip",
+            "bootable/recovery/gui/action.cpp",
+            '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);',
+            '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+        patch("romdl file marker parse",
+            "bootable/recovery/gui/action.cpp",
+            '\t\tgui_print("%s", line);\n\t\tint pct = 0;',
+            '\t\tif (strncmp(line, "ROMDL_FILE:", 11) == 0) {\n'
+            '\t\t\tstd::string dl(line + 11);\n'
+            '\t\t\twhile (!dl.empty() && (dl.back() == \'\\n\' || dl.back() == \'\\r\'))\n'
+            '\t\t\t\tdl.pop_back();\n'
+            '\t\t\tDataManager::SetValue("tw_romdl_file", dl);\n'
+            '\t\t\tcontinue;\n'
+            '\t\t}\n'
+            '\t\tgui_print("%s", line);\n\t\tint pct = 0;')
+
+        theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+        text = theme.read_text()
+        old = ("\t\t\t<button style=\"main_button_half_height\">\n"
+               "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+               "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
+               "\t\t\t\t<actions>\n"
+               "\t\t\t\t\t<action function=\"set\">tw_back=main2</action>\n"
+               "\t\t\t\t\t<action function=\"page\">reboot_system_routine</action>\n"
+               "\t\t\t\t</actions>\n"
+               "\t\t\t</button>")
+        new = ("\t\t\t<button style=\"main_button_half_height\">\n"
+               "\t\t\t\t<condition var1=\"tw_romdl_file\" var2=\"\"/>\n"
+               "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+               "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
+               "\t\t\t\t<actions>\n"
+               "\t\t\t\t\t<action function=\"set\">tw_back=main2</action>\n"
+               "\t\t\t\t\t<action function=\"page\">reboot_system_routine</action>\n"
+               "\t\t\t\t</actions>\n"
+               "\t\t\t</button>\n"
+               "\n"
+               "\t\t\t<!-- ROM 下载成功时替换上面的重启按钮:安装刚下载的包 -->\n"
+               "\t\t\t<button style=\"main_button_half_height\">\n"
+               "\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
+               "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+               "\t\t\t\t<text>{@install_btn=Install}</text>\n"
+               "\t\t\t\t<actions>\n"
+               "\t\t\t\t\t<action function=\"set\">tw_filename=%tw_romdl_file%</action>\n"
+               "\t\t\t\t\t<action function=\"set\">tw_file=%tw_romdl_file%</action>\n"
+               "\t\t\t\t\t<action function=\"set\">tw_zip_location=/sdcard/Download</action>\n"
+               "\t\t\t\t\t<action function=\"queuezip\"/>\n"
+               "\t\t\t\t\t<action function=\"set\">tw_romdl_file=</action>\n"
+               "\t\t\t\t\t<action function=\"page\">flash_confirm</action>\n"
+               "\t\t\t\t</actions>\n"
+               "\t\t\t</button>")
+        if new in text:
+            print("[skip] romdl install button")
+        else:
+            if text.count(old) != 1:
+                raise SystemExit("romdl install button: anchor not unique or missing")
+            theme.write_text(text.replace(old, new))
+            print("[done] romdl install button")
         PY
     - name: Generate build info
       run: |
