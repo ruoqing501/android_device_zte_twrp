@@ -287,10 +287,15 @@ patch("romdl cancel flag reset",
     "bootable/recovery/gui/action.cpp",
     '\toperation_start("ROM Download");',
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);')
-patch("romdl cancel check in loop",
-    "bootable/recovery/gui/action.cpp",
-    '\twhile (fgets(line, sizeof(line), fp) != NULL) {\n\t\tgui_print("%s", line);',
-    '\twhile (fgets(line, sizeof(line), fp) != NULL) {\n\t\tif (DataManager::GetIntValue("tw_romdl_cancel"))\n\t\t\tbreak;\n\t\tgui_print("%s", line);')
+# 跳过判断用循环内 break 这一特征行:9d 的 ROMDL_FILE 解析块插在
+# break 和 gui_print 之间后,整段 new 不再是源码子串,不能直接交给 patch()
+if 'GetIntValue("tw_romdl_cancel"))\n\t\t\tbreak;' in Path("bootable/recovery/gui/action.cpp").read_text():
+    print("[skip] romdl cancel check in loop")
+else:
+    patch("romdl cancel check in loop",
+        "bootable/recovery/gui/action.cpp",
+        '\twhile (fgets(line, sizeof(line), fp) != NULL) {\n\t\tgui_print("%s", line);',
+        '\twhile (fgets(line, sizeof(line), fp) != NULL) {\n\t\tif (DataManager::GetIntValue("tw_romdl_cancel"))\n\t\t\tbreak;\n\t\tgui_print("%s", line);')
 patch("romdl cancel result",
     "bootable/recovery/gui/action.cpp",
     '\tint rc = pclose(fp);\n\tif (rc != 0) {\n\t\top_status = 1;\n\t} else {\n\t\tDataManager::SetValue("ui_progress", 100);\n\t}',
@@ -365,6 +370,26 @@ patch("romdl file marker parse",
 def romdl_install_button():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
     text = theme.read_text()
+    # 注意 TWRP 条件在 var2 为空时的语义(object.cpp isConditionTrue):
+    # 不带 op = "变量非空为真",op="!=" = "变量为空为真",与直觉相反。
+    # 所以:重启按钮(文件为空时显示)要带 op="!=",安装按钮反而不能带。
+    good_reboot = ("\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
+                   "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+                   "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>")
+    if good_reboot in text:
+        print("[skip] romdl install button")
+        return
+    # 迁移 2026-08-01 版:两个按钮的条件写反了,直接互换
+    bad_reboot = good_reboot.replace(' op="!="', "")
+    bad_install = ("\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
+                   "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
+                   "\t\t\t\t<text>{@install_btn=Install}</text>")
+    good_install = bad_install.replace(' op="!="', "")
+    if bad_reboot in text and bad_install in text:
+        text = text.replace(bad_reboot, good_reboot).replace(bad_install, good_install)
+        theme.write_text(text)
+        print("[done] romdl install button (fix inverted conditions)")
+        return
     old = ("\t\t\t<button style=\"main_button_half_height\">\n"
            "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
            "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
@@ -374,7 +399,7 @@ def romdl_install_button():
            "\t\t\t\t</actions>\n"
            "\t\t\t</button>")
     new = ("\t\t\t<button style=\"main_button_half_height\">\n"
-           "\t\t\t\t<condition var1=\"tw_romdl_file\" var2=\"\"/>\n"
+           "\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
            "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
            "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
            "\t\t\t\t<actions>\n"
@@ -385,7 +410,7 @@ def romdl_install_button():
            "\n"
            "\t\t\t<!-- ROM 下载成功时替换上面的重启按钮:安装刚下载的包 -->\n"
            "\t\t\t<button style=\"main_button_half_height\">\n"
-           "\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
+           "\t\t\t\t<condition var1=\"tw_romdl_file\" var2=\"\"/>\n"
            "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
            "\t\t\t\t<text>{@install_btn=Install}</text>\n"
            "\t\t\t\t<actions>\n"
@@ -397,9 +422,6 @@ def romdl_install_button():
            "\t\t\t\t\t<action function=\"page\">flash_confirm</action>\n"
            "\t\t\t\t</actions>\n"
            "\t\t\t</button>")
-    if new in text:
-        print("[skip] romdl install button")
-        return
     assert text.count(old) == 1, "romdl_install_button: 锚点不唯一或未找到,主题可能已变更"
     theme.write_text(text.replace(old, new))
     print("[done] romdl install button")
@@ -854,10 +876,16 @@ set -u
 
 echo "==> [5/5] 编译 recoveryimage (-j$JOBS, 最多重试 $RETRIES 次)"
 # soong 偶发 panic/SIGSEGV 时 ninja 已落盘的部分可复用,重试即续建
+# 注意保持 set +u:lunch/mka 内部会引用未定义变量(如 BUILD_VAR_CACHE_READY),
+# -u 会让 lunch 直接失败且输出被重定向吃掉,表现为"秒败"
+set +u
 rc=1
 for i in $(seq 1 "$RETRIES"); do
 	echo "---- 第 $i 次尝试 ----"
-	if ( lunch "$LUNCH_COMBO" >/dev/null 2>&1 ) && mka -j"$JOBS" recoveryimage; then
+	# lunch 必须在当前 shell 跑:它靠 export TARGET_PRODUCT 等变量给 mka 用,
+	# 放子 shell "( lunch )" 里变量随子 shell 结束丢失,mka 拿到空配置,
+	# release-config 直接报 failed to run
+	if lunch "$LUNCH_COMBO" >/dev/null 2>&1 && mka -j"$JOBS" recoveryimage; then
 		rc=0
 		break
 	fi

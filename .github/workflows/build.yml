@@ -873,7 +873,7 @@ jobs:
                "\t\t\t\t</actions>\n"
                "\t\t\t</button>")
         new = ("\t\t\t<button style=\"main_button_half_height\">\n"
-               "\t\t\t\t<condition var1=\"tw_romdl_file\" var2=\"\"/>\n"
+               "\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
                "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
                "\t\t\t\t<text>{@reboot_system_btn=Reboot System}</text>\n"
                "\t\t\t\t<actions>\n"
@@ -884,7 +884,7 @@ jobs:
                "\n"
                "\t\t\t<!-- ROM 下载成功时替换上面的重启按钮:安装刚下载的包 -->\n"
                "\t\t\t<button style=\"main_button_half_height\">\n"
-               "\t\t\t\t<condition var1=\"tw_romdl_file\" op=\"!=\" var2=\"\"/>\n"
+               "\t\t\t\t<condition var1=\"tw_romdl_file\" var2=\"\"/>\n"
                "\t\t\t\t<placement x=\"%center_x%\" y=\"%row21a_y%\"/>\n"
                "\t\t\t\t<text>{@install_btn=Install}</text>\n"
                "\t\t\t\t<actions>\n"

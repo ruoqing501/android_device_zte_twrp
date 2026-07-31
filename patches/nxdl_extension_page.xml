@@ -110,7 +110,7 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_rom_url" op="!=" var2=""/>
+				<condition var1="tw_rom_url" var2=""/>
 				<placement x="%center_x%" y="%row8_y%"/>
 				<text>开始下载</text>
 				<actions>
@@ -245,14 +245,16 @@
 				<text>指定分区:</text>
 			</text>
 
+			<!-- 注意:var2 为空时 TWRP 条件语义与直觉相反(object.cpp):
+			     不带 op = 变量非空为真;op="!=" = 变量为空为真 -->
 			<text style="text_m_accent">
-				<condition var1="tw_ota_parts" op="!=" var2=""/>
+				<condition var1="tw_ota_parts" var2=""/>
 				<placement x="%indent%" y="%row9_y%"/>
 				<text>%tw_ota_parts%</text>
 			</text>
 
 			<text style="text_m">
-				<condition var1="tw_ota_parts" var2=""/>
+				<condition var1="tw_ota_parts" op="!=" var2=""/>
 				<placement x="%indent%" y="%row9_y%"/>
 				<text>全部(默认)</text>
 			</text>
@@ -276,7 +278,7 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_ota_src" op="!=" var2=""/>
+				<condition var1="tw_ota_src" var2=""/>
 				<placement x="%center_x%" y="%row14a_y%"/>
 				<text>开始提取</text>
 				<actions>
