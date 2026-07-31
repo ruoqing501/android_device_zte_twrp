@@ -148,14 +148,14 @@
 
 			<button style="main_button_half_height">
 				<placement x="%center_x%" y="%row11a_y%"/>
-				<text>HyperOS(Z80 Ultra)</text>
+				<text>HyperOS(NX741J)</text>
 				<actions>
 					<action function="set">tw_back=romdl</action>
 					<action function="set">tw_action=romdl</action>
 					<action function="set">tw_action_param=z80ultra</action>
 					<action function="set">tw_has_action2=0</action>
 					<action function="set">tw_action_text1=ROM 下载</action>
-					<action function="set">tw_action_text2=HyperOS(Z80 Ultra)</action>
+					<action function="set">tw_action_text2=HyperOS(NX741J)</action>
 					<action function="set">tw_complete_text1=下载完成</action>
 					<action function="set">tw_has_cancel=1</action>
 					<action function="set">tw_cancel_action=romdlstop</action>
