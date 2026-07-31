@@ -44,7 +44,7 @@
 
 			<button style="main_button_half_height">
 				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%indent%" y="%row9_y%"/>
+				<placement x="%indent%" y="%row8_y%"/>
 				<text>设置下载地址</text>
 				<action function="page">nxdl_url</action>
 			</button>
@@ -52,7 +52,7 @@
 			<button style="main_button_half_height">
 				<condition var1="tw_wlan_connected" var2="1"/>
 				<condition var1="tw_rom_url" op="!=" var2=""/>
-				<placement x="%center_x%" y="%row9_y%"/>
+				<placement x="%center_x%" y="%row8_y%"/>
 				<text>开始下载</text>
 				<actions>
 					<action function="set">tw_back=extension</action>
@@ -71,7 +71,7 @@
 
 			<button style="main_button_half_height">
 				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%indent%" y="%row12_y%"/>
+				<placement x="%indent%" y="%row11a_y%"/>
 				<text>HyperOS(NX809J)</text>
 				<actions>
 					<action function="set">tw_back=extension</action>
@@ -90,7 +90,7 @@
 
 			<button style="main_button_half_height">
 				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%center_x%" y="%row12_y%"/>
+				<placement x="%center_x%" y="%row11a_y%"/>
 				<text>HyperOS(Z80 Ultra)</text>
 				<actions>
 					<action function="set">tw_back=extension</action>
@@ -108,19 +108,19 @@
 			</button>
 
 			<text style="text_m">
-				<placement x="%col1_x_header%" y="%row14_header_y%"/>
+				<placement x="%indent%" y="%row13a_y%"/>
 				<text>官方 OTA 提取</text>
 			</text>
 
 			<button style="main_button_half_height">
-				<placement x="%indent%" y="%row16_y%"/>
+				<placement x="%indent%" y="%row15_y%"/>
 				<text>提取官方 OTA 包</text>
 				<action function="page">ota_menu</action>
 			</button>
 
 			<text style="text_m">
 				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%indent%" y="%row18_y%"/>
+				<placement x="%indent%" y="%row18a_y%"/>
 				<text>下载文件保存到 内部存储/Download</text>
 			</text>
 
@@ -228,14 +228,14 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<placement x="%indent%" y="%row13_y%"/>
+				<placement x="%indent%" y="%row14a_y%"/>
 				<text>指定分区</text>
 				<action function="page">ota_parts</action>
 			</button>
 
 			<button style="main_button_half_height">
 				<condition var1="tw_ota_src" op="!=" var2=""/>
-				<placement x="%center_x%" y="%row13_y%"/>
+				<placement x="%center_x%" y="%row14a_y%"/>
 				<text>开始提取</text>
 				<actions>
 					<action function="set">tw_back=ota_menu</action>
@@ -253,12 +253,12 @@
 			</button>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row16_y%"/>
+				<placement x="%indent%" y="%row18_y%"/>
 				<text>镜像输出到 内部存储/Download/extracted_*</text>
 			</text>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row17_y%"/>
+				<placement x="%indent%" y="%row18a_y%"/>
 				<text>提取后到 安装 页选 Install Image 刷入,或进 fastbootd</text>
 			</text>
 
