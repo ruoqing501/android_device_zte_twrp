@@ -12,10 +12,10 @@ fi
 
 case "$URL" in
 	nx809j)
-		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/RedMagic%2011%20%E7%B3%BB%E5%88%97/HyperOS/NX809J_HyperOS_3.0.307.6_A16_7.21.zip?sign=K7dL9PGvIirbd1b0oKPyaB54-KQlK4ZA2euuWlLSwFs=:0"
+		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/RedMagic%2011%20%E7%B3%BB%E5%88%97/HyperOS/NX809J_HyperOS_3.0.307.6_A16_7.28.zip?sign=k0aLheody_G2ihiIbMuw8hRntz4tTvY0i0uVlAoTwJc=:0"
 		;;
 	z80ultra)
-		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/Nubia%20Z80%20Ultra/HyperOS/NX741J_HyperOS_3.0.307.6_A16_7.21.zip?sign=54g3peMj1_5GmYNKKgn5OQwYDEY-JiY7ELNFc609bXo=:0"
+		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/Nubia%20Z80%20Ultra/HyperOS/NX741J_HyperOS_3.0.307.6_A16_7.28.zip?sign=tvsniJXAxWZrRhjfqJGkaV6rA76RimLwjQIrLBW9Br4=:0"
 		;;
 	http://*|https://*) ;;
 	*)
