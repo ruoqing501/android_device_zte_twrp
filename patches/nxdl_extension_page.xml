@@ -5,6 +5,43 @@
 				<action function="wlancheck"/>
 			</action>
 
+			<!-- 已连接 Wi-Fi:自动进入扩展菜单 -->
+			<action>
+				<condition var1="tw_wlan_connected" var2="1"/>
+				<action function="page">extension_menu</action>
+			</action>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>{@extension_btn=Extension}</text>
+			</text>
+
+			<!-- 未连接 Wi-Fi:只给提示和去连接按钮 -->
+			<text style="text_m">
+				<placement x="%center_x%" y="%row8_y%" placement="5"/>
+				<text>未连接 Wi-Fi,请先连接网络后再使用扩展功能</text>
+			</text>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row11_y%"/>
+				<text>去连接 Wi-Fi</text>
+				<action function="page">wlan</action>
+			</button>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">advanced</action>
+			</action>
+		</page>
+
+		<page name="extension_menu">
+			<template name="page"/>
+
 			<text style="text_l">
 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 				<text>{@extension_btn=Extension}</text>
@@ -12,50 +49,72 @@
 
 			<text style="text_m">
 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+				<text>选择功能</text>
+			</text>
+
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row8_y%"/>
+				<text>ROM 下载</text>
+				<action function="page">romdl</action>
+			</button>
+
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row11a_y%"/>
+				<text>分区提取</text>
+				<action function="page">ota_menu</action>
+			</button>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row15_y%"/>
+				<text>ROM 下载:直链下载刷机包到 内部存储/Download</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row15a_y%"/>
+				<text>分区提取:从官方 OTA 包提取 boot 等分区镜像</text>
+			</text>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">advanced</action>
+			</action>
+		</page>
+
+		<page name="romdl">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 				<text>ROM 下载</text>
 			</text>
 
-			<!-- 未连接 Wi-Fi:只给提示和去连接按钮 -->
 			<text style="text_m">
-				<condition var1="tw_wlan_connected" var2="0"/>
-				<placement x="%center_x%" y="%row8_y%" placement="5"/>
-				<text>未连接 Wi-Fi,请先连接网络后再下载</text>
-			</text>
-
-			<button style="main_button_half_height">
-				<condition var1="tw_wlan_connected" var2="0"/>
-				<placement x="%indent%" y="%row11_y%"/>
-				<text>去连接 Wi-Fi</text>
-				<action function="page">wlan</action>
-			</button>
-
-			<!-- 已连接 Wi-Fi:完整下载界面(四宫格半高按钮排版) -->
-			<text style="text_m">
-				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row6_y%"/>
 				<text>当前下载地址:</text>
 			</text>
 
 			<text style="text_m_accent">
-				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row7_y%"/>
 				<text>%tw_rom_url%</text>
 			</text>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row8_y%"/>
 				<text>设置下载地址</text>
 				<action function="page">nxdl_url</action>
 			</button>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_wlan_connected" var2="1"/>
 				<condition var1="tw_rom_url" op="!=" var2=""/>
 				<placement x="%center_x%" y="%row8_y%"/>
 				<text>开始下载</text>
 				<actions>
-					<action function="set">tw_back=extension</action>
+					<action function="set">tw_back=romdl</action>
 					<action function="set">tw_action=romdl</action>
 					<action function="set">tw_action_param=%tw_rom_url%</action>
 					<action function="set">tw_has_action2=0</action>
@@ -70,11 +129,10 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%indent%" y="%row11a_y%"/>
 				<text>HyperOS(NX809J)</text>
 				<actions>
-					<action function="set">tw_back=extension</action>
+					<action function="set">tw_back=romdl</action>
 					<action function="set">tw_action=romdl</action>
 					<action function="set">tw_action_param=nx809j</action>
 					<action function="set">tw_has_action2=0</action>
@@ -89,11 +147,10 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_wlan_connected" var2="1"/>
 				<placement x="%center_x%" y="%row11a_y%"/>
 				<text>HyperOS(Z80 Ultra)</text>
 				<actions>
-					<action function="set">tw_back=extension</action>
+					<action function="set">tw_back=romdl</action>
 					<action function="set">tw_action=romdl</action>
 					<action function="set">tw_action_param=z80ultra</action>
 					<action function="set">tw_has_action2=0</action>
@@ -108,25 +165,12 @@
 			</button>
 
 			<text style="text_m">
-				<placement x="%indent%" y="%row13a_y%"/>
-				<text>官方 OTA 提取</text>
-			</text>
-
-			<button style="main_button_half_height">
 				<placement x="%indent%" y="%row15_y%"/>
-				<text>提取官方 OTA 包</text>
-				<action function="page">ota_menu</action>
-			</button>
-
-			<text style="text_m">
-				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%indent%" y="%row18a_y%"/>
 				<text>下载文件保存到 内部存储/Download</text>
 			</text>
 
 			<text style="text_m">
-				<condition var1="tw_wlan_connected" var2="1"/>
-				<placement x="%indent%" y="%row19_y%"/>
+				<placement x="%indent%" y="%row15a_y%"/>
 				<text>下载完成后到 安装 页面选择刷入</text>
 			</text>
 
@@ -137,9 +181,7 @@
 
 			<action>
 				<touch key="back"/>
-				<actions>
-					<action function="page">advanced</action>
-				</actions>
+				<action function="page">extension_menu</action>
 			</action>
 		</page>
 
@@ -160,7 +202,7 @@
 				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%input_height%"/>
 				<text>%tw_rom_url%</text>
 				<data name="tw_rom_url"/>
-				<action function="page">extension</action>
+				<action function="page">romdl</action>
 			</input>
 
 			<fill color="%accent_color%">
@@ -176,7 +218,7 @@
 
 			<action>
 				<touch key="back"/>
-				<action function="page">extension</action>
+				<action function="page">romdl</action>
 			</action>
 		</page>
 
@@ -185,7 +227,7 @@
 
 			<text style="text_l">
 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
-				<text>官方 OTA 提取</text>
+				<text>分区提取</text>
 			</text>
 
 			<text style="text_m">
@@ -269,7 +311,7 @@
 
 			<action>
 				<touch key="back"/>
-				<action function="page">extension</action>
+				<action function="page">extension_menu</action>
 			</action>
 		</page>
 
@@ -282,7 +324,7 @@
 			</text>
 
 			<fileselector>
-				<placement x="%indent%" y="%row5_y%" w="%content_width%" h="%fileselector_install_height%"/>
+				<placement x="%indent%" y="%row5_y%" w="%content_width%" h="1024"/>
 				<text>选择要提取的 OTA 包(.zip):</text>
 				<filter extn=".zip;.ZIP" folders="1" files="1"/>
 				<path name="tw_ota_location" default="/sdcard/Download"/>
