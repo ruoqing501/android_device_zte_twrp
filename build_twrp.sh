@@ -564,9 +564,11 @@ def nxdl_page():
 nxdl_page()
 
 # 15 扩展页"官方 OTA 提取":otarip/otaripstop 动作。
-#    otarip 调用集成进 ramdisk 的 otaripper(支持本地包路径和 http(s) 直链,
-#    分区列表从 tw_ota_parts 读,留空提取全部),输出实时打到 action_page
-#    控制台;otaripstop 走 cancel 线程 pkill 掉(同 romdlstop 模式)。
+#    otarip 调用 otaextract.sh(统一入口:payload OTA 包转 otaripper,
+#    无 payload.bin 的线刷包用 7zr 直接抽取 Firmware/*.img;支持本地
+#    路径和 http(s) 直链,分区列表从 tw_ota_parts 读,留空提取全部),
+#    输出实时打到 action_page 控制台;otaripstop 走 cancel 线程
+#    pkill 掉(同 romdlstop 模式)。
 patch("otarip decl",
     "bootable/recovery/gui/objects.hpp",
     "\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);",
@@ -600,14 +602,14 @@ def otarip_impl():
 	}
 	std::string parts;
 	DataManager::GetValue("tw_ota_parts", parts);
-	std::string command = "/system/bin/otaripper -n";
+	std::string command = "otaextract.sh -n";
 	if (!parts.empty())
 		command += " -p \\"" + parts + "\\"";
 	command += " -o /sdcard/Download \\"" + arg + "\\" 2>&1";
 	LOGINFO("otarip command: '%s'\\n", command.c_str());
 	FILE* fp = popen(command.c_str(), "r");
 	if (fp == NULL) {
-		gui_print("无法启动 otaripper: %s\\n", strerror(errno));
+		gui_print("无法启动 otaextract.sh: %s\\n", strerror(errno));
 		operation_end(1);
 		return 0;
 	}
@@ -634,13 +636,24 @@ int GUIAction::otaripstop(std::string arg __unused)
 {
 	DataManager::SetValue("tw_otarip_cancel", 1);
 	gui_print("正在停止提取...\\n");
-	TWFunc::Exec_Cmd("pkill otaripper");
+	TWFunc::Exec_Cmd("pkill otaripper; pkill -f otaextract.sh; pkill 7zr");
 	return 0;
 }
 
 """ + anchor, 1))
 
 otarip_impl()
+
+# 已打过旧版 otarip 的树做迁移:命令从 otaripper 直调改为 otaextract.sh
+# 统一入口,停止时连带 pkill 提取进程(新树插入的已是新版,自动 skip)
+patch("otarip via otaextract.sh",
+    "bootable/recovery/gui/action.cpp",
+    '\tstd::string command = "/system/bin/otaripper -n";',
+    '\tstd::string command = "otaextract.sh -n";')
+patch("otaripstop kill otaextract",
+    "bootable/recovery/gui/action.cpp",
+    '\tTWFunc::Exec_Cmd("pkill otaripper");',
+    '\tTWFunc::Exec_Cmd("pkill otaripper; pkill -f otaextract.sh; pkill 7zr");')
 
 # 11 ActionThread 忙碌状态暴露给主题变量,WLAN 页按钮忙碌时隐藏,
 #    避免重复点击的动作被丢弃并刷 "Another threaded action" 错误日志

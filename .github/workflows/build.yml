@@ -781,14 +781,14 @@ jobs:
         	}
         	std::string parts;
         	DataManager::GetValue("tw_ota_parts", parts);
-        	std::string command = "/system/bin/otaripper -n";
+        	std::string command = "otaextract.sh -n";
         	if (!parts.empty())
         		command += " -p \\"" + parts + "\\"";
         	command += " -o /sdcard/Download \\"" + arg + "\\" 2>&1";
         	LOGINFO("otarip command: '%s'\\n", command.c_str());
         	FILE* fp = popen(command.c_str(), "r");
         	if (fp == NULL) {
-        		gui_print("无法启动 otaripper: %s\\n", strerror(errno));
+        		gui_print("无法启动 otaextract.sh: %s\\n", strerror(errno));
         		operation_end(1);
         		return 0;
         	}
@@ -815,7 +815,7 @@ jobs:
         {
         	DataManager::SetValue("tw_otarip_cancel", 1);
         	gui_print("正在停止提取...\\n");
-        	TWFunc::Exec_Cmd("pkill otaripper");
+        	TWFunc::Exec_Cmd("pkill otaripper; pkill -f otaextract.sh; pkill 7zr");
         	return 0;
         }
         
