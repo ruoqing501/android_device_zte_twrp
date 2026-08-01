@@ -325,7 +325,7 @@
 			</text>
 
 			<fileselector>
-				<placement x="%indent%" y="%row5_y%" w="%content_width%" h="1024"/>
+				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="1024"/>
 				<text>选择要提取的 OTA 包(.zip):</text>
 				<filter extn=".zip;.ZIP" folders="1" files="1"/>
 				<path name="tw_ota_location" default="/sdcard/Download"/>
@@ -334,7 +334,7 @@
 			</fileselector>
 
 			<button style="main_button_half_height">
-				<placement x="%indent%" y="%row21a_y%"/>
+				<placement x="%center_x%" y="%row21a_y%"/>
 				<text>确定</text>
 				<action function="page">ota_menu</action>
 			</button>
