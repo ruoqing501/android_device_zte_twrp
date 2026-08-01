@@ -1,5 +1,3 @@
-# 开机按 toybox 支持的 applet 自动补齐符号链接,
-# 扩大刷机脚本可用工具覆盖面(缺什么补什么,真实文件不动)
 service applets_install /system/bin/applets_install.sh
     user root
     group root

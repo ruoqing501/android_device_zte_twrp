@@ -1,9 +1,6 @@
 #!/system/bin/sh
 # otaextract.sh -n [-p "boot,init_boot"] [-o /sdcard/Download] <src>
-# 分区提取统一入口(TWRP 扩展页 otarip 动作调用):
-#   1) src 是 http(s) 直链,或包内有 payload.bin(真 OTA 包) → 转 otaripper
-#   2) 本地 zip 无 payload.bin(线刷包,Firmware/*.img) → 7zr 直接抽取镜像
-# 留空 -p = 提取包内全部 .img(线刷包) / 全部分区(payload 包)
+# 分区提取统一入口:payload OTA 包转 otaripper,线刷包用 7zr 直接抽取 .img
 PARTS=""
 OUT="/sdcard/Download"
 PASSTHRU=""
@@ -21,7 +18,6 @@ if [ -z "$SRC" ]; then
 	exit 1
 fi
 
-# 直链一律交给 otaripper(支持流式)
 case "$SRC" in
 	http://*|https://*)
 		exec otaripper $PASSTHRU ${PARTS:+-p "$PARTS"} -o "$OUT" "$SRC"
@@ -33,15 +29,12 @@ if [ ! -f "$SRC" ]; then
 	exit 1
 fi
 
-# 包内有 payload.bin → 真 OTA 包,交 otaripper
 if 7zr l "$SRC" 2>/dev/null | grep -q 'payload\.bin'; then
 	exec otaripper $PASSTHRU ${PARTS:+-p "$PARTS"} -o "$OUT" "$SRC"
 fi
 
-# ===== 线刷包:7zr 直接抽取 .img =====
 echo "未检测到 payload.bin,按线刷包直接提取镜像..."
 
-# 列出包内全部 .img 条目(7zr l 输出最后一列是路径)
 LIST=$(7zr l "$SRC" 2>/dev/null | awk '/\.img$/{print $NF}')
 if [ -z "$LIST" ]; then
 	echo "错误:包内未找到任何 .img 镜像,无法识别的包结构"

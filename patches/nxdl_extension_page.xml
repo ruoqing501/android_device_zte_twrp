@@ -152,7 +152,7 @@
 				<actions>
 					<action function="set">tw_back=romdl</action>
 					<action function="set">tw_action=romdl</action>
-					<action function="set">tw_action_param=z80ultra</action>
+					<action function="set">tw_action_param=nx741j</action>
 					<action function="set">tw_has_action2=0</action>
 					<action function="set">tw_action_text1=ROM 下载</action>
 					<action function="set">tw_action_text2=HyperOS(NX741J)</action>
@@ -245,8 +245,7 @@
 				<text>指定分区:</text>
 			</text>
 
-			<!-- 注意:var2 为空时 TWRP 条件语义与直觉相反(object.cpp):
-			     不带 op = 变量非空为真;op="!=" = 变量为空为真 -->
+			<!-- var2 为空时不带 op = 非空为真,op="!=" = 为空为真 -->
 			<text style="text_m_accent">
 				<condition var1="tw_ota_parts" var2=""/>
 				<placement x="%indent%" y="%row9_y%"/>

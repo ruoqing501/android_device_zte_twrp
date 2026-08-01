@@ -21,16 +21,12 @@ struct ModelInfo {
     const char* twversion;          // ro.twrp.device_version
 };
 
-// Маппинг устройств на основе реальных SKU плат ZTE / Nubia
 const std::unordered_map<std::string, ModelInfo> kModelInfoMap = {
-    {"NX741J",  {"nubia",    "PQ85A01", "nubia", "NX741J", "Nubia-NX741J"}},
-    {"NX809J",  {"REDMAGIC", "NX809J",  "nubia", "NX809J", "Nubia-NX809J"}},
-    {"DEFAULT", {"ZTE",   "SM88XX",          "ZTE",   "SM88XX",          "ZTE-SM88XX"}},
+    {"NX741J",  {"nubia","PQ85A01","nubia","NX741J","Nubia-NX741J"}},
+    {"NX809J",  {"REDMAGIC","NX809J","nubia","NX809J","Nubia-NX809J"}},
+    {"DEFAULT", {"ZTE","SM88XX","nubia","SM88XX","Nubia-SM88XX"}},
 };
 
-/*
- * Функция для прямой перезаписи read-only свойств в пространстве recovery.
- */
 void OverrideProperty(const char* name, const char* value) {
     size_t valuelen = strlen(value);
 
@@ -79,8 +75,6 @@ void vendor_load_properties() {
     if (sku.empty()) {
         sku = GetProperty("ro.boot.board_id", "");
     }
-    // This device's bootloader exposes none of the sku props above; the only
-    // reliable identifier in recovery is the boot image's model/device name.
     if (sku.empty()) {
         sku = GetProperty("ro.product.bootimage.model", "");
     }

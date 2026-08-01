@@ -1,10 +1,10 @@
 #
-# Copyright (C) 2025 The Android Open Source Project
-# Copyright (C) 2025 SebaUbuntu's TWRP device tree generator
+# Copyright (C) 2026 The Android Open Source Project
+# Copyright (C) 2026 SebaUbuntu's TWRP device tree generator
 #
 # SPDX-License-Identifier: Apache-2.0
 #
-# Copyright (C) 2024-2025 The OrangeFox Recovery Project
+# Copyright (C) 2026 The OrangeFox Recovery Project
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
@@ -70,7 +70,7 @@ AB_OTA_PARTITIONS := \
     system_dlkm \
     vbmeta \
     vbmeta_system \
-	vbmeta_vendor \
+    vbmeta_vendor \
     vendor \
     vendor_dlkm
 
@@ -127,26 +127,10 @@ TARGET_RECOVERY_DEVICE_MODULES += debuggerd
 TARGET_RECOVERY_DEVICE_MODULES += strace
 TARGET_RECOVERY_DEVICE_MODULES += wpa_cli_recovery
 TARGET_RECOVERY_DEVICE_MODULES += wpa_supplicant_recovery
-# Binaries without a recovery variant ship via RECOVERY_BINARY_SOURCE_FILES
-# (relink.sh copies them into the ramdisk; missing sources are silently
-# skipped, so each one must also be in TARGET_RECOVERY_DEVICE_MODULES above
-# to guarantee it is built in a recoveryimage-only build).
-# nxdl is NOT here: it uses recovery: true in its Android.bp, so soong
-# installs it (plus recovery variants of libssl/libcrypto) directly into
-# the ramdisk. Same pattern as wpa_*_recovery.
 TARGET_RECOVERY_DEVICE_MODULES += nxdl
-# xz CLI (full encoder+decoder for flash scripts): recovery: true in its
-# Android.bp, so soong installs it (statically linked with liblzma) directly
-# into the ramdisk. Same pattern as nxdl.
 TARGET_RECOVERY_DEVICE_MODULES += xz
-# lz4 CLI: same pattern as xz (recovery: true, statically linked liblz4).
 TARGET_RECOVERY_DEVICE_MODULES += lz4_recovery
-# brotli CLI (.br files in flash scripts): same pattern, recovery: true
-# added to external/brotli's cc_binary.
 TARGET_RECOVERY_DEVICE_MODULES += brotli
-# zstd CLI (install-page flashing of .zst packages): TW_INCLUDE_ZSTD makes
-# TWRP relink $(TARGET_OUT_EXECUTABLES)/zstd into the ramdisk; the module
-# entry guarantees it is actually built in a recoveryimage-only build.
 TARGET_RECOVERY_DEVICE_MODULES += zstd
 TW_INCLUDE_ZSTD := true
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/debuggerd
@@ -186,7 +170,7 @@ PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
 PLATFORM_SECURITY_PATCH := 2099-12-31
 VENDOR_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
-TW_DEVICE_VERSION := KSN
+TW_DEVICE_VERSION := Nubia
 
 # Other TWRP Configurations
 TARGET_RECOVERY_QCOM_RTC_FIX := true
@@ -194,14 +178,11 @@ TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone45/temp" # CPU-0-0-0
 TW_EXCLUDE_APEX := true
 TW_EXCLUDE_DEFAULT_USB_INIT := true
 TW_DEFAULT_LANGUAGE := zh_CN
+TW_DEFAULT_TIMEZONE := "Asia/Shanghai"
 TW_EXTRA_LANGUAGES := true
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_USE_TOOLBOX := true
 TW_EXCLUDE_APEX := true
-
-
-# se_omapi: 本机没有 eSE HAL(只有走 qcril 的 SIM1/SIM2 SE,recovery 里
-# 起不来),se_omapi 硬编码找 eSE1 会无限重试刷日志,禁用
 TW_INCLUDE_OMAPI := false
 
 # COPY

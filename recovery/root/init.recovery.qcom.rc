@@ -50,11 +50,7 @@ service unbind_inputs /system/bin/sh /system/bin/unbind_inputs.sh
 on init
     write /sys/class/backlight/panel0-backlight/brightness 200
     setprop sys.usb.configfs 1
-   # start vendor.boot-qti
     setprop prepdecrypt.setpatch true
-    # This device is AIDL-only: hwservicemanager disables itself and never
-    # sets hwservicemanager.ready, so sys.boot_completed must be set here,
-    # otherwise keystore2 stays in await_boot_completed and FBE decrypt fails.
     setprop sys.boot_completed 1
 
 on property:ro.boot.usbcontroller=*
@@ -67,32 +63,21 @@ on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
-    # qseecomd DrmLibFs (GPFS) serves the gatekeeper/keymint TA files from
-    # /mnt/vendor/persist (see /vendor/etc/gpfspath_oem_config.xml).
-    # TWRP only mounts persist at /persist on demand, so the TA's GPFS
-    # requests fail and gatekeeper verify returns an empty auth token,
-    # breaking FBE synthetic-password unwrap. Mount it here, rw because
-    # the TA updates its throttling state on each verify.
     wait /dev/block/bootdevice/by-name/persist
     mkdir /mnt/vendor 0755 root root
     mkdir /mnt/vendor/persist 0771 root root
     mount ext4 /dev/block/bootdevice/by-name/persist /mnt/vendor/persist nosuid nodev noatime
-    # Also mount at /persist so TWRP sees it as mounted in /proc/mounts and
-    # doesn't retry (its ro remount attempt fails with EBUSY because the
-    # device is already mounted rw here, printing "Failed to mount /persist").
     mkdir /persist 0771 root root
     mount ext4 /dev/block/bootdevice/by-name/persist /persist nosuid nodev noatime
    
 on property:twrp.modules.loaded=true
-    # Mount firmware
     mkdir /firmware
     mount vfat /dev/block/bootdevice/by-name/modem${ro.boot.slot_suffix} /firmware ro
-    # Load ADSP firmware for PMIC
     wait /sys/kernel/boot_adsp/ssr
     write /sys/kernel/boot_adsp/ssr 1
     wait /sys/class/power_supply/battery
     start vendor.health-default
-	start unbind_inputs
+    start unbind_inputs
 
 on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
     start prepdecrypt.vendor
@@ -111,6 +96,3 @@ on boot
     chmod 0644 /lib/firmware/haptic_ram.bin
 
     chmod 0644 /lib/firmware/awinic_haptic_params.bin
-	
-
-

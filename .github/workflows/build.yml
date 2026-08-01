@@ -839,9 +839,7 @@ jobs:
             p.write_text(t.replace(old, new))
             print(f"[done] {name}")
 
-        # romdl.sh 成功时输出 ROMDL_FILE:<路径>;romdl 动作解析存进
-        # tw_romdl_file,action_complete 页据此把"重启"按钮换成"安装"。
-        # 每次下载/提取开始时清空,失败或停止不残留安装按钮。
+        # ROMDL_FILE 标记 -> tw_romdl_file,完成页重启按钮换成安装
         patch("romdl file var clear on start",
             "bootable/recovery/gui/action.cpp",
             '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);',

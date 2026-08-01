@@ -61,8 +61,7 @@ if [ ! -d external/p7zip ]; then
 fi
 cp -f "$DEVICE_DIR/patches/p7zip_Android.bp" external/p7zip/Android.bp
 
-# zstd 直接用 manifest 里 external/zstd 的官方 CLI 模块(BoardConfig 里
-# TW_INCLUDE_ZSTD := true 把它 relink 进 ramdisk),无需额外克隆
+# zstd 用 manifest 里 external/zstd 官方 CLI,无需额外克隆
 
 python3 - <<'PY'
 from pathlib import Path
@@ -185,10 +184,7 @@ patch("wlan page logbox",
     '<borderedlogbox toprow="%row3_y%" bottomrow="%row16a_y%"',
     '<borderedlogbox toprow="%row3_y%" bottomrow="%row14a_y%"')
 
-# 7 默认时区:Olson 名称 Asia/Shanghai(UTC+8,无夏令时)。
-#    不用 POSIX 形式的 "CST-8":显示结果一样,但 TWRP 会把它写进
-#    persist.sys.timezone,而 Android 只认 Olson 名称,非法值有副作用。
-#    兼容三种现状:原厂默认值 / 旧补丁 CST-8 / 已是 Asia/Shanghai。
+# 7 默认时区 Asia/Shanghai(兼容原厂默认/旧 CST-8 补丁,幂等)
 def timezone_shanghai():
     p = Path("bootable/recovery/data.cpp")
     text = p.read_text()
@@ -287,8 +283,7 @@ patch("romdl cancel flag reset",
     "bootable/recovery/gui/action.cpp",
     '\toperation_start("ROM Download");',
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);')
-# 跳过判断用循环内 break 这一特征行:9d 的 ROMDL_FILE 解析块插在
-# break 和 gui_print 之间后,整段 new 不再是源码子串,不能直接交给 patch()
+# 跳过判断用特征行:9d 解析块插入后整段 new 不再是子串
 if 'GetIntValue("tw_romdl_cancel"))\n\t\t\tbreak;' in Path("bootable/recovery/gui/action.cpp").read_text():
     print("[skip] romdl cancel check in loop")
 else:
@@ -330,11 +325,7 @@ int GUIAction::wlancheck(std::string arg __unused)
 
 romdlstop_impl()
 
-# 9c 取消下载走独立 cancel 线程:原生代码只有 cancelbackup 返回
-#    THREAD_CANCEL,romdlstop 会被排进正在下载的主动作线程,
-#    触发 "Another threaded action is already running"(线程错误)
-#    注意跳过判断不带右括号:后面 otaripstop 补丁会把该行扩成
-#    "cancelbackup || romdlstop || otaripstop",也算已打过。
+# 9c 取消下载走独立 cancel 线程(否则排队冲突报线程错误;跳过判断兼容 otaripstop 扩展)
 if 'func == "cancelbackup" || func == "romdlstop"' in Path("bootable/recovery/gui/action.cpp").read_text():
     print("[skip] romdlstop cancel thread")
 else:
@@ -343,10 +334,7 @@ else:
         '\tif (needsThread) {\n\t\tif (func == "cancelbackup")\n\t\t\treturn THREAD_CANCEL;',
         '\tif (needsThread) {\n\t\tif (func == "cancelbackup" || func == "romdlstop")\n\t\t\treturn THREAD_CANCEL;')
 
-# 9d 下载完成后可一键刷机:romdl.sh 成功时输出 ROMDL_FILE:<路径> 标记,
-#    romdl 动作解析它存进 tw_romdl_file;action_complete 页据此把右下
-#    "重启"按钮换成"安装",点安装把该包入队并跳到 flash_confirm 刷机。
-#    每次下载/提取开始时清空,失败或停止不会留下残留的安装按钮。
+# 9d 下载完成后一键刷机:ROMDL_FILE 标记 -> tw_romdl_file,完成页重启按钮换成安装
 patch("romdl file var clear on start",
     "bootable/recovery/gui/action.cpp",
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);',
@@ -428,8 +416,7 @@ def romdl_install_button():
 
 romdl_install_button()
 
-# 10 安装页直接刷压缩包:按 magic 自动识别 zstd/7z 并解压(支持
-#    .7z.zst 链式;旧版 7z/zstd 补丁块会被先移除,幂等)
+# 10 安装页直接刷压缩包:按 magic 识别 zstd/7z 解压(幂等)
 def flash_unpack():
     p = Path("bootable/recovery/gui/action.cpp")
     text = p.read_text()
@@ -563,12 +550,7 @@ def nxdl_page():
 
 nxdl_page()
 
-# 15 扩展页"官方 OTA 提取":otarip/otaripstop 动作。
-#    otarip 调用 otaextract.sh(统一入口:payload OTA 包转 otaripper,
-#    无 payload.bin 的线刷包用 7zr 直接抽取 Firmware/*.img;支持本地
-#    路径和 http(s) 直链,分区列表从 tw_ota_parts 读,留空提取全部),
-#    输出实时打到 action_page 控制台;otaripstop 走 cancel 线程
-#    pkill 掉(同 romdlstop 模式)。
+# 15 分区提取:otarip 调 otaextract.sh(payload 包转 otaripper,线刷包 7zr 直抽);otaripstop 走 cancel 线程
 patch("otarip decl",
     "bootable/recovery/gui/objects.hpp",
     "\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);",
@@ -644,8 +626,7 @@ int GUIAction::otaripstop(std::string arg __unused)
 
 otarip_impl()
 
-# 已打过旧版 otarip 的树做迁移:命令从 otaripper 直调改为 otaextract.sh
-# 统一入口,停止时连带 pkill 提取进程(新树插入的已是新版,自动 skip)
+# 旧树迁移:otarip 改调 otaextract.sh(新树自动 skip)
 patch("otarip via otaextract.sh",
     "bootable/recovery/gui/action.cpp",
     '\tstd::string command = "/system/bin/otaripper -n";',
@@ -655,8 +636,7 @@ patch("otaripstop kill otaextract",
     '\tTWFunc::Exec_Cmd("pkill otaripper");',
     '\tTWFunc::Exec_Cmd("pkill otaripper; pkill -f otaextract.sh; pkill 7zr");')
 
-# 11 ActionThread 忙碌状态暴露给主题变量,WLAN 页按钮忙碌时隐藏,
-#    避免重复点击的动作被丢弃并刷 "Another threaded action" 错误日志
+# 11 ActionThread 忙碌状态暴露给主题,WLAN 页按钮忙碌时隐藏
 patch("action thread busy var set",
     "bootable/recovery/gui/action.cpp",
     """void ActionThread::run(void *data)
@@ -698,13 +678,7 @@ def wlan_button_guard():
 
 wlan_button_guard()
 
-# 12 Wi-Fi 记住密码:wlanconnect 后把 wpa_supplicant.conf 持久化到
-#    /persist/twrp/(/persist 不参与 FBE 加密,不依赖 /data 解密;
-#    init.recovery.qcom.rc 在 on fs 已把 /persist 挂为 rw,无需再 mount;
-#    不要用 `twrp mount` CLI——decrypt 页阶段 ORS 管道重建会丢命令死锁)。
-#    init_wlan.sh 开机时拷回,wpa_supplicant 自动重连)。
-#    保存前校验配置里确有 network= 块,防止空模板覆盖已保存的配置。
-#    兼容三种现状:未打过补丁 / 旧 /sdcard 版 / 旧 /data/media/0 版。
+# 12 Wi-Fi 记住密码:wpa_supplicant.conf 持久化到 /persist/twrp(兼容旧路径变体,幂等)
 def wifi_save_persist():
     p = Path("bootable/recovery/gui/action.cpp")
     text = p.read_text()
@@ -747,12 +721,7 @@ int GUIAction::wlangetstatus(std::string arg __unused) {"""
 
 wifi_save_persist()
 
-# 13 刷机脚本环境自动修正:有的刷机包 update-binary 没配环境。
-#    a) 解出 /tmp/updater 后预处理:去 CRLF(否则 #! 行解释器带 \r 直接
-#       ENOENT)、非 ELF 且缺 shebang 的脚本补 #!/sbin/sh;
-#    b) fork 子进程 execve 前注入 PATH / LD_LIBRARY_PATH(所有后代进程继承,
-#       覆盖脚本里 run_program 调外部命令的场景);
-#    c) execve 返回 ENOEXEC(还是碰到没 shebang 的纯脚本)时兜底用 /sbin/sh 跑。
+# 13 刷机脚本环境修正:updater 去 CRLF/补 shebang,注入 PATH,ENOEXEC 兜底
 def updater_env_fixup():
     p = Path("bootable/recovery/twrpinstall/twinstall.cpp")
     text = p.read_text()
@@ -833,8 +802,7 @@ static void Sanitize_Updater_Binary() {
 
 updater_env_fixup()
 
-# 14 brotli/lz4 recovery 变体:让刷机脚本能用 .br 和 .lz4。
-#    external 仓库是上游只读代码,本地改动不提交,由这里幂等打补丁。
+# 14 brotli/lz4 recovery 变体(上游只读,幂等打补丁)
 patch("brotli recovery variant",
     "external/brotli/Android.bp",
     """cc_binary {
@@ -848,8 +816,7 @@ patch("brotli recovery variant",
     static_executable: true,
     cflags: ["-Werror"],""")
 
-# lz4:programs/Android.bp 里 host 已占用 "lz4" 模块名,设备版叫
-# lz4_recovery,stem 保持装出来的二进制仍叫 lz4
+# lz4:host 已占用模块名,设备版叫 lz4_recovery,stem 保持装出 lz4
 lz4_recovery_bp = '''
 // Device variant for recovery ramdisk (twrp_sm88XX). Named lz4_recovery
 // because the host cc_binary above already owns the "lz4" module name;
@@ -888,9 +855,7 @@ export ALLOW_MISSING_DEPENDENCIES=true
 set -u
 
 echo "==> [5/5] 编译 recoveryimage (-j$JOBS, 最多重试 $RETRIES 次)"
-# soong 偶发 panic/SIGSEGV 时 ninja 已落盘的部分可复用,重试即续建
-# 注意保持 set +u:lunch/mka 内部会引用未定义变量(如 BUILD_VAR_CACHE_READY),
-# -u 会让 lunch 直接失败且输出被重定向吃掉,表现为"秒败"
+# 失败重试即续建;保持 set +u(lunch 引用未定义变量会秒败)
 set +u
 rc=1
 for i in $(seq 1 "$RETRIES"); do

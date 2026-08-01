@@ -1,25 +1,7 @@
 // Android.bp for p7zip (p7zip-project/p7zip GitHub mirror).
-//
-// Builds "7zr" — the 7z/xz console archiver from
-// CPP/7zip/Bundles/Alone7z — for Android recovery (bionic).
-//
-// The source list below is a 1:1 mapping of the object lists in
-// CPP/7zip/Bundles/Alone7z/makefile.gcc (the Unix build of 7zr).
-// makefile.gcc also links $O/libfast-lzma2.a because this fork's
-// CPP/7zip/Compress/Lzma2Encoder.cpp unconditionally calls the
-// fast-lzma2 API (FL2_*); those C sources are built here as
-// lib7zr_fast_lzma2.
-//
-// Include paths: makefile.gcc (7zip_gcc.mak) uses NO -I flags at all —
-// every source includes headers via relative paths. This fork has no
-// CPP/include_windows or CPP/myWindows; POSIX vs Windows paths are
-// selected by _WIN32/Z7_* macros auto-detected in C/Compiler.h and
-// CPP/Common/MyWindows.h (no -DENV_UNIX).
-//
-// Flags follow 7zip_gcc.mak CFLAGS_BASE plus Alone7z/makefile.gcc
-// CONSOLE_VARIANT_FLAGS = -DPROG_VARIANT_R. The code actively uses
-// C++ exceptions, so -fexceptions is required (soong disables them
-// by default). RTTI is unused.
+// Builds "7zr" (7z/xz/zip console archiver, CPP/7zip/Bundles/Alone7z)
+// for Android recovery (bionic). Source list mirrors Alone7z/makefile.gcc
+// plus Zip handler + its decoder deps. C++ exceptions required.
 
 p7zr_cflags = [
     "-DNDEBUG",
@@ -31,16 +13,12 @@ p7zr_cflags = [
     "-Wno-unused-function",
     "-Wno-sign-compare",
     "-Wno-missing-field-initializers",
-    // CBaseHandle_WFMO in CPP/Windows/Synchronization.h has virtual
-    // functions but a non-virtual destructor (upstream 7-Zip issue);
-    // silence -Werror=non-virtual-dtor from the global -Werror.
+    // CBaseHandle_WFMO has virtuals but non-virtual dtor (upstream issue)
     "-Wno-non-virtual-dtor",
 ]
 
-// fast-lzma2 (bundled in C/fast-lzma2), required by Lzma2Encoder.cpp.
-// Source set = $(wildcard *.c) from C/fast-lzma2/Makefile, minus the
-// x86_64-only asm decoder (lzma_dec_x86_64.S, guarded by -DLZMA2_DEC_OPT,
-// not used on arm64).
+// fast-lzma2 (C/fast-lzma2), required by Lzma2Encoder.cpp; minus the
+// x86_64-only asm decoder (not used on arm64)
 cc_library_static {
     name: "lib7zr_fast_lzma2",
     recovery: true,
@@ -105,7 +83,6 @@ cc_binary {
         "CPP/Windows/FileName.cpp",
         "CPP/Windows/PropVariant.cpp",
         "CPP/Windows/PropVariantConv.cpp",
-        // TypeToProp/FlagsToString(Zip handler 的属性显示引用)
         "CPP/Windows/PropVariantUtils.cpp",
         "CPP/Windows/System.cpp",
         "CPP/Windows/SystemInfo.cpp",
@@ -133,7 +110,6 @@ cc_binary {
         "CPP/7zip/Common/StreamUtils.cpp",
         "CPP/7zip/Common/UniqBlocks.cpp",
         "CPP/7zip/Common/VirtThread.cpp",
-        // ZstdEncoder(MT)引用
         "CPP/7zip/Common/MemBlocks.cpp",
         "CPP/7zip/Common/OutMemStream.cpp",
         "CPP/7zip/Common/ProgressMt.cpp",
@@ -169,14 +145,11 @@ cc_binary {
         "CPP/7zip/Archive/7z/7zSpecStream.cpp",
         "CPP/7zip/Archive/7z/7zUpdate.cpp",
 
-        // ZIP_OBJS(解压方向):线刷包直接提取 zip 内镜像用。
-        // 上游 Alone7z 不带 Zip handler,busybox unzip 又不支持 zip64,
-        // 因此把 ZipIn/ZipItem/ZipHandler/ZipRegister 补进 7zr。
+        // ZIP_OBJS:线刷包直接提取 zip 内镜像(busybox unzip 不支持 zip64)
         "CPP/7zip/Archive/Zip/ZipHandler.cpp",
         "CPP/7zip/Archive/Zip/ZipIn.cpp",
         "CPP/7zip/Archive/Zip/ZipItem.cpp",
         "CPP/7zip/Archive/Zip/ZipRegister.cpp",
-        // CHandler 的 vtable 带更新接口,链接必须有这些符号(只解压用不到)
         "CPP/7zip/Archive/Zip/ZipAddCommon.cpp",
         "CPP/7zip/Archive/Zip/ZipHandlerOut.cpp",
         "CPP/7zip/Archive/Zip/ZipOut.cpp",
@@ -192,22 +165,18 @@ cc_binary {
         "CPP/7zip/Compress/ByteSwap.cpp",
         "CPP/7zip/Compress/CopyCoder.cpp",
         "CPP/7zip/Compress/CopyRegister.cpp",
-        // zip method=8 (deflate) 解码,配合 Zip handler
+        // zip method=8 (deflate)
         "CPP/7zip/Compress/DeflateDecoder.cpp",
         "CPP/7zip/Compress/DeflateRegister.cpp",
         "CPP/7zip/Compress/DeflateEncoder.cpp",
-        // ZipIn 按 method id 引用全套解码器,链接必须带上:
-        // zstd / ppmd / shrink / implode(zstd 的 C 库在 C/zstd,只取解压部分)
+        // ZipIn 按 method id 引用的全套解码器
         "CPP/7zip/Compress/ZstdDecoder.cpp",
-        // ZstdDecoder 的 REGISTER_CODEC_E 同时引用编码器(连带 zstd 压缩库
-        // 和 MT 内存流 MemBlocks/OutMemStream/ProgressMt)
         "CPP/7zip/Compress/ZstdEncoder.cpp",
         "CPP/7zip/Compress/PpmdDecoder.cpp",
         "CPP/7zip/Compress/PpmdZip.cpp",
         "CPP/7zip/Compress/ShrinkDecoder.cpp",
         "CPP/7zip/Compress/ImplodeDecoder.cpp",
         "CPP/7zip/Compress/ImplodeHuffmanDecoder.cpp",
-        // 继续补齐 Zip 系列引用的零散符号
         "CPP/7zip/Compress/BitlDecoder.cpp",
         "CPP/7zip/Compress/LzOutWindow.cpp",
         "CPP/7zip/Compress/DeltaFilter.cpp",
@@ -226,10 +195,9 @@ cc_binary {
         "CPP/7zip/Crypto/MyAes.cpp",
         "CPP/7zip/Crypto/MyAesReg.cpp",
         "CPP/7zip/Crypto/RandGen.cpp",
-        // zip 加密相关符号(ZipIn/ZipUpdate 引用,即使只解压明文 zip)
+        // zip 加密符号(ZipIn/ZipUpdate 引用)
         "CPP/7zip/Crypto/ZipCrypto.cpp",
         "CPP/7zip/Crypto/ZipStrong.cpp",
-        // WinZip AES(ZipIn 引用)
         "CPP/7zip/Crypto/WzAes.cpp",
         "CPP/7zip/Crypto/HmacSha1.cpp",
         "CPP/7zip/Crypto/Pbkdf2HmacSha1.cpp",
@@ -304,7 +272,7 @@ cc_binary {
         "C/7zCrcOpt.c",
         "C/Aes.c",
         "C/AesOpt.c",
-        // zip 解码器依赖:PPMd(7/8) / SHA1(WinZip AES) / zstd 解压
+        // PPMd/SHA1/zstd 解压依赖
         "C/Ppmd7.c",
         "C/Ppmd7Dec.c",
         "C/Ppmd8.c",
@@ -323,7 +291,7 @@ cc_binary {
         "C/zstd/lib/decompress/zstd_ddict.c",
         "C/zstd/lib/decompress/zstd_decompress.c",
         "C/zstd/lib/decompress/zstd_decompress_block.c",
-        // zstd 压缩部分(ZstdEncoder/REGISTER_CODEC_E 引用)
+        // zstd 压缩(ZstdEncoder 引用)
         "C/zstd/lib/compress/fse_compress.c",
         "C/zstd/lib/compress/hist.c",
         "C/zstd/lib/compress/huf_compress.c",
