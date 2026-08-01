@@ -184,29 +184,6 @@ patch("wlan page logbox",
     '<borderedlogbox toprow="%row3_y%" bottomrow="%row16a_y%"',
     '<borderedlogbox toprow="%row3_y%" bottomrow="%row14a_y%"')
 
-# 7 默认时区 Asia/Shanghai(兼容原厂默认/旧 CST-8 补丁,幂等)
-def timezone_shanghai():
-    p = Path("bootable/recovery/data.cpp")
-    text = p.read_text()
-    if '"Asia/Shanghai"' in text:
-        print("[skip] default timezone Asia/Shanghai")
-        return
-    replaced = False
-    for old, new in [
-        ('TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0"', 'TW_TIME_ZONE_VAR, "Asia/Shanghai"'),
-        ('TW_TIME_ZONE_VAR, "CST-8"', 'TW_TIME_ZONE_VAR, "Asia/Shanghai"'),
-        ('TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0"', 'TW_TIME_ZONE_GUISEL, "Asia/Shanghai;"'),
-        ('TW_TIME_ZONE_GUISEL, "CST-8;"', 'TW_TIME_ZONE_GUISEL, "Asia/Shanghai;"'),
-    ]:
-        if old in text:
-            text = text.replace(old, new)
-            replaced = True
-    assert replaced, "timezone_shanghai: 锚点未找到,源码可能已变更"
-    p.write_text(text)
-    print("[done] default timezone Asia/Shanghai")
-
-timezone_shanghai()
-
 
 # 9 下载进度显示:新增 romdl GUI 动作(实时输出 + 进度条)
 patch("romdl action decl",

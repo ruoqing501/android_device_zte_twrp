@@ -253,31 +253,6 @@ jobs:
             p.write_text(text.replace(old, new))
             print("patched")
         PY
-    - name: Patch default timezone Asia/Shanghai
-      run: |
-        set -e
-        python3 - <<'PY'
-        from pathlib import Path
-        p = Path("bootable/recovery/data.cpp")
-        text = p.read_text()
-        if '"Asia/Shanghai"' in text:
-            print("already patched")
-        else:
-            replaced = False
-            for old, new in [
-                ('TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0"', 'TW_TIME_ZONE_VAR, "Asia/Shanghai"'),
-                ('TW_TIME_ZONE_VAR, "CST-8"', 'TW_TIME_ZONE_VAR, "Asia/Shanghai"'),
-                ('TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0"', 'TW_TIME_ZONE_GUISEL, "Asia/Shanghai;"'),
-                ('TW_TIME_ZONE_GUISEL, "CST-8;"', 'TW_TIME_ZONE_GUISEL, "Asia/Shanghai;"'),
-            ]:
-                if old in text:
-                    text = text.replace(old, new)
-                    replaced = True
-            if not replaced:
-                raise SystemExit("timezone defaults not found")
-            p.write_text(text)
-            print("patched")
-        PY
     - name: Patch romdl GUI action (progress display)
       run: |
         set -e
