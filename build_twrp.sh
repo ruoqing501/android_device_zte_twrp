@@ -393,6 +393,94 @@ def romdl_install_button():
 
 romdl_install_button()
 
+# 9e 主题中心:themectl 动作(同步复制/删除 ui.zip 后 RequestReload,避免
+#    terminalcommand 线程竞争);高级页"重载主题"入口换成主题中心页,
+#    主题包存 recovery/root/twres/themes/ 随 ramdisk 发布
+patch("themectl decl",
+    "bootable/recovery/gui/objects.hpp",
+    "\tint otaripstop(std::string arg);",
+    "\tint otaripstop(std::string arg);\n\tint themectl(std::string arg);")
+patch("themectl register",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(otaripstop);",
+    "\t\tADD_ACTION(otaripstop);\n\t\tADD_ACTION(themectl);")
+
+def themectl_impl():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "int GUIAction::themectl(" in text:
+        print("[skip] themectl impl")
+        return
+    anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+    assert anchor in text, "themectl_impl: 锚点未找到"
+    p.write_text(text.replace(anchor, """int GUIAction::themectl(std::string arg)
+{
+	if (arg.empty())
+		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip");
+	else
+		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme && cp \\"/twres/themes/" + arg + "\\" /sdcard/TWRP/theme/ui.zip");
+	PageManager::RequestReload();
+	return 0;
+}
+
+""" + anchor, 1))
+    print("[done] themectl impl")
+
+themectl_impl()
+
+def theme_center_page():
+    theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+    text = theme.read_text()
+    old_item = ("\t\t\t\t<listitem name=\"{@reload_theme_btn=Reload Theme}\">\n"
+                "\t\t\t\t\t<action function=\"reload\"/>\n"
+                "\t\t\t\t</listitem>")
+    new_item = ("\t\t\t\t<listitem name=\"主题中心\">\n"
+                "\t\t\t\t\t<action function=\"page\">theme_center</action>\n"
+                "\t\t\t\t</listitem>")
+    page_block = Path("device/zte/sm88XX/patches/theme_center_page.xml").read_text()
+    if new_item in text and '<page name="theme_center">' in text:
+        print("[skip] theme center page")
+        return
+    assert text.count(old_item) == 1, "theme_center_page: 重载主题入口未找到"
+    text = text.replace(old_item, new_item)
+    anchor = '\t\t<page name="advanced">'
+    assert anchor in text, "theme_center_page: advanced 页锚点未找到"
+    text = text.replace(anchor, page_block + anchor, 1)
+    theme.write_text(text)
+    print("[done] theme center page")
+
+theme_center_page()
+
+# 9f 刻晴启动图:splashlogo.png 换成刻晴立绘,splash.xml 全屏无头栏
+def keqing_splash():
+    import hashlib
+    src_img = Path("device/zte/sm88XX/themes/keqing/splashlogo.png")
+    dst_img = Path("bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png")
+    src_xml = Path("device/zte/sm88XX/patches/keqing_splash.xml")
+    dst_xml = Path("bootable/recovery/gui/theme/portrait_hdpi/splash.xml")
+    md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
+    done = True
+    if md5(src_img) != md5(dst_img):
+        dst_img.write_bytes(src_img.read_bytes())
+        print("[done] keqing splashlogo")
+        done = False
+    if src_xml.read_text() != dst_xml.read_text():
+        dst_xml.write_text(src_xml.read_text())
+        print("[done] keqing splash.xml")
+        done = False
+    if done:
+        print("[skip] keqing splash")
+
+keqing_splash()
+
+# 9g 修复 zip 主题语言列表为空:ExtractPackageRecursive 传 "/" 会被
+#    "must be a relative path" 拒绝,导致 customlanguages 永不解压,
+#    zip 主题的设置-语言列表必然为空(原生 bug)
+patch("zip theme language list fix",
+    "bootable/recovery/gui/pages.cpp",
+    'ExtractPackageRecursive(package, "/", TWRES "customlanguages", nullptr, nullptr);',
+    'ExtractPackageRecursive(package, "", TWRES "customlanguages", nullptr, nullptr);')
+
 # 10 安装页直接刷压缩包:按 magic 识别 zstd/7z 解压(幂等)
 def flash_unpack():
     p = Path("bootable/recovery/gui/action.cpp")

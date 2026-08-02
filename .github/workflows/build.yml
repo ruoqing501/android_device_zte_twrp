@@ -877,6 +877,93 @@ jobs:
             theme.write_text(text.replace(old, new))
             print("[done] romdl install button")
         PY
+    - name: Patch theme center
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+
+        def patch(name, path, old, new):
+            p = Path(path)
+            t = p.read_text()
+            if new in t:
+                print(f"[skip] {name}")
+                return
+            if old not in t:
+                raise SystemExit(f"{name}: anchor not found")
+            p.write_text(t.replace(old, new))
+            print(f"[done] {name}")
+
+        # themectl 动作 + 主题中心页(高级页"重载主题"换成主题中心)
+        patch("themectl decl",
+            "bootable/recovery/gui/objects.hpp",
+            "\tint otaripstop(std::string arg);",
+            "\tint otaripstop(std::string arg);\n\tint themectl(std::string arg);")
+        patch("themectl register",
+            "bootable/recovery/gui/action.cpp",
+            "\t\tADD_ACTION(otaripstop);",
+            "\t\tADD_ACTION(otaripstop);\n\t\tADD_ACTION(themectl);")
+
+        p = Path("bootable/recovery/gui/action.cpp")
+        text = p.read_text()
+        if "int GUIAction::themectl(" not in text:
+            anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+            if anchor not in text: raise SystemExit("themectl impl anchor not found")
+            p.write_text(text.replace(anchor, """int GUIAction::themectl(std::string arg)
+        {
+        	if (arg.empty())
+        		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip");
+        	else
+        		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme && cp \\\"/twres/themes/" + arg + "\\\" /sdcard/TWRP/theme/ui.zip");
+        	PageManager::RequestReload();
+        	return 0;
+        }
+
+        """ + anchor, 1))
+            print("themectl impl patched")
+
+        theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+        text = theme.read_text()
+        old_item = ("\t\t\t\t<listitem name=\"{@reload_theme_btn=Reload Theme}\">\n"
+                    "\t\t\t\t\t<action function=\"reload\"/>\n"
+                    "\t\t\t\t</listitem>")
+        new_item = ("\t\t\t\t<listitem name=\"主题中心\">\n"
+                    "\t\t\t\t\t<action function=\"page\">theme_center</action>\n"
+                    "\t\t\t\t</listitem>")
+        page_block = Path("device/zte/sm88XX/patches/theme_center_page.xml").read_text()
+        if new_item in text and '<page name="theme_center">' in text:
+            print("[skip] theme center page")
+        else:
+            if text.count(old_item) != 1:
+                raise SystemExit("theme center: reload_theme 入口未找到")
+            text = text.replace(old_item, new_item)
+            anchor = '\t\t<page name="advanced">'
+            if anchor not in text:
+                raise SystemExit("theme center: advanced 页锚点未找到")
+            text = text.replace(anchor, page_block + anchor, 1)
+            theme.write_text(text)
+            print("[done] theme center page")
+
+        # 刻晴启动图:splashlogo + 全屏 splash.xml
+        import hashlib
+        md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
+        src_img = Path("device/zte/sm88XX/themes/keqing/splashlogo.png")
+        dst_img = Path("bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png")
+        src_xml = Path("device/zte/sm88XX/patches/keqing_splash.xml")
+        dst_xml = Path("bootable/recovery/gui/theme/portrait_hdpi/splash.xml")
+        if md5(src_img) != md5(dst_img):
+            dst_img.write_bytes(src_img.read_bytes())
+            print("[done] keqing splashlogo")
+        if src_xml.read_text() != dst_xml.read_text():
+            dst_xml.write_text(src_xml.read_text())
+            print("[done] keqing splash.xml")
+
+        # 修复 zip 主题语言列表为空(ExtractPackageRecursive 不接受 "/" 绝对路径)
+        patch("zip theme language list fix",
+            "bootable/recovery/gui/pages.cpp",
+            'ExtractPackageRecursive(package, "/", TWRES "customlanguages", nullptr, nullptr);',
+            'ExtractPackageRecursive(package, "", TWRES "customlanguages", nullptr, nullptr);')
+        PY
     - name: Generate build info
       run: |
         # 设备树提交短哈希,用于产物命名(TWRP-3.7.1-16-ZTE-g<sha7>)

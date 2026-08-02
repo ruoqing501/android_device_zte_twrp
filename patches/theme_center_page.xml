@@ -1,0 +1,45 @@
+		<page name="theme_center">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>主题中心</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+				<text>选择主题,应用后立即生效</text>
+			</text>
+
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row8_y%"/>
+				<text>默认主题</text>
+				<action function="themectl"></action>
+			</button>
+
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row11a_y%"/>
+				<text>刻晴 · 霆霓快雨</text>
+				<action function="themectl">keqing.zip</action>
+			</button>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row15_y%"/>
+				<text>默认主题:恢复内置样式;刻晴主题:紫金霆霓深度美化</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row15a_y%"/>
+				<text>提示:应用主题需已解密内部存储</text>
+			</text>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">advanced</action>
+			</action>
+		</page>
