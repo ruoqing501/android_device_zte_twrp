@@ -2,7 +2,7 @@
 # 刻晴"霆霓快雨"主题包生成器 v4:以官方主题为底,逐项叠加设计效果
 #   1) 全屏紫电边框背景(bg_frame)
 #   2) 页面/列表背景透明,露出背景图
-#   3) 去头部色条/Logo/状态栏遮罩
+#   3) 去头部色条/状态栏遮罩(头部 logo 保留)
 #   4) 切角描边按钮 + 青色勾选控件
 #   5) 其余(键盘/导航/图标/字体)全部保持官方
 # 用法: python3 tools/make_keqing_theme.py <twrp源码根目录> <输出zip>
@@ -105,7 +105,7 @@ def make_ui_xml(src_ui: str, root: Path) -> str:
     assert _tb2 in t
     t = t.replace(_tb2, _tb2.replace('x="%tab3_col2_x%"', 'x="540"'), 1)
     t = t.replace('<author>TeamWin</author>', '<author>ruoqing501</author>')
-    t = t.replace('<title>Backup Naowz</title>', '<title>刻晴 · 霆霓快雨</title>')
+    t = t.replace('<title>Backup Naowz</title>', '<title>刻晴主题</title>')
     t = t.replace('<description>Default basic theme</description>',
                   '<description>原神刻晴主题 - 霆霓紫电</description>')
 
@@ -125,6 +125,9 @@ def make_ui_xml(src_ui: str, root: Path) -> str:
             ("indent", "64"), ("content_width", "980"),
             # indent 变大后排序标签三槽位改为 64/398/732,保持间隙均匀
             ("btn3_col2_x", "398"),
+            # 标头文字随 logo 右移(184→278);标头整体下移 30
+            ("col1_x_header", "278"),
+            ("row3_header_y", "120"), ("row4_header_y", "198"),
         ]:
             if f'<variable name="{var}"' in line:
                 line = f'\t\t<variable name="{var}" value="{val}"/>'
@@ -151,21 +154,9 @@ def make_ui_xml(src_ui: str, root: Path) -> str:
 '''
     assert accent_fill in t
     t = t.replace(accent_fill, '', 1)
-    logo_img = '''\t\t\t<image>
-\t\t\t\t<condition var1="tw_busy" var2="1"/>
-\t\t\t\t<image resource="logo"/>
-\t\t\t\t<placement x="0" y="%status_height%"/>
-\t\t\t</image>
-
-\t\t\t<button>
-\t\t\t\t<condition var1="tw_busy" var2="0"/>
-\t\t\t\t<placement x="0" y="%status_height%"/>
-\t\t\t\t<image resource="logo"/>
-\t\t\t\t<action function="key">home</action>
-\t\t\t</button>
-'''
-    assert logo_img in t
-    t = t.replace(logo_img, '', 1)
+    # 头部 logo 保留(版本号左侧,用户要求显示);logo 右移 94,
+    # 配合 col1_x_header 184→278,logo+标题整体在屏内居中
+    t = t.replace('<placement x="0" y="%status_height%"/>', '<placement x="94" y="102"/>')
     shade = '''\t\t\t<fill color="#00000030">
 \t\t\t\t<condition var1="tw_simulate_actions" var2="0"/>
 \t\t\t\t<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
@@ -214,6 +205,8 @@ def main():
                       r'<fill color="%accent_color%">\1', portrait)
     # 滚动条:实心青块→细半透明青条(rectw 已在 ui.xml 缩到 8)
     portrait = portrait.replace('rectcolor="%accent_color%"', 'rectcolor="#40C4E899"')
+    # 主题中心按钮文案:刻晴主题
+    portrait = portrait.replace('刻晴 · 霆霓快雨', '刻晴主题')
     # 终端页:全宽终端文字会压住背景左竖框线,与全局内容对齐(64/980)
     term = '<placement x="0" y="%row3_header_y%" w="%screen_width%"'
     assert portrait.count(term) == 2
@@ -239,6 +232,29 @@ def main():
     # 滚动条轨道线去掉(和滑块、背景框线挤在一起显脏),只留滑块
     assert portrait.count('linecolor="%fileselector_linecolor%"') == 7
     portrait = portrait.replace('linecolor="%fileselector_linecolor%"', 'linecolor="#00000000"')
+    # 主页(main2):按钮行距均匀并整体下移(444/764/1084/1404),底部不留大片空白;
+    # 左槽位 indent(64)→29,描边按钮对与屏幕水平居中(右侧 540 不动)
+    _m0 = portrait.index('<page name="main2">')
+    _m1 = portrait.index('</page>', _m0)
+    _seg = portrait[_m0:_m1]
+    _seg = _seg.replace('x="%indent%"', 'x="29"')
+    for _a, _b in [("%row2a_y%", "444"), ("%row8_y%", "764"),
+                   ("%row13a_y%", "1084"), ("%row19_y%", "1404")]:
+        _seg = _seg.replace(f'y="{_a}"', f'y="{_b}"')
+    portrait = portrait[:_m0] + _seg + portrait[_m1:]
+    # 删除各页底部说明文字(主题中心/扩展菜单/ROM下载/分区提取;源已被构建清理时跳过)
+    for _t in ["默认主题:恢复内置样式", "提示:应用主题需已解密内部存储",
+               "ROM 下载:直链下载刷机包到", "分区提取:从官方 OTA 包提取",
+               "下载文件保存到 内部存储/Download", "下载完成后到 安装 页面选择刷入",
+               "镜像输出到 内部存储/Download", "提取后到 安装 页选 Install Image"]:
+        _i = portrait.find(_t)
+        if _i < 0:
+            continue
+        _s = portrait.rfind('<text style="text_m">', 0, _i)
+        _e = portrait.index('</text>', portrait.index('</text>', _i) + 7) + 7
+        if portrait[_e:_e+1] == '\n':
+            _e += 1
+        portrait = portrait[:_s] + portrait[_e:]
     (tmp / "portrait.xml").write_text(portrait)
     (tmp / "ui.xml").write_text(make_ui_xml(theme / "portrait_hdpi/ui.xml", root))
 
@@ -263,11 +279,19 @@ def main():
               "kb_arrow_right", "folder", "sort_asc", "sort_desc", "cursor",
               "unlock_icon", "slider", "splashteamwin"]:
         tint(tmp / "images" / f"{n}.png", STROKE)
-    for n in ["file", "enter", "slider_used",
+    for n in ["file", "slider_used",
               "progress_fill"] + [f"indeterminate{i:03d}" for i in range(2, 13)]:
         tint(tmp / "images" / f"{n}.png", cyan_rgb)
-    # 双色重绘:原蓝底白图标→主题配色,避免平铺糊成色块
-    # fab:深紫底+青图标;滑块:浅紫底+青箭头
+    # 回车键:青底+深紫勾,与勾选框选中态一致(避免平铺成色块)
+    _p = tmp / "images" / "enter.png"
+    _im = Image.open(_p).convert("RGBA")
+    _px = _im.load()
+    for _y in range(_im.height):
+        for _x in range(_im.width):
+            _r, _g, _b, _a = _px[_x, _y]
+            if _a:
+                _px[_x, _y] = (hex2rgba("#16102A")[:3] + (_a,)) if _r > 200 else (cyan_rgb[:3] + (_a,))
+    _im.save(_p)
     for _n, _bg in [("fab_selectfolder", (61, 44, 102)), ("slider_touch", STROKE[:3])]:
         _p = tmp / "images" / f"{_n}.png"
         _im = Image.open(_p).convert("RGBA")
@@ -280,6 +304,9 @@ def main():
         _im.save(_p)
     tint(tmp / "images/progress_empty.png", (61, 44, 102, 255))
     tint(tmp / "images/tab_4.png", (61, 44, 102, 255))
+    # 浅紫 splashteamwin 供 splash 使用,构建期由 keqing_splash() 收进 ramdisk
+    (repo / "themes/keqing/splashteamwin.png").write_bytes(
+        (tmp / "images/splashteamwin.png").read_bytes())
     bolt((72, 84)).save(tmp / "images/handle.png")
     (tmp / "images/background.png").write_bytes((repo / "themes/keqing/background.png").read_bytes())
     # 底部横线两端超出竖框线(左 28/右 1031),截掉超出部分(含斜角);

@@ -9,7 +9,8 @@
 	</details>
 	<resources>
 		<font name="font_l" filename="RobotoCondensed-Regular.ttf" size="52"/>
-		<image name="splashlogo" filename="splashlogo" retainaspect="1"/>
+		<image name="splashlogo" filename="keqing_splash" retainaspect="1"/>
+		<image name="splashteamwin" filename="keqing_teamwin" retainaspect="1"/>
 	</resources>
 	<variables>
 		<variable name="screen_width" value="1216"/>
@@ -24,9 +25,13 @@
 				<image resource="splashlogo"/>
 				<placement x="608" y="1344" placement="4"/>
 			</image>
+			<image>
+				<image resource="splashteamwin"/>
+				<placement x="608" y="2280" placement="4"/>
+			</image>
 			<text color="#FFFFFF">
 				<font resource="font_l"/>
-				<placement x="608" y="2300" placement="5"/>
+				<placement x="608" y="2420" placement="5"/>
 				<text>Recovery Project %tw_version%</text>
 			</text>
 		</page>

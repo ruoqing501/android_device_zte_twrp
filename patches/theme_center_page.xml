@@ -19,7 +19,7 @@
 
 			<button style="main_button_half_height_full_width">
 				<placement x="%indent%" y="%row11a_y%"/>
-				<text>刻晴 · 霆霓快雨</text>
+				<text>刻晴主题</text>
 				<action function="themectl">keqing.zip</action>
 			</button>
 

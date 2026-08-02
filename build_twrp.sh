@@ -416,9 +416,9 @@ def themectl_impl():
     p.write_text(text.replace(anchor, """int GUIAction::themectl(std::string arg)
 {
 	if (arg.empty())
-		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip");
+		TWFunc::Exec_Cmd("rm -f /persist/TWRP/theme/ui.zip /sdcard/TWRP/theme/ui.zip");
 	else
-		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme && cp \\"/twres/themes/" + arg + "\\" /sdcard/TWRP/theme/ui.zip");
+		TWFunc::Exec_Cmd("mkdir -p /persist/TWRP/theme && cp \\"/twres/themes/" + arg + "\\" /persist/TWRP/theme/ui.zip");
 	PageManager::RequestReload();
 	return 0;
 }
@@ -451,23 +451,55 @@ def theme_center_page():
 
 theme_center_page()
 
+# 9e2 删除主题中心/扩展菜单/ROM下载/分区提取页底部的说明文字(官方主题同步处理)
+def strip_hint_texts():
+    theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
+    text = theme.read_text()
+    hints = ["默认主题:恢复内置样式", "提示:应用主题需已解密内部存储",
+             "ROM 下载:直链下载刷机包到", "分区提取:从官方 OTA 包提取",
+             "下载文件保存到 内部存储/Download", "下载完成后到 安装 页面选择刷入",
+             "镜像输出到 内部存储/Download", "提取后到 安装 页选 Install Image"]
+    if not any(h in text for h in hints):
+        print("[skip] strip hint texts")
+        return
+    for h in hints:
+        i = text.find(h)
+        if i < 0:
+            continue
+        s = text.rfind('<text style="text_m">', 0, i)
+        e = text.index('</text>', text.index('</text>', i) + 7) + 7
+        if text[e:e+1] == '\n':
+            e += 1
+        text = text[:s] + text[e:]
+    theme.write_text(text)
+    print("[done] strip hint texts")
+
+strip_hint_texts()
+
 # 9f 刻晴启动图:splashlogo.png 换成刻晴立绘,splash.xml 全屏无头栏
 def keqing_splash():
+    # 双 splash 共存:官方 splash.xml/images 还原,刻晴版以独立文件名铺入,
+    # 开机由 gui.cpp 按 /persist/TWRP/theme/ui.zip 是否存在选择(9m)
     import hashlib
-    src_img = Path("device/zte/sm88XX/themes/keqing/splashlogo.png")
-    dst_img = Path("bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png")
-    src_xml = Path("device/zte/sm88XX/patches/keqing_splash.xml")
-    dst_xml = Path("bootable/recovery/gui/theme/portrait_hdpi/splash.xml")
     md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
+    jobs = [
+        ("device/zte/sm88XX/themes/stock/splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash.xml"),
+        ("device/zte/sm88XX/patches/keqing_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_keqing.xml"),
+        ("device/zte/sm88XX/themes/stock/images/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png"),
+        ("device/zte/sm88XX/themes/stock/images/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashteamwin.png"),
+        ("device/zte/sm88XX/themes/keqing/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_splash.png"),
+        ("device/zte/sm88XX/themes/keqing/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_teamwin.png"),
+    ]
     done = True
-    if md5(src_img) != md5(dst_img):
-        dst_img.write_bytes(src_img.read_bytes())
-        print("[done] keqing splashlogo")
-        done = False
-    if src_xml.read_text() != dst_xml.read_text():
-        dst_xml.write_text(src_xml.read_text())
-        print("[done] keqing splash.xml")
-        done = False
+    for src, dst in jobs:
+        src, dst = Path(src), Path(dst)
+        if not src.exists():
+            print(f"[warn] splash 缺文件 {src}")
+            continue
+        if not dst.exists() or md5(src) != md5(dst):
+            dst.write_bytes(src.read_bytes())
+            print(f"[done] {dst.name}")
+            done = False
     if done:
         print("[skip] keqing splash")
 
@@ -480,6 +512,55 @@ patch("zip theme language list fix",
     "bootable/recovery/gui/pages.cpp",
     'ExtractPackageRecursive(package, "/", TWRES "customlanguages", nullptr, nullptr);',
     'ExtractPackageRecursive(package, "", TWRES "customlanguages", nullptr, nullptr);')
+
+# 9h 修复切换 zip 主题后界面变英语:字符串加载写死 en,重载后不恢复当前语言
+patch("zip theme keep current language",
+    "bootable/recovery/gui/pages.cpp",
+    '\tlanguageFile = LoadFileToBuffer("languages/en.xml", ctx.zip);',
+    '\tstd::string curlang = DataManager::GetStrValue("tw_language");\n\tif (curlang.empty()) curlang = "en";\n\tlanguageFile = LoadFileToBuffer("languages/" + curlang + ".xml", ctx.zip);\n\tif (!languageFile) languageFile = LoadFileToBuffer("languages/en.xml", ctx.zip);')
+
+# 9j 修复恢复默认设置后状态栏文字全部叠到左上角:ResetDefaults 清空主题变量
+#    但不重载主题,位置类变量 unset 导致自定义定位分支误触发;重置后重载主题
+patch("restore defaults reload theme",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tDataManager::ResetDefaults();\n\t\tPartitionManager.Update_System_Details();",
+    "\t\tDataManager::ResetDefaults();\n\t\tPageManager::RequestReload();\n\t\tPartitionManager.Update_System_Details();")
+
+# 9j2 恢复默认不再清空 mData:运行时/设备变量(网络/槽位/线程状态/主题位置)保留,
+#     否则高级页和 WLAN 按钮、状态栏等大量 UI 条件失效
+patch("reset defaults keep mData",
+    "bootable/recovery/data.cpp",
+    "\tmPersist.Clear();\n\tmData.Clear();\n\tmConst.Clear();",
+    "\tmPersist.Clear();\n\tmConst.Clear();")
+
+# 9k 修复 zip 主题开机 CJK 不渲染:语言包的 fontoverride 在基础字体资源加载前
+#    被跳过(origFontSize 未初始化),页面加载完成后重放当前语言(splash 除外)
+patch("replay language after resource load",
+    "bootable/recovery/gui/pages.cpp",
+    "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tmCurrentSet->SetPage(startpage);",
+    "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tstd::string cur_lang = DataManager::GetStrValue(\"tw_language\");\n\t\tif (!cur_lang.empty() && name != \"splash\")\n\t\t\tLoadLanguage(cur_lang);\n\t\tmCurrentSet->SetPage(startpage);")
+
+# 9l 自定义主题挪到 /persist(不加密,解密前也能加载),/sdcard 作回落
+patch("theme zip on persist",
+    "bootable/recovery/gui/gui.cpp",
+    'theme_path += TWFunc::Check_For_TwrpFolder() + "/theme/ui.zip";',
+    'theme_path = TWFunc::Path_Exists("/persist/TWRP/theme/ui.zip") ? "/persist/TWRP/theme/ui.zip" : DataManager::GetCurrentStoragePath() + TWFunc::Check_For_TwrpFolder() + "/theme/ui.zip";')
+patch("theme zip on persist reload",
+    "bootable/recovery/gui/pages.cpp",
+    '\ttheme_path += "/TWRP/theme/ui.zip";',
+    '\ttheme_path = TWFunc::Path_Exists("/persist/TWRP/theme/ui.zip") ? "/persist/TWRP/theme/ui.zip" : theme_path + "/TWRP/theme/ui.zip";')
+
+# 9m splash 跟随主题:ui.zip 存在(刻晴主题启用)用 splash_keqing.xml,否则官方 splash
+patch("splash follows theme",
+    "bootable/recovery/gui/gui.cpp",
+    'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {',
+    'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/theme/ui.zip") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
+
+# 9n 语言列表扫描跳过非语言 XML(zip 解压出的 ui.xml/portrait.xml 属误报)
+patch("skip non-language xml quietly",
+    "bootable/recovery/gui/pages.cpp",
+    '\t\t\tLOGERR("Invalid language XML file \'%s\'\\n", language_entry.filename.c_str());',
+    '\t\t\tLOGINFO("skip non-language XML \'%s\'\\n", language_entry.filename.c_str());')
 
 # 10 安装页直接刷压缩包:按 magic 识别 zstd/7z 解压(幂等)
 def flash_unpack():
