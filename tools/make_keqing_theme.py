@@ -302,7 +302,17 @@ def main():
                 if _a:
                     _px[_x, _y] = (cyan_rgb[:3] + (_a,)) if _r > 200 else (_bg + (_a,))
         _im.save(_p)
-    tint(tmp / "images/progress_empty.png", (61, 44, 102, 255))
+    # 进度条:轨道=切角描边线框,填充=青色切角块内嵌(不再实心色棒)
+    _pe = Image.new('RGBA', (1008, 64), (0, 0, 0, 0))
+    _d = ImageDraw.Draw(_pe)
+    _d.polygon([(16, 1), (992, 1), (1006, 16), (1006, 48), (992, 62), (16, 62), (1, 48), (1, 16)],
+               outline=STROKE, width=2)
+    _pe.save(tmp / "images/progress_empty.png")
+    _pf = Image.new('RGBA', (1008, 64), (0, 0, 0, 0))
+    _d = ImageDraw.Draw(_pf)
+    _d.polygon([(12, 8), (996, 8), (1000, 14), (1000, 50), (996, 56), (12, 56), (8, 50), (8, 14)],
+               fill=cyan_rgb)
+    _pf.save(tmp / "images/progress_fill.png")
     tint(tmp / "images/tab_4.png", (61, 44, 102, 255))
     # 浅紫 splashteamwin 供 splash 使用,构建期由 keqing_splash() 收进 ramdisk
     (repo / "themes/keqing/splashteamwin.png").write_bytes(

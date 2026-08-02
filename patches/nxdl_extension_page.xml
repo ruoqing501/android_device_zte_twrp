@@ -64,16 +64,8 @@
 				<action function="page">ota_menu</action>
 			</button>
 
-			<text style="text_m">
-				<placement x="%indent%" y="%row15_y%"/>
-				<text>ROM 下载:直链下载刷机包到 内部存储/Download</text>
-			</text>
-
-			<text style="text_m">
-				<placement x="%indent%" y="%row15a_y%"/>
-				<text>分区提取:从官方 OTA 包提取 boot 等分区镜像</text>
-			</text>
-
+			
+			
 			<action>
 				<touch key="home"/>
 				<action function="page">main</action>
@@ -164,16 +156,8 @@
 				</actions>
 			</button>
 
-			<text style="text_m">
-				<placement x="%indent%" y="%row15_y%"/>
-				<text>下载文件保存到 内部存储/Download</text>
-			</text>
-
-			<text style="text_m">
-				<placement x="%indent%" y="%row15a_y%"/>
-				<text>下载完成后到 安装 页面选择刷入</text>
-			</text>
-
+			
+			
 			<action>
 				<touch key="home"/>
 				<action function="page">main</action>
@@ -295,16 +279,8 @@
 				</actions>
 			</button>
 
-			<text style="text_m">
-				<placement x="%indent%" y="%row18_y%"/>
-				<text>镜像输出到 内部存储/Download/extracted_*</text>
-			</text>
-
-			<text style="text_m">
-				<placement x="%indent%" y="%row18a_y%"/>
-				<text>提取后到 安装 页选 Install Image 刷入,或进 fastbootd</text>
-			</text>
-
+			
+			
 			<action>
 				<touch key="home"/>
 				<action function="page">main</action>
