@@ -311,7 +311,6 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<condition var1="tw_ota_src" var2=""/>
 				<placement x="%center_x%" y="%row14a_y%"/>
 				<text>开始提取</text>
 				<actions>
