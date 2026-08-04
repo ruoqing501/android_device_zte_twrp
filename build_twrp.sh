@@ -683,7 +683,7 @@ def nxdl_page():
     start = text.index('<page name="extension">')
     start = text.rindex('\n', 0, start) + 1
     # 删除本补丁会插入的所有页面(新旧版本都清理,防止重复插入)
-    for name in ("extension", "extension_menu", "romdl", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
+    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
         tag = f'<page name="{name}">'
         while tag in text:
             s = text.index(tag)

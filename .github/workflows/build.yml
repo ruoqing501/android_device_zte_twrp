@@ -427,7 +427,7 @@ jobs:
         else:
             start = text.index('<page name="extension">')
             start = text.rindex('\n', 0, start) + 1
-            for name in ("extension", "extension_menu", "romdl", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
+            for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
                 tag = f'<page name="{name}">'
                 while tag in text:
                     s = text.index(tag)
