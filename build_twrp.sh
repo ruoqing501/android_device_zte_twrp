@@ -396,14 +396,27 @@ romdl_install_button()
 # 9e 主题中心:themectl 动作(同步复制/删除 ui.zip 后 RequestReload,避免
 #    terminalcommand 线程竞争);高级页"重载主题"入口换成主题中心页,
 #    主题包存 recovery/root/twres/themes/ 随 ramdisk 发布
-patch("themectl decl",
+def insert_before_unique(name, path, anchor, block, marker):
+    """在 anchor 行前插入 block;marker(块内独有的单行)已存在则跳过。"""
+    p = Path(path)
+    text = p.read_text()
+    if marker in text:
+        print(f"[skip] {name}")
+        return
+    assert anchor in text, f"{name}: 锚点未找到,源码可能已变更,需要更新补丁"
+    p.write_text(text.replace(anchor, block + anchor, 1))
+    print(f"[done] {name}")
+
+insert_before_unique("themectl decl",
     "bootable/recovery/gui/objects.hpp",
-    "\tint otaripstop(std::string arg);",
-    "\tint otaripstop(std::string arg);\n\tint themectl(std::string arg);")
-patch("themectl register",
+    "\tint killterminal(std::string arg);",
+    "\tint themectl(std::string arg);\n",
+    "\tint themectl(std::string arg);")
+insert_before_unique("themectl register",
     "bootable/recovery/gui/action.cpp",
-    "\t\tADD_ACTION(otaripstop);",
-    "\t\tADD_ACTION(otaripstop);\n\t\tADD_ACTION(themectl);")
+    "\t\tADD_ACTION(reinjecttwrp);",
+    "\t\tADD_ACTION(themectl);\n",
+    "\t\tADD_ACTION(themectl);")
 
 def themectl_impl():
     p = Path("bootable/recovery/gui/action.cpp")
@@ -683,7 +696,7 @@ def nxdl_page():
     start = text.index('<page name="extension">')
     start = text.rindex('\n', 0, start) + 1
     # 删除本补丁会插入的所有页面(新旧版本都清理,防止重复插入)
-    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts"):
+    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts", "ota_flash", "ota_flash_skip"):
         tag = f'<page name="{name}">'
         while tag in text:
             s = text.index(tag)
@@ -781,6 +794,96 @@ patch("otaripstop kill otaextract",
     "bootable/recovery/gui/action.cpp",
     '\tTWFunc::Exec_Cmd("pkill otaripper");',
     '\tTWFunc::Exec_Cmd("pkill otaripper; pkill -f otaextract.sh; pkill 7zr");')
+
+# 16 OTA 增量刷入:otaflash/otaflashcheck 调 otaflash.sh(基线校验不过不写入;--skip 跳过分区,默认 recovery)
+insert_before_unique("otaflash decl",
+    "bootable/recovery/gui/objects.hpp",
+    "\tint killterminal(std::string arg);",
+    "\tint otaflash(std::string arg);\n\tint otaflashcheck(std::string arg);\n\tint otaflash_run(const std::string& arg, bool dry);\n",
+    "\tint otaflash(std::string arg);")
+insert_before_unique("otaflash register",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(reinjecttwrp);",
+    "\t\tADD_ACTION(otaflash);\n\t\tADD_ACTION(otaflashcheck);\n",
+    "\t\tADD_ACTION(otaflash);")
+
+def otaflash_impl():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "int GUIAction::otaflash_run(" in text:
+        print("[skip] otaflash action impl")
+        return
+    anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+    assert anchor in text, "otaflash_impl: 锚点未找到"
+    print("[done] otaflash action impl")
+    p.write_text(text.replace(anchor, """int GUIAction::otaflash_run(const std::string& arg, bool dry)
+{
+	int op_status = 0;
+	operation_start(dry ? "OTA Verify" : "OTA Flash");
+	if (arg.empty()) {
+		gui_print("未选择 OTA 包\\n");
+		operation_end(1);
+		return 0;
+	}
+	std::string skip;
+	DataManager::GetValue("tw_otaf_skip", skip);
+	if (skip.empty())
+		skip = "recovery,boot,vendor_boot,init_boot";
+	std::string command = "otaflash.sh ";
+	if (dry)
+		command += "-d ";
+	command += "--skip \\"" + skip + "\\" \\"" + arg + "\\" 2>&1";
+	LOGINFO("otaflash command: '%s'\\n", command.c_str());
+	FILE* fp = popen(command.c_str(), "r");
+	if (fp == NULL) {
+		gui_print("无法启动 otaflash.sh: %s\\n", strerror(errno));
+		operation_end(1);
+		return 0;
+	}
+	char line[512];
+	while (fgets(line, sizeof(line), fp) != NULL)
+		gui_print("%s", line);
+	int rc = pclose(fp);
+	if (rc != 0) {
+		op_status = 1;
+	} else {
+		DataManager::SetValue("ui_progress", 100);
+	}
+	operation_end(op_status);
+	return 0;
+}
+
+int GUIAction::otaflash(std::string arg)
+{
+	return otaflash_run(arg, false);
+}
+
+int GUIAction::otaflashcheck(std::string arg)
+{
+	return otaflash_run(arg, true);
+}
+
+""" + anchor, 1))
+
+otaflash_impl()
+
+# 17 ota_apply 依赖的静态库可见性放开(libbspatch/libxz 默认仅 update_engine 等可用)
+patch("libbspatch visibility",
+    "external/bsdiff/Android.bp",
+    '        "//bootable/recovery:__subpackages__",',
+    '        "//bootable/recovery:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+patch("libxz visibility",
+    "external/xz-embedded/Android.bp",
+    '        "//system/update_engine:__subpackages__",\n        "//tools/security/fuzzing/llm/xz_fuzzer:__subpackages__",',
+    '        "//system/update_engine:__subpackages__",\n        "//tools/security/fuzzing/llm/xz_fuzzer:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+patch("libbrotli visibility",
+    "external/brotli/Android.bp",
+    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",',
+    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+patch("libbz visibility",
+    "external/bzip2/Android.bp",
+    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",',
+    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
 
 # 11 ActionThread 忙碌状态暴露给主题,WLAN 页按钮忙碌时隐藏
 patch("action thread busy var set",

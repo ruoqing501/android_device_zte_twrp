@@ -1,0 +1,31 @@
+cc_binary {
+    name: "ota_apply",
+    srcs: [
+        "ota_apply.cpp",
+        "update_metadata.proto",
+    ],
+    proto: {
+        type: "lite",
+    },
+    // Install the recovery variant into the ramdisk, same pattern as nxdl.
+    recovery: true,
+    visibility: ["//visibility:public"],
+    cflags: [
+        "-Wall",
+        "-D_FILE_OFFSET_BITS=64",
+    ],
+    shared_libs: [
+        "libcrypto",
+        "libfs_mgr",
+        "liblp",
+        "libbase",
+        "liblog",
+    ],
+    static_libs: [
+        "libprotobuf-cpp-lite",
+        "libbspatch",
+        "libbrotli",
+        "libbz",
+        "libxz",
+    ],
+}

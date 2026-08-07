@@ -50,6 +50,21 @@ out/target/product/sm88XX/recovery.img
   auto-detected by magic bytes and decompressed with the matching tool
   (bundled zstd / 7zr) before flashing; chained packages like `rom.7z.zst`
   are unpacked fully
+- Incremental OTA flashing (Advanced → Extension → OTA 增量刷入): applies
+  stock A/B incremental OTA packages (`.up`/`.zip` with `payload.bin`)
+  in-place from recovery via the bundled `ota_apply` tool. All source
+  partition hashes are verified against the device first — if the baseline
+  (source build) does not match, nothing is written. Each new partition
+  image is staged to `/sdcard/ota_apply_stage` and its hash verified before
+  being written to the block device. Supports SOURCE_COPY / REPLACE /
+  REPLACE_XZ / ZERO / DISCARD / BROTLI_BSDIFF operations; logical
+  partitions inside super are mapped via device-mapper automatically.
+  Requires free space in internal storage at least the size of the largest
+  partition (about 10 GB for NX809J full system OTAs). Partitions can be
+  excluded from both verification and writing (Advanced → Extension →
+  OTA 增量刷入 → 跳过分区); the default skip list is
+  `recovery,boot,vendor_boot,init_boot` so a flashed TWRP and rooted boot
+  images survive the update
 - Defaults: Simplified Chinese, Asia/Shanghai timezone
 - Bundled CLI tools: full `xz`, `lz4`, `brotli`, `zstd`, `7za`, plus
   [otaripper](https://github.com/syedinsaf/otaripper) (Apache-2.0) for

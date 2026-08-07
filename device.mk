@@ -32,6 +32,7 @@ PRODUCT_PACKAGES += \
     fastbootd \
     lz4_recovery \
     nxdl \
+    ota_apply \
     7zr \
     xz \
     zstd

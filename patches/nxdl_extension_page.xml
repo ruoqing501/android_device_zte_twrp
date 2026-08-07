@@ -64,6 +64,12 @@
 				<action function="page">ota_menu</action>
 			</button>
 
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row14a_y%"/>
+				<text>OTA 增量刷入</text>
+				<action function="page">ota_flash</action>
+			</button>
+
 			
 			
 			<action>
@@ -446,5 +452,123 @@
 			<action>
 				<touch key="back"/>
 				<action function="page">ota_menu</action>
+			</action>
+		</page>
+
+		<page name="ota_flash">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>OTA 增量刷入</text>
+			</text>
+
+			<fileselector>
+				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="860"/>
+				<text>选择增量 OTA 包(.up/.zip):</text>
+				<filter extn=".up;.UP;.zip;.ZIP" folders="1" files="1"/>
+				<path name="tw_ota_location" default="/sdcard/Download"/>
+				<data name="tw_otaf_src"/>
+				<selection name="tw_otaf_sel"/>
+			</fileselector>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row17_y%"/>
+				<text>原地升级当前系统,基线(源版本)校验不过不会写入</text>
+			</text>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row18_y%"/>
+				<text>刷写会修改全部系统分区,过程中勿断电;建议先校验基线</text>
+			</text>
+
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row19a_y%"/>
+				<text>跳过分区:%tw_otaf_skip%</text>
+				<action function="page">ota_flash_skip</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row21a_y%"/>
+				<text>校验基线</text>
+				<actions>
+					<action function="set">tw_back=ota_flash</action>
+					<action function="set">tw_action=otaflashcheck</action>
+					<action function="set">tw_action_param=%tw_otaf_src%</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=基线校验</action>
+					<action function="set">tw_action_text2=</action>
+					<action function="set">tw_complete_text1=校验完成</action>
+					<action function="set">tw_has_cancel=0</action>
+					<action function="page">action_page</action>
+				</actions>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%center_x%" y="%row21a_y%"/>
+				<text>开始刷入</text>
+				<actions>
+					<action function="set">tw_back=ota_flash</action>
+					<action function="set">tw_action=otaflash</action>
+					<action function="set">tw_action_param=%tw_otaf_src%</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=OTA 刷入</action>
+					<action function="set">tw_action_text2=</action>
+					<action function="set">tw_complete_text1=刷入完成</action>
+					<action function="set">tw_has_cancel=0</action>
+					<action function="page">action_page</action>
+				</actions>
+			</button>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">extension_menu</action>
+			</action>
+		</page>
+
+		<page name="ota_flash_skip">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>跳过分区</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>逗号分隔,留空 = 默认 recovery,boot,vendor_boot,init_boot</text>
+			</text>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row5_y%"/>
+				<text>默认跳过可保住 TWRP 和 root;跳过过多有变砖风险</text>
+			</text>
+
+			<input>
+				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_otaf_skip%</text>
+				<data name="tw_otaf_skip"/>
+				<action function="page">ota_flash</action>
+			</input>
+
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="%row8_y%" w="%content_width%" h="%input_line_width%"/>
+			</fill>
+
+			<template name="keyboardtemplate"/>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">ota_flash</action>
 			</action>
 		</page>
