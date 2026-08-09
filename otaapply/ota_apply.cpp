@@ -16,12 +16,14 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <linux/fs.h>
 #include <openssl/sha.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -34,6 +36,7 @@
 #include <vector>
 
 #include <android-base/properties.h>
+#include <liblp/builder.h>
 #include <openssl/evp.h>
 #include <verity/hash_tree_builder.h>
 #include <fs_mgr_dm_linear.h>
@@ -423,6 +426,61 @@ static void MapLogicalPartitions(const std::set<std::string>& names) {
   }
 }
 
+// 把 super 里的逻辑分区扩容到 new_size(用于增量包目标比源大的情况)。
+// 空间不足时尝试删除残留的 VAB COW 分区(-cow)再试。
+// 成功后销毁并重建 dm 设备。无需扩容(当前尺寸足够)直接返回 true。
+static bool GrowLogicalPartition(const std::string& mapper_path, const std::string& pname,
+                                 uint64_t new_size) {
+  int fd = open(mapper_path.c_str(), O_RDONLY);
+  if (fd < 0) return true;  // 非 dm 设备或不归这里管
+  uint64_t cur = 0;
+  bool got = ioctl(fd, BLKGETSIZE64, &cur) == 0;
+  close(fd);
+  if (!got || cur >= new_size) return true;
+
+  std::string super = "/dev/block/bootdevice/by-name/super";
+  for (int attempt = 0; attempt < 2; attempt++) {
+    for (uint32_t slot = 0; slot < 2; slot++) {
+      std::unique_ptr<android::fs_mgr::LpMetadata> md =
+          android::fs_mgr::ReadMetadata(super, slot);
+      if (!md) continue;
+      auto builder = android::fs_mgr::MetadataBuilder::New(*md);
+      auto* part = builder->FindPartition(pname);
+      if (!part) continue;
+      if (attempt == 1) {
+        // 第二轮:清掉残留 COW 分区腾空间
+        for (const auto& lp : md->partitions) {
+          std::string n = android::fs_mgr::GetPartitionName(lp);
+          if (n.size() > 4 && n.compare(n.size() - 4, 4, "-cow") == 0) {
+            LOG("ota_apply: 删除残留 COW 分区 %s 以释放 super 空间", n.c_str());
+            builder->RemovePartition(n);
+          }
+        }
+      }
+      if (!builder->ResizePartition(part, new_size)) continue;
+      auto updated = builder->Export();
+      if (!updated || !android::fs_mgr::UpdatePartitionTable(super, *updated, slot))
+        continue;
+      // 重建 dm 设备
+      android::fs_mgr::DestroyLogicalPartition(pname);
+      android::fs_mgr::CreateLogicalPartitionParams params;
+      params.block_device = super;
+      params.partition_name = pname;
+      params.force_writable = true;
+      std::string path;
+      if (android::fs_mgr::CreateLogicalPartition(std::move(params), &path)) {
+        LOG("ota_apply: 逻辑分区 %s 已扩容 %" PRIu64 " -> %" PRIu64, pname.c_str(), cur,
+            new_size);
+        return true;
+      }
+    }
+    if (attempt == 0)
+      LOG("ota_apply: %s 扩容空间不足,尝试清理 COW 分区后重试", pname.c_str());
+  }
+  ERR("ota_apply: 逻辑分区 %s 扩容到 %" PRIu64 " 失败", pname.c_str(), new_size);
+  return false;
+}
+
 static void Usage(const char* argv0) {
   fprintf(stderr,
           "用法: %s --payload payload.bin [选项]\n"
@@ -532,9 +590,10 @@ int main(int argc, char** argv) {
     MapLogicalPartitions(names);
   }
 
-  // 校验阶段:全部源分区哈希匹配才允许写
+  // 校验阶段:源哈希匹配(待应用)或新哈希匹配(已刷过,续刷跳过)才允许写
   LOG("ota_apply: 校验基线(%zu 个分区)...", parts.size());
   std::vector<std::string> resolved(parts.size());
+  std::vector<bool> already_done(parts.size(), false);
   bool verify_ok = true;
   for (size_t i = 0; i < parts.size(); i++) {
     const auto& p = *parts[i];
@@ -550,24 +609,42 @@ int main(int argc, char** argv) {
       continue;
     }
     uint64_t src_size = p.old_partition_info().size();
-    std::string want = Hex((const uint8_t*)p.old_partition_info().hash().data(),
-                           p.old_partition_info().hash().size());
+    uint64_t new_size = p.new_partition_info().size();
+    std::string want_old = Hex((const uint8_t*)p.old_partition_info().hash().data(),
+                               p.old_partition_info().hash().size());
+    std::string want_new;
+    if (!p.new_partition_info().hash().empty())
+      want_new = Hex((const uint8_t*)p.new_partition_info().hash().data(),
+                     p.new_partition_info().hash().size());
     bool found = false;
     for (const auto& c : Candidates(p.partition_name())) {
       int cfd = open(c.c_str(), O_RDONLY);
       if (cfd < 0) continue;
       uint8_t h[SHA256_DIGEST_LENGTH];
       bool ok = HashFdPrefix(cfd, src_size, h);
+      // 源不匹配且尺寸已达新大小:再看是否已是新版本(续刷场景)
+      bool is_new = false;
+      if (!want_new.empty() && (!ok || Hex(h, sizeof(h)) != want_old)) {
+        is_new = HashFdPrefix(cfd, new_size, h) && Hex(h, sizeof(h)) == want_new;
+      }
       close(cfd);
-      if (ok && Hex(h, sizeof(h)) == want) {
+      if (is_new) {
+        resolved[i] = c;
+        already_done[i] = true;
+        found = true;
+        break;
+      }
+      if (ok && Hex(h, sizeof(h)) == want_old) {
         resolved[i] = c;
         found = true;
         break;
       }
     }
+    if (already_done[i])
+      LOG("ota_apply: 分区 %s 已是新版本,将跳过", p.partition_name().c_str());
     if (!found) {
       ERR("ota_apply: 分区 %s 源哈希不匹配,基线不符(需要 %s)", p.partition_name().c_str(),
-          want.substr(0, 16).c_str());
+          want_old.substr(0, 16).c_str());
       verify_ok = false;
     }
   }
@@ -603,7 +680,18 @@ int main(int argc, char** argv) {
     const auto& p = *parts[i];
     const std::string& name = p.partition_name();
     uint64_t new_size = p.new_partition_info().size();
+    if (already_done[i]) {
+      LOG("ota_apply: [%zu/%zu] %s 已是新版本,跳过", i + 1, parts.size(), name.c_str());
+      done_size += new_size;
+      continue;
+    }
     LOG("ota_apply: [%zu/%zu] 应用 %s ...", i + 1, parts.size(), name.c_str());
+
+    // 目标镜像比分区大的逻辑分区需要先扩容(super 元数据 + 重建 dm)
+    if (resolved[i].find("/dev/block/mapper/") == 0) {
+      std::string lname = resolved[i].substr(strlen("/dev/block/mapper/"));
+      if (!GrowLogicalPartition(resolved[i], lname, new_size)) return 1;
+    }
 
     std::string stage = staging + "/" + name + ".img";
     int ofd = open(stage.c_str(), O_CREAT | O_TRUNC | O_RDWR, 0644);
@@ -703,11 +791,13 @@ int main(int argc, char** argv) {
     fsync(tfd);
     close(tfd);
     close(ofd);
-    unlink(stage.c_str());
     if (!ok) {
-      ERR("ota_apply: 写入分区 %s 失败", name.c_str());
+      ERR("ota_apply: 写入分区 %s 失败(已写 %" PRIu64 "/%" PRIu64 " 字节): %s", name.c_str(),
+          d, new_size, strerror(errno));
+      ERR("ota_apply: 已校验的完整镜像保留在 %s,可手动 dd 恢复", stage.c_str());
       return 1;
     }
+    unlink(stage.c_str());
 
     done_size += new_size;
     LOG("ota_apply: 进度 %" PRIu64 "%%", total_size ? done_size * 100 / total_size : 100);

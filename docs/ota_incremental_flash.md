@@ -1,0 +1,251 @@
+# TWRP 卡刷官方 OTA 增量包
+
+本文档介绍本设备树实现的"在 TWRP 中原地刷入官方 A/B 增量 OTA 包"功能,
+包括使用方法、工作原理、安全机制与故障排查。
+
+适用机型:REDMAGIC 11 Pro+ (NX809J) / ZTE Z80 Ultra (NX741J)
+验证过的包:`GEN_CN_NX809SV1.0.0B14MR2 → B14MR4`(zte 官方 `.up`)
+
+---
+
+## 1. 使用方法
+
+### 1.1 前提条件
+
+- 设备当前系统版本必须等于增量包的**源版本**(包名里 `...B14MR2_TO_...` 的
+  前半部分)。版本不对会在基线校验阶段被拒绝,不会写入任何数据。
+- 内部存储(`/sdcard`)剩余空间 ≥ 最大单个分区大小。
+  NX809J 上 system 分区约 9.2 GB,建议预留 **10 GB** 以上。
+- 电量充足;刷写过程约写十几 GB 数据,**中途勿断电勿重启**。
+
+### 1.2 操作步骤
+
+1. 把增量包(`.up` / `.zip`)放入内部存储 `Download/` 目录。
+2. 进入 TWRP:**高级 → 扩展 → OTA 增量刷入**。
+3. 选中包后,先点 **校验基线**(dry-run):
+   - 逐个验证 manifest 里所有源分区的 sha256 与设备实际内容是否一致;
+   - 不一致的分区会逐个列出(只列前 16 位哈希),什么都不写;
+   - 被"跳过分区"列表排除的分区不参与校验。
+4. 校验通过后点 **开始刷入**。日志实时滚动,完成后重启即可。
+
+### 1.3 跳过分区(默认列表)
+
+入口:"OTA 增量刷入"页的 **跳过分区** 按钮,逗号分隔编辑。
+
+**留空 = 默认 `recovery,boot,vendor_boot,init_boot`**。跳过表示该分区
+既不校验也不写入,保持设备现状。默认值的意义:
+
+| 分区 | 为什么默认跳过 |
+|---|---|
+| `recovery` | 保住刷入的 TWRP 本身 |
+| `boot` / `init_boot` / `vendor_boot` | 保住 KernelSU/Magisk 等 root 修补 |
+
+> **风险提示**:跳过 boot 类分区意味着内核/ramdisk 停留在旧版本,
+> 而 system/vendor 是新版本。同一代小版本(如 MR2→MR4)一般可以正常开机,
+> 但严格来说版本不配套。如果刷完无法开机,把这三个分区恢复成源版本官方镜像
+> 后从跳过分区列表中去掉它们重刷即可。
+>
+> **vbmeta 不要在不了解后果时跳过**:vbmeta 内含 boot/system 等分区的
+> 校验描述符。若你的 vbmeta 是官方的,应让它随包更新;若你用过
+> `--disable-verity` 刷过 vbmeta,它的基线哈希已经不匹配,校验会失败——
+> 这时把它加入跳过列表反而正确(关闭校验状态下旧 vbmeta 不影响开机)。
+
+### 1.4 命令行用法(recovery 终端 / adb shell)
+
+```bash
+# 包装脚本:自动识别 .up/.zip(解出 payload.bin)、payload.bin 或 http(s) URL
+otaflash.sh [-d] [--skip "a,b,c"] <包路径或URL>
+
+# 直接使用核心工具
+ota_apply --payload <payload.bin> [--staging DIR] [--parts a,b] \
+          [--skip a,b] [--dry-run] [--no-flash]
+```
+
+参数说明:
+
+- `--dry-run`:只做基线校验并打印每个分区解析到的块设备,不应用。
+- `--no-flash`:应用到暂存文件并校验新分区哈希,但不写块设备(测试用)。
+  配合环境变量 `OTA_APPLY_KEEP_STAGE=1` 可保留暂存镜像用于比对。
+- `--parts`:只处理指定分区(逗号分隔)。
+- `--skip`:跳过指定分区。
+- `--staging`:暂存目录,默认 `/sdcard/ota_apply_stage`。
+
+---
+
+## 2. 工作原理
+
+### 2.1 包的格式
+
+中兴 `.up` 包就是标准 Android A/B OTA zip:
+
+```
+META-INF/com/android/metadata   # 文本元数据:ota-type=AB、pre/post-build 指纹
+payload.bin                     # ChromeOS 更新负载格式(magic "CrAU")
+payload_properties.txt          # payload 整体哈希
+```
+
+`payload.bin` 结构:
+
+```
+[0..3]   "CrAU" magic
+[4..11]  u64 格式版本(=2)
+[12..19] u64 manifest 长度
+[20..23] u32 元数据签名长度(v2)
+[24..]   DeltaArchiveManifest(protobuf),随后是签名,之后是数据区
+```
+
+manifest 里每个分区(`PartitionUpdate`)包含:
+- `old_partition_info`:源镜像 size + sha256(**基线校验依据**)
+- `new_partition_info`:新镜像 size + sha256(**写入前校验依据**)
+- `operations`:操作序列
+- `hash_tree_extent` / `hash_tree_data_extent` / `hash_tree_salt` /
+  `hash_tree_algorithm`:逻辑分区(动态分区)的 dm-verity 哈希树描述
+
+### 2.2 与官方更新流程的异同
+
+官方流程:系统更新 App → `update_engine`(binder 服务)→ 虚拟 A/B
+快照(COW)把增量应用到**非活动槽** → 重启切槽。
+
+本实现(TWRP 内):解析同一 payload 格式 → 基线校验 → **原地升级当前
+活动槽**,不做快照、不切槽。操作执行语义与 AOSP `ota_extractor`
+(`system/update_engine/aosp/ota_extractor.cc`)完全一致。
+
+### 2.3 应用流程(ota_apply)
+
+```
+1. 解析 payload 头与 manifest(protobuf-lite)
+2. super 内逻辑分区经 libfs_mgr/liblp 创建 dm 映射(幂等,已存在则跳过)
+3. 分区解析:按 活动槽 by-name → 活动槽 mapper → 另一槽 → 无后缀 的顺序
+   收集候选;活动槽由 ro.boot.slot_suffix 属性读取
+   (回落 /proc/bootconfig、/proc/cmdline)
+4. 基线校验:对每个分区计算源设备前 old_size 字节的 sha256,
+   与 manifest 逐一比对。支持续刷:新哈希已匹配的分区标记"已是新版本"
+   并跳过;源哈希不匹配且新哈希也不匹配才判定基线不符
+5. 逐分区应用:
+   a. 目标为逻辑分区且新镜像更大时,先用 liblp 改 super 元数据扩容
+      (空间不足则清理残留 -cow 分区后重试),重建 dm 设备
+   b. 新建暂存文件(/sdcard/ota_apply_stage/<分区>.img),ftruncate 到 new_size
+   c. 按序执行 operations(见 2.4)
+   d. 若 manifest 带 hash_tree_extent:用 libverity_tree 按
+      hash_tree_salt/algorithm 对数据区重建 dm-verity 哈希树,
+      写入 hash_tree_extent(本包无 FEC;遇到 FEC 报错拒绝)
+   e. 对暂存文件计算 sha256,与 new_partition_info.hash 比对,
+      不符则删除暂存并中止(不写块设备)
+   f. 校验通过才把暂存文件流式写入该分区对应块设备,fsync,删暂存
+```
+
+为什么是"先暂存、校验、后写入"而不是边读边写:增量包的操作是
+**基于源分区内容**的(bsdiff 的源、SOURCE_COPY 的源都在本分区上),
+原地读写会互相覆盖;update_engine 靠 COW 快照解决,我们在 recovery 里
+用暂存文件解决,同时还白得一次"写入前完整校验"。
+
+### 2.4 支持的操作类型
+
+| 操作 | 实现 |
+|---|---|
+| `SOURCE_COPY` | 源分区 extents → 目标 extents 流式拷贝 |
+| `REPLACE` | payload 数据区原始字节直写 |
+| `REPLACE_XZ` | xz-embedded 流式解码(`xz_crc32_init` 必须先调) |
+| `ZERO` / `DISCARD` | 暂存文件是稀疏文件,未写区域天然为 0 |
+| `BROTLI_BSDIFF` | 数据是 **BSDF2 格式 bsdiff 补丁**(内部流自带 brotli 压缩),直接交 `libbspatch`;**不要**整体 brotli 解压 |
+
+遇到其他类型(`PUFFDIFF`、`LZ4DIFF_*` 等)会报错中止,不写任何数据。
+
+### 2.5 已验证的语义要点(踩过的坑)
+
+1. `BROTLI_BSDIFF` 的数据魔数是 `BSDF2`(不是 `BSDIFF40`,也不是裸
+   brotli 流),`libbspatch` 的 patch_reader 两种格式都认。
+2. 操作序列**不覆盖**整个新分区:逻辑分区末尾的 verity 哈希树区
+   (`hash_tree_extent`)没有任何操作指向它,必须现场重建。
+   AOSP 官方 ota_extractor 同样是"零基座 + 操作 + WriteVerity"。
+3. 新内核(本机 6.x)槽位后缀在 `/proc/bootconfig`,`/proc/cmdline`
+   里没有;优先读系统属性最稳妥。
+4. 每个操作带 `src_sha256_hash`/`data_sha256_hash`,可用于逐操作调试。
+
+---
+
+## 3. 安全机制
+
+- **基线不符,零写入**:全部源分区哈希匹配才进入应用阶段。
+- **写入前校验**:每个分区的新镜像先在暂存文件里整体生成并通过
+  sha256 校验,才触碰块设备。
+- **失败即中止**:任何一步失败立即退出,已写入的分区是完整校验过的
+  镜像,未写入的保持原样;但请注意跨分区一致性(见 4.3)。
+- **跳过分区完全不碰**:不校验也不写。
+
+## 4. 故障排查
+
+### 4.1 "分区 X 源哈希不匹配,基线不符"
+
+该分区内容与增量包要求的源版本不一致。常见原因:
+
+- 系统版本不对(不是包的源版本)→ 换对应增量包,或先刷源版本全量包;
+- 分区被改过(root 的 boot/init_boot、刷入的 recovery、自定义 splash 等)
+  → 把该分区恢复成官方源版本镜像,或加入跳过列表(自行承担风险)。
+
+"分区提取"功能可以从官方全量包里抽出任意分区镜像用于恢复。
+
+### 4.2 "暂存空间不足"
+
+`/sdcard` 可用空间要 ≥ 最大单个分区(system ≈ 9.2 GB)。清理文件后重试,
+或 `ota_apply --staging` 换到有空间的位置。
+
+### 4.3 刷写中途失败/断电
+
+ota_apply 支持**断点续刷**:直接重跑同一命令即可。基线校验时,已经
+是新版本的分区会自动识别并跳过,只有没刷完的分支需要源哈希匹配。
+
+注意:某个分区如果写了一半被中断,它既不是旧版本也不是新版本,
+校验会失败——这种分区需要先恢复旧版本镜像(或换全量包修复),再重刷。
+
+### 4.4 刷完无法开机
+
+多半是跳过列表用得不当(boot 类分区与 system 版本不配套,或 vbmeta
+状态不一致)。进 fastboot 把 boot/init_boot/vendor_boot/vbmeta 刷成
+对应版本官方镜像即可恢复。
+
+---
+
+## 5. 开发与测试
+
+### 5.1 代码位置
+
+| 文件 | 作用 |
+|---|---|
+| `otaapply/ota_apply.cpp` | 核心工具(单文件,约 700 行) |
+| `otaapply/update_metadata.proto` | payload manifest 的 protobuf 定义(取自 AOSP update_engine) |
+| `otaapply/Android.bp` | 构建定义,`recovery: true` 直装 ramdisk |
+| `recovery/root/system/bin/otaflash.sh` | 包装脚本(zip 解 payload / URL 下载 / 参数透传) |
+| `patches/nxdl_extension_page.xml` | TWRP 界面(ota_flash / ota_flash_skip 页) |
+| `build_twrp.sh` §16/17 | GUI action 补丁 + 依赖库可见性补丁 |
+| `.github/workflows/build.yml` | CI 同步的相同补丁 |
+
+### 5.2 依赖(全部 recovery_available)
+
+`libprotobuf-cpp-lite`、`libbspatch`、`libbrotli`、`libbz`、`libxz`、
+`libverity_tree`(静态);`libcrypto`、`libfs_mgr`、`liblp`、`libbase`、
+`liblog`(共享)。其中 libbspatch/libxz/libbrotli/libbz 有 visibility
+限制,由 build_twrp.sh 补丁放开。
+
+### 5.3 真机无风险测试
+
+开机 root 状态下即可完整验证(不写块设备):
+
+```bash
+adb push ota_apply payload.bin /data/local/tmp/
+adb shell
+su
+/data/local/tmp/ota_apply --payload /data/local/tmp/payload.bin \
+    --staging /data/local/tmp/stage \
+    --skip recovery,boot,vendor_boot,init_boot --no-flash
+```
+
+每个分区都会输出"应用并校验通过(--no-flash,未写块设备)"。
+`OTA_APPLY_KEEP_STAGE=1` 保留暂存镜像用于逐块比对。
+
+### 5.4 已知限制
+
+- 不支持含 `PUFFDIFF` / `LZ4DIFF_*` 操作的包(遇到会明确报错)。
+- 不支持 FEC(`fec_extent` 非空时报错;当前中兴包只有 hash tree)。
+- 全量包(无 `old_partition_info`)理论上可刷但未验证。
+- 暂存方案需要内部存储空间 ≥ 最大分区;想刷大包需先腾空间。

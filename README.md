@@ -65,7 +65,8 @@ out/target/product/sm88XX/recovery.img
   OTA 增量刷入 → 跳过分区); the default skip list is
   `recovery,boot,vendor_boot,init_boot` so a flashed TWRP and rooted boot
   images survive the update. dm-verity hash trees (`hash_tree_extent`) are
-  regenerated for logical partitions after applying operations
+  regenerated for logical partitions after applying operations.
+  **详细中文文档:[docs/ota_incremental_flash.md](docs/ota_incremental_flash.md)**
 - Defaults: Simplified Chinese, Asia/Shanghai timezone
 - Bundled CLI tools: full `xz`, `lz4`, `brotli`, `zstd`, `7za`, plus
   [otaripper](https://github.com/syedinsaf/otaripper) (Apache-2.0) for
