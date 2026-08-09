@@ -26,14 +26,16 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include <brotli/decode.h>
 #include <android-base/properties.h>
+#include <openssl/evp.h>
+#include <verity/hash_tree_builder.h>
 #include <fs_mgr_dm_linear.h>
 #include <liblp/liblp.h>
 #include <xz.h>
@@ -273,45 +275,12 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
       ExtentReader reader(src_fd, op.src_extents(), bs);
       std::vector<uint8_t> old_data(reader.Total());
       if (!reader.Read(old_data.data(), old_data.size())) return false;
-      // brotli 解压 bsdiff 补丁
-      std::vector<uint8_t> patch_in(op.data_length());
+      // BROTLI_BSDIFF 的数据是 BSDF2 格式 bsdiff 补丁(内部流已带 brotli 压缩,
+      // 由 libbspatch 自行解压),直接交给 bspatch,不要再整体 brotli 解压
+      std::vector<uint8_t> patch(op.data_length());
       if (!ReadPayloadBlob(payload_fd, data_base, op.data_offset(), op.data_length(),
-                           patch_in.data()))
+                           patch.data()))
         return false;
-      std::vector<uint8_t> patch;
-      {
-        BrotliDecoderState* st = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
-        if (!st) return false;
-        size_t in_pos = 0, out_cap = kChunk;
-        patch.resize(out_cap);
-        size_t out_pos = 0;
-        const uint8_t* next_in = patch_in.data();
-        size_t avail_in = patch_in.size();
-        for (;;) {
-          size_t avail_out = patch.size() - out_pos;
-          uint8_t* next_out = patch.data() + out_pos;
-          BrotliDecoderResult r = BrotliDecoderDecompressStream(st, &avail_in, &next_in,
-                                                                &avail_out, &next_out, nullptr);
-          out_pos = patch.size() - avail_out;
-          if (r == BROTLI_DECODER_RESULT_SUCCESS) break;
-          if (r == BROTLI_DECODER_RESULT_ERROR) {
-            BrotliDecoderDestroyInstance(st);
-            ERR("分区 %s brotli 解压失败", part.c_str());
-            return false;
-          }
-          if (r == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT) {
-            patch.resize(patch.size() * 2);
-            continue;
-          }
-          if (r == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT && avail_in == 0) {
-            BrotliDecoderDestroyInstance(st);
-            ERR("分区 %s brotli 输入截断", part.c_str());
-            return false;
-          }
-        }
-        patch.resize(out_pos);
-        BrotliDecoderDestroyInstance(st);
-      }
       // bsdiff 应用,输出经 sink 写入 dst extents
       int rc = bsdiff::bspatch(old_data.data(), old_data.size(), patch.data(), patch.size(),
                                [&writer](const uint8_t* data, size_t size) -> size_t {
@@ -328,6 +297,43 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
       ERR("分区 %s 含不支持的操作类型 %d,中止", part.c_str(), (int)op.type());
       return false;
   }
+}
+
+// 为带 verity 元数据的分区生成 dm-verity hash tree 并写入 hash_tree_extent。
+// 与 update_engine ota_extractor 的 WriteVerity 等价(本包无 FEC,遇到 FEC 报错)。
+static bool WriteVerityTree(int fd, const chromeos_update_engine::PartitionUpdate& p,
+                            uint32_t bs) {
+  if (!p.has_hash_tree_extent() || p.hash_tree_extent().num_blocks() == 0) return true;
+  if (p.has_fec_extent() && p.fec_extent().num_blocks() != 0) {
+    ERR("分区 %s 含 FEC 元数据,暂不支持", p.partition_name().c_str());
+    return false;
+  }
+  const EVP_MD* md = EVP_get_digestbyname(p.hash_tree_algorithm().c_str());
+  if (!md) {
+    ERR("分区 %s 未知 hash 算法 %s", p.partition_name().c_str(),
+        p.hash_tree_algorithm().c_str());
+    return false;
+  }
+  uint64_t data_off = p.hash_tree_data_extent().start_block() * (uint64_t)bs;
+  uint64_t data_size = p.hash_tree_data_extent().num_blocks() * (uint64_t)bs;
+  uint64_t tree_off = p.hash_tree_extent().start_block() * (uint64_t)bs;
+
+  HashTreeBuilder builder(bs, md);
+  std::vector<unsigned char> salt(p.hash_tree_salt().begin(), p.hash_tree_salt().end());
+  if (!builder.Initialize(data_size, salt)) return false;
+
+  std::vector<uint8_t> buf(kChunk);
+  uint64_t d = 0;
+  while (d < data_size) {
+    size_t want = std::min<uint64_t>(kChunk, data_size - d);
+    if (pread(fd, buf.data(), want, data_off + d) != (ssize_t)want) return false;
+    if (!builder.Update(buf.data(), want)) return false;
+    d += want;
+  }
+  if (!builder.BuildHashTree()) return false;
+  if (!builder.WriteHashTreeToFd(fd, tree_off)) return false;
+  LOG("ota_apply: %s verity hash tree 已写入", p.partition_name().c_str());
+  return true;
 }
 
 // 读当前活动槽位后缀("a"/"b",读不到返回 "")
@@ -441,7 +447,7 @@ static void SplitCsv(const std::string& s, std::set<std::string>* out) {
 int main(int argc, char** argv) {
   std::string payload_path, staging = "/sdcard/ota_apply_stage";
   std::set<std::string> parts_filter, skip_filter;
-  bool dry_run = false;
+  bool dry_run = false, no_flash = false;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--payload" && i + 1 < argc) {
@@ -454,6 +460,8 @@ int main(int argc, char** argv) {
       SplitCsv(argv[++i], &skip_filter);
     } else if (a == "--dry-run") {
       dry_run = true;
+    } else if (a == "--no-flash") {
+      no_flash = true;  // 应用到暂存并校验新哈希,但不写块设备(测试用)
     } else {
       Usage(argv[0]);
       return 2;
@@ -463,6 +471,8 @@ int main(int argc, char** argv) {
     Usage(argv[0]);
     return 2;
   }
+
+  xz_crc32_init();  // xz-embedded 要求:任何其他 xz_* 调用之前初始化 CRC 表
 
   int fd = open(payload_path.c_str(), O_RDONLY);
   if (fd < 0) {
@@ -632,6 +642,13 @@ int main(int argc, char** argv) {
       unlink(stage.c_str());
       return 1;
     }
+
+    // verity hash tree(逻辑分区才有,普通分区直接跳过)
+    if (!WriteVerityTree(ofd, p, bs)) {
+      close(ofd);
+      unlink(stage.c_str());
+      return 1;
+    }
     fsync(ofd);
 
     // 校验新分区哈希
@@ -643,9 +660,20 @@ int main(int argc, char** argv) {
                                    p.new_partition_info().hash().size())) {
         ERR("ota_apply: 分区 %s 新镜像哈希校验失败,未写入", name.c_str());
         close(ofd);
-        unlink(stage.c_str());
+        if (!getenv("OTA_APPLY_KEEP_STAGE")) unlink(stage.c_str());
         return 1;
       }
+    }
+
+    if (no_flash) {
+      LOG("ota_apply: %s 应用并校验通过(--no-flash,未写块设备)", name.c_str());
+      close(ofd);
+      if (getenv("OTA_APPLY_KEEP_STAGE"))
+        LOG("ota_apply: 保留暂存文件 %s", stage.c_str());
+      else
+        unlink(stage.c_str());
+      done_size += new_size;
+      continue;
     }
 
     // 写入块设备

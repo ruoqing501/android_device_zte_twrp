@@ -26,6 +26,7 @@ cc_binary {
         "libbspatch",
         "libbrotli",
         "libbz",
+        "libverity_tree",
         "libxz",
     ],
 }
