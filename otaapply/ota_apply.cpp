@@ -33,6 +33,7 @@
 #include <vector>
 
 #include <brotli/decode.h>
+#include <android-base/properties.h>
 #include <fs_mgr_dm_linear.h>
 #include <liblp/liblp.h>
 #include <xz.h>
@@ -329,10 +330,38 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
   }
 }
 
-// 为 manifest 分区名收集候选块设备路径
+// 读当前活动槽位后缀("a"/"b",读不到返回 "")
+// 优先系统属性,其次 /proc/bootconfig 和 /proc/cmdline(新内核槽位在 bootconfig)
+static std::string ActiveSlotSuffix() {
+  std::string s = android::base::GetProperty("ro.boot.slot_suffix", "");
+  if (s.empty()) {
+    for (const char* f : {"/proc/bootconfig", "/proc/cmdline"}) {
+      int fd = open(f, O_RDONLY);
+      if (fd < 0) continue;
+      char buf[8192];
+      ssize_t n = read(fd, buf, sizeof(buf) - 1);
+      close(fd);
+      if (n <= 0) continue;
+      buf[n] = 0;
+      const char* p = strstr(buf, "androidboot.slot_suffix");
+      if (!p) continue;
+      p += strlen("androidboot.slot_suffix");
+      while (*p == ' ' || *p == '=' || *p == '"' || *p == '_') p++;
+      if (*p == 'a' || *p == 'b') {
+        s = std::string(1, *p);
+        break;
+      }
+    }
+  }
+  if (!s.empty() && s[0] == '_') s = s.substr(1);
+  return (s == "a" || s == "b") ? s : "";
+}
+
+// 为 manifest 分区名收集候选块设备路径,活动槽位优先
 static std::vector<std::string> Candidates(const std::string& name) {
   static const char* kPrefixes[] = {"/dev/block/bootdevice/by-name/", "/dev/block/by-name/",
                                     "/dev/block/mapper/"};
+  static const std::string kActive = ActiveSlotSuffix();
   std::vector<std::string> out;
   std::set<std::string> seen;
   auto add = [&](const std::string& p) {
@@ -341,10 +370,16 @@ static std::vector<std::string> Candidates(const std::string& name) {
       out.push_back(p);
     }
   };
-  for (const char* pre : kPrefixes) {
-    add(std::string(pre) + name + "_a");
-    add(std::string(pre) + name + "_b");
+  // 先活动槽,再另一槽,最后无后缀
+  std::vector<std::string> suffixes;
+  if (!kActive.empty()) {
+    suffixes.push_back("_" + kActive);
+    suffixes.push_back(kActive == "a" ? "_b" : "_a");
+  } else {
+    suffixes = {"_a", "_b"};
   }
+  for (const auto& suf : suffixes)
+    for (const char* pre : kPrefixes) add(std::string(pre) + name + suf);
   for (const char* pre : kPrefixes) add(std::string(pre) + name);
   return out;
 }
