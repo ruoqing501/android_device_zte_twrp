@@ -53,19 +53,19 @@
 			</text>
 
 			<button style="main_button_half_height_full_width">
-				<placement x="%indent%" y="%row8_y%"/>
+				<placement x="%indent%" y="%row8a_y%"/>
 				<text>ROM 下载</text>
 				<action function="page">romdl</action>
 			</button>
 
 			<button style="main_button_half_height_full_width">
-				<placement x="%indent%" y="%row11a_y%"/>
+				<placement x="%indent%" y="%row12_y%"/>
 				<text>分区提取</text>
 				<action function="page">ota_menu</action>
 			</button>
 
 			<button style="main_button_half_height_full_width">
-				<placement x="%indent%" y="%row14a_y%"/>
+				<placement x="%indent%" y="%row15a_y%"/>
 				<text>OTA 增量刷入</text>
 				<action function="page">ota_flash</action>
 			</button>
