@@ -1180,6 +1180,11 @@ jobs:
         echo "" >> INFO.txt
         cat INFO.txt
       working-directory: device/${{ github.event.inputs.DEVICE_PATH }}
+    - name: Regenerate keqing theme package
+      run: |
+        pip install pillow -q
+        python3 device/${{ github.event.inputs.DEVICE_PATH }}/tools/make_keqing_theme.py "$PWD" device/${{ github.event.inputs.DEVICE_PATH }}/themes/keqing/ui.zip
+        cp -f device/${{ github.event.inputs.DEVICE_PATH }}/themes/keqing/ui.zip device/${{ github.event.inputs.DEVICE_PATH }}/recovery/root/twres/themes/keqing.zip
     - name: Build TWRP
       run: |
         source build/envsetup.sh

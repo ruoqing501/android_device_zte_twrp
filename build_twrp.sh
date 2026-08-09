@@ -1097,6 +1097,16 @@ patch("lz4 recovery variant",
     "", lz4_recovery_bp, append=True)
 PY
 
+# 刻晴主题包:依赖补丁后的 portrait.xml;built ui.xml 仅用于取 themeversion,无则默认 6
+THEME_SRC="$DEVICE_DIR/themes/keqing/ui.zip"
+if python3 -c "import PIL" 2>/dev/null; then
+	echo "==> [3.5/5] 重建刻晴主题包"
+	python3 "$DEVICE_DIR/tools/make_keqing_theme.py" "$PWD" "$THEME_SRC" \
+		&& cp -f "$THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/keqing.zip"
+else
+	echo "    跳过主题重建(缺 PIL:pip install pillow)"
+fi
+
 echo "==> [4/5] 加载构建环境"
 set +u
 source build/envsetup.sh >/dev/null
