@@ -221,20 +221,33 @@ jobs:
         from pathlib import Path
         p = Path("bootable/recovery/partition.cpp")
         text = p.read_text()
-        old = '\tint retry_count = 3;\n\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n\t\tusleep(2000);\n'
+        # 设备补丁(保持与本机已打过补丁的源码逐字节一致,保证幂等)
         new = ('\t// keymint/gatekeeper/secretkeeper HALs may still be starting when TWRP\n'
                '\t// gets here (the keymint TEE channel alone can take seconds). 3x2ms is\n'
                '\t// not nearly enough; wait up to ~10s so the decrypt page reliably shows.\n'
                '\tint retry_count = 500;\n'
                '\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n'
-               '\t\tusleep(20000);\n')
+               '\t\tusleep(20000);\n'
+               '\tif (retry_count > 0) {\n')
+        # 上游旧版(d56473ebdc 之前):3x2ms 重试
+        old = ('\tint retry_count = 3;\n'
+               '\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n'
+               '\t\tusleep(2000);\n'
+               '\tif (retry_count > 0) {\n')
+        # 上游 d56473ebdc "recovery: Don't retry Decrypt_DE" 之后:单次调用
+        upstream_single = ('\t// Not retried: every attempt installs keys and touches the key directories\n'
+                           '\t// again, so a retry only widens the damage when the first one went wrong.\n'
+                           '\tif (android::keystore::Decrypt_DE()) {\n')
         if new in text:
             print("already patched")
-        else:
-            if old not in text:
-                raise SystemExit("Decrypt_DE retry block not found")
+        elif upstream_single in text:
+            p.write_text(text.replace(upstream_single, new))
+            print("patched (upstream single-call variant)")
+        elif old in text:
             p.write_text(text.replace(old, new))
-            print("patched")
+            print("patched (legacy upstream)")
+        else:
+            raise SystemExit("Decrypt_DE retry block not found")
         PY
     - name: Patch WLAN page layout for NX809J
       run: |

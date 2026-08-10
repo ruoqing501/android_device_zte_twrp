@@ -165,18 +165,34 @@ patch("haptics sysfs paths",
     '#define LEDS_HAPTICS_DURATION_FILE\t"/sys/class/leds/zte_vibrator/duration_aw"\n'
     '#define LEDS_HAPTICS_ACTIVATE_FILE\t"/sys/class/leds/zte_vibrator/activate_aw"\n')
 
-# 5 开机解密:Decrypt_DE 重试 3x2ms -> 500x20ms(等 keymint/gatekeeper HAL 就绪)
-patch("Decrypt_DE boot retry",
-    "bootable/recovery/partition.cpp",
-    "\tint retry_count = 3;\n"
-    "\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n"
-    "\t\tusleep(2000);\n",
-    "\t// keymint/gatekeeper/secretkeeper HALs may still be starting when TWRP\n"
+# 5 开机解密:Decrypt_DE 重试 -> 500x20ms(等 keymint/gatekeeper HAL 就绪)
+# 上游 d56473ebdc "Don't retry Decrypt_DE" 已把 3x2ms 重试改成单次调用,两种锚点都认
+NEW5 = ("\t// keymint/gatekeeper/secretkeeper HALs may still be starting when TWRP\n"
     "\t// gets here (the keymint TEE channel alone can take seconds). 3x2ms is\n"
     "\t// not nearly enough; wait up to ~10s so the decrypt page reliably shows.\n"
     "\tint retry_count = 500;\n"
     "\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n"
-    "\t\tusleep(20000);\n")
+    "\t\tusleep(20000);\n"
+    "\tif (retry_count > 0) {\n")
+LEGACY5 = ("\tint retry_count = 3;\n"
+    "\twhile (!android::keystore::Decrypt_DE() && --retry_count)\n"
+    "\t\tusleep(2000);\n"
+    "\tif (retry_count > 0) {\n")
+SINGLE5 = ("\t// Not retried: every attempt installs keys and touches the key directories\n"
+    "\t// again, so a retry only widens the damage when the first one went wrong.\n"
+    "\tif (android::keystore::Decrypt_DE()) {\n")
+p5 = Path("bootable/recovery/partition.cpp")
+t5 = p5.read_text()
+if NEW5 in t5:
+    print("[skip] Decrypt_DE boot retry")
+elif SINGLE5 in t5:
+    p5.write_text(t5.replace(SINGLE5, NEW5))
+    print("[done] Decrypt_DE boot retry (upstream single-call variant)")
+elif LEGACY5 in t5:
+    p5.write_text(t5.replace(LEGACY5, NEW5))
+    print("[done] Decrypt_DE boot retry (legacy upstream)")
+else:
+    raise SystemExit("Decrypt_DE boot retry: 锚点未找到,源码可能已变更")
 
 # 6 WLAN 页:日志框下边缘 row16a -> row14a(不再盖住第一排按钮)
 patch("wlan page logbox",
