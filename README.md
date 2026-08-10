@@ -1,98 +1,152 @@
-# TWRP device tree for ZTE sm88XX (NX741J / NX809J)
+# TWRP 设备树：ZTE sm88XX（canoe 平台）
 
-Supported devices:
+适用设备：
 
-- REDMAGIC 11 Pro+ (NX809J)
-- ZTE Z80 Ultra (NX741J)
+- 红魔 11 Pro / REDMAGIC 11 Pro（NX809J）
+- 努比亚 Z80 Ultra / nubia Z80 Ultra（NX741J）
 
-## Build
+平台：高通骁龙 8 Elite Gen5（sm8850 / canoe），Android 16（API 36），A/B 动态分区。
 
-Copy `build_twrp.sh` to the root of the synced TWRP tree and run it. The script
-applies all source patches (wpa_supplicant recovery targets, touch, haptics,
-Decrypt_DE retry, WLAN layout, Asia/Shanghai timezone, ROM download page,
-p7zip build fix), builds, and retries on flaky failures:
+## 构建
+
+### 本地构建
+
+把本仓库放到 TWRP 源码树的 `device/zte/sm88XX`，把 `build_twrp.sh` 复制到源码树根目录运行。脚本会幂等地打完全部补丁（见下文"补丁清单"），然后编译并在偶发失败时自动重试：
 
 ```shell
-./build_twrp.sh          # build
-./build_twrp.sh --sync   # repo sync first, then build
-./build_twrp.sh --clean  # clean build
+./build_twrp.sh          # 增量构建（默认 -j10，JOBS=16 可改并行度）
+./build_twrp.sh --sync   # 先 repo sync + 拉设备树最新代码再构建
+./build_twrp.sh --clean  # 清 out 全量构建
 ```
 
-Output image:
+产物：`out/target/product/sm88XX/recovery.img`，并备份为
+`TWRP-3.7.1-16-sm88XX-<日期>.img`。
 
-```text
-out/target/product/sm88XX/recovery.img
+### GitHub Actions（CI）
+
+推送即触发构建。产物命名规则：
+
+- 镜像 / Release 标题：`TWRP-3.7.1-16-ZTE-g<设备树提交短哈希7位>.img`
+- Tag：`<日期>-g<短哈希>-<run_id>`
+- Release 说明：上一个 release 到本次提交之间的全部 commit message
+
+## 刷入
+
+```shell
+fastboot flash recovery_a recovery.img
+fastboot flash recovery_b recovery.img
 ```
 
-## Working
+在测试机上只刷当前活动槽位即可。刷入第三方/GSI ROM 时如需关闭校验：
 
-- Display and touchscreen (coordinate mapping fixed for `synaptics_tcm_touch`;
-  debug pointer trail disabled; tested on NX809J)
-- FBE decryption — fully verified:
-  - no lock-screen password: `/data` decrypts automatically
-  - PIN / pattern: verified end-to-end (Gatekeeper + KeyMint + Secretkeeper)
-- ADB, MTP, USB OTG, fastbootd
-- Flashing, ADB sideload mode (host detects device as `sideload`)
-- Haptic feedback (AWINIC driver via `zte_vibrator` `duration_aw` / `activate_aw`)
-- Wi-Fi:
-  - scanning, WPA2-PSK connection, DHCP / DNS / internet access from TWRP
-  - credential persistence: on connect, the config is saved to
-    `/persist/twrp/wpa_supplicant.conf` and restored at boot, so saved
-    networks reconnect automatically (plaintext, same as Android's own
-    wpa_supplicant.conf; `/persist` is not FBE-encrypted, so this works
-    without decrypting `/data`)
-- ROM downloader (Advanced → Extension): downloads a ROM zip over HTTP/HTTPS
-  to internal storage `Download/`, ready to flash from Install; `.7z`
-  packages are extracted automatically after download (bundled 7zr); shows a
-  connect-Wi-Fi prompt when offline; downloads can be cancelled (partial
-  files are cleaned up)
-- Compressed package flashing (Install page): `.zst` and `.7z` packages are
-  auto-detected by magic bytes and decompressed with the matching tool
-  (bundled zstd / 7zr) before flashing; chained packages like `rom.7z.zst`
-  are unpacked fully
-- Incremental OTA flashing (Advanced → Extension → OTA 增量刷入): applies
-  stock A/B incremental OTA packages (`.up`/`.zip` with `payload.bin`)
-  in-place from recovery via the bundled `ota_apply` tool. All source
-  partition hashes are verified against the device first — if the baseline
-  (source build) does not match, nothing is written. Each new partition
-  image is staged to `/sdcard/ota_apply_stage` and its hash verified before
-  being written to the block device. Supports SOURCE_COPY / REPLACE /
-  REPLACE_XZ / ZERO / DISCARD / BROTLI_BSDIFF operations; logical
-  partitions inside super are mapped via device-mapper automatically.
-  Requires free space in internal storage at least the size of the largest
-  partition (about 10 GB for NX809J full system OTAs). Partitions can be
-  excluded from both verification and writing (Advanced → Extension →
-  OTA 增量刷入 → 跳过分区); the default skip list is
-  `recovery,boot,vendor_boot,init_boot` so a flashed TWRP and rooted boot
-  images survive the update. dm-verity hash trees (`hash_tree_extent`) are
-  regenerated for logical partitions after applying operations.
-  **详细中文文档:[docs/ota_incremental_flash.md](docs/ota_incremental_flash.md)**
-- Defaults: Simplified Chinese, Asia/Shanghai timezone
-- Bundled CLI tools: full `xz`, `lz4`, `brotli`, `zstd`, `7za`, plus
-  [otaripper](https://github.com/syedinsaf/otaripper) (Apache-2.0) for
-  extracting partitions from official OTA packages — usable from the TWRP
-  terminal, e.g. `otaripper /sdcard/Download/ota.zip -p boot,init_boot`,
-  or straight from a URL (`otaripper https://... -p boot`) over Wi-Fi
+```shell
+fastboot --disable-verity flash vbmeta_a vbmeta.img
+fastboot --disable-verity flash vbmeta_b vbmeta.img
+fastboot --disable-verity --disable-verification flash vbmeta_system_a vbmeta_system.img
+fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_system.img
+```
 
-## Not fully verified
+刷机后若卡开机，打开 ZTE Toolbox 选 `19`。
 
-- Full ZIP sideload installation (mode itself works; needs a harmless test
-  package before the complete install flow is called verified)
+## 功能状态
 
-## Implementation notes
+### 已验证可用
 
-- FBE decryption requires persist mounted at `/mnt/vendor/persist` (done in
-  `on fs`), otherwise qseecomd's GPFS file service fails and Gatekeeper
-  returns an empty auth token.
-- Wi-Fi startup (`recovery/root/system/bin/init_wlan.sh`) mounts partitions
-  directly instead of using the `twrp mount` CLI — ORS commands go through
-  the GUI main loop, and on the decrypt page the ORS pipe rebuild drops
-  queued commands, which deadlocked the script.
-- DHCP is started only after `wpa_state=COMPLETED` (the bundled `dhcpcd` is a
-  toybox dhcp wrapper that cannot wait for carrier); the wrapper ignores
-  dhcpcd-style flags so `dhcpcd -b -q wlan0` resolves the interface correctly.
-- The ROM downloader's TLS verification is disabled (recovery ships no CA
-  store) — verify packages before flashing.
-- p7zip build: `patches/p7zip_Android.bp` adds `-Wno-non-virtual-dtor` to
-  work around upstream 7-Zip's `CBaseHandle_WFMO` non-virtual destructor
-  tripping `-Werror=non-virtual-dtor`.
+- 显示与触屏（已修复 `synaptics_tcm_touch` 高分屏坐标映射；120Hz）
+- FBE 解密：无锁屏密码自动解密 `/data`；PIN/图案全链路验证通过
+  （Gatekeeper + KeyMint + Secretkeeper）
+- ADB、MTP、USB OTG、fastbootd
+- 刷机、ADB sideload 模式
+- 震动反馈（AWINIC，走 `zte_vibrator` 的 `duration_aw`/`activate_aw`）
+- Wi-Fi（扫描、WPA2-PSK、DHCP/DNS/联网），记住密码自动重连（见下文）
+- 扩展页：ROM 下载、官方 OTA 包分区提取（见下文）
+- 安装页直接刷 `.zst` / `.7z` 压缩包（按 magic 识别自动解压，支持
+  `rom.7z.zst` 链式）
+- 刷机脚本环境自动修正（补丁#13，见下文）
+- 默认简体中文、Asia/Shanghai 时区
+
+### 未完全验证
+
+- 完整 ZIP sideload 安装流程（模式本身能进，差一个无害测试包做全流程验证）
+
+## 扩展页结构
+
+高级 → 扩展：
+
+- 未连接 Wi-Fi：只显示提示和"去连接 Wi-Fi"按钮
+- 已连接 Wi-Fi：自动进入功能菜单，两个入口：
+  - **ROM 下载**：http(s) 直链下载刷机包到 `内部存储/Download`，内置
+    HyperOS（NX809J）/ HyperOS（NX741J）两个预设，可取消（不完整文件
+    自动清理）；下载完到安装页刷入
+  - **分区提取**：从官方 OTA 包提取 boot/init_boot 等分区镜像到
+    `内部存储/Download/extracted_*`，支持本地包和 http 直链流式解包，
+    可指定分区（逗号分隔，留空全部），可取消；提取后到安装页选
+    Install Image 刷入，或进 fastbootd 刷
+
+两个功能都基于编译进 recovery 的原生工具：`nxdl`（自研 HTTPS 下载器，
+静态链 OpenSSL）和 [otaripper](https://github.com/syedinsaf/otaripper)
+v3.3.0（官方预编译 android-arm64，sha256 已校验）。命令行同样可用，
+例如：
+
+```shell
+otaripper /sdcard/Download/ota.zip -p boot,init_boot
+otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
+```
+
+## Wi-Fi 自动重连
+
+- 连接成功后把 `wpa_supplicant.conf` 持久化到 `/persist/twrp/`：
+  `/persist` 不参与 FBE 加密，进 recovery 即可读写，设不设锁屏密码
+  行为一致，双清/刷 ROM 也不受影响
+- 保存前校验配置里确有 `network=` 块，防止空模板覆盖已保存的配置
+- `init_wlan.sh` 开机恢复配置并启动 `wpa_supplicant_recovery` 自动重连；
+  旧版 `/data/media/0/TWRP/wpa_supplicant.conf` 会由后台看守自动迁移
+- 明文存储，与 Android 系统自己的 wpa_supplicant.conf 相同
+
+## 内置命令行工具
+
+完整版 `xz`（压缩+解压，静态链 liblzma）、`lz4`、`brotli`、`zstd`、
+`7za`/`7zr`（p7zip）、`otaripper`、`nxdl`，以及 `unxz`/`unzstd`/
+`unlz4`/`lz4cat`/`zstdcat`/`unbrotli` 封装——刷机脚本里直接调用这些
+格式都能工作。
+
+## 补丁清单（build_twrp.sh 幂等应用）
+
+| # | 补丁 | 说明 |
+|---|------|------|
+| 1 | wpa_supplicant recovery 编译目标 | wpa_cli/wpa_supplicant 的 recovery 变体 |
+| 2/3 | 触屏修复 | 放行 BTN_TOUCH 事件；高分屏坐标缩放 |
+| 4 | 震动 | ZTE 马达 sysfs 路径 |
+| 5 | Decrypt_DE 重试 | 3x2ms → 500x20ms，等 keymint/gatekeeper HAL 就绪 |
+| 6 | WLAN 页布局 | 日志框下缘收紧，不盖按钮 |
+| 7 | 默认时区 | Asia/Shanghai（Olson 名称，Android 兼容） |
+| 8 | 扩展页注入 | extension/extension_menu/romdl/ota_* 页面 |
+| 9 | romdl 动作 | 下载进度实时输出 + 进度条 + 可取消（独立 cancel 线程） |
+| 10 | 压缩包直刷 | 安装页按 magic 识别 zstd/7z 自动解压 |
+| 11 | 动作线程忙碌变量 | WLAN 页按钮忙碌时隐藏，防重复点击刷错 |
+| 12 | Wi-Fi 记住密码 | 连接后持久化到 /persist/twrp |
+| 13 | 刷机脚本环境修正 | update-binary 去 CRLF、补 shebang、注入 PATH/LD_LIBRARY_PATH、ENOEXEC 兜底 /sbin/sh |
+| 14 | lz4/brotli recovery 变体 | external bp 补丁，不改动上游仓库 |
+| 15 | otarip/otaripstop 动作 | GUI 调 otaripper，可取消 |
+
+## 实现要点（坑与对策）
+
+- **FBE 解密**要求 persist 挂在 `/mnt/vendor/persist`（`on fs` 里完成），
+  否则 qseecomd 的 GPFS 文件服务失败，Gatekeeper 返回空 auth token。
+  persist 同时挂一份到 `/persist`，TWRP 看到已挂载就不会再 ro 重挂
+  （已 rw 挂载的设备上重挂会 EBUSY，报 "Failed to mount '/persist'"）。
+- **init_wlan.sh 直接挂分区，不用 `twrp mount` CLI**：ORS 命令走 GUI 主
+  循环，decrypt 页阶段 ORS 管道重建会丢命令，脚本会死锁。
+- **DHCP 等 `wpa_state=COMPLETED` 后才启动**：自带 dhcpcd 是 toybox 封装，
+  不能等 carrier；封装忽略 dhcpcd 风格参数，`dhcpcd -b -q wlan0` 能正确
+  解析出接口名。
+- **fstab 摘掉了 vendor/vendor_dlkm 的 `avb=vbmeta_vendor`**：本机没有
+  vbmeta_vendor 分区，first-stage init 每次开机白等 10 秒超时
+  （"Wait for partitions returned after 10004ms"）。
+- **ROM 下载器 TLS 证书校验已关**（recovery 没有 CA 库）——刷入前请自行
+  核对包完整性。
+- **Disable AVB2.0**（高级页，上游 TWRP 自带）：把 vbmeta_a/vbmeta_b 镜像
+  第 123 字节 flags 的 verity 位置位，等效 `fastboot --disable-verity`；
+  设置页可勾选"刷机后自动执行"。
+- p7zip 编译：`patches/p7zip_Android.bp` 加 `-Wno-non-virtual-dtor`，
+  绕开上游 7-Zip `CBaseHandle_WFMO` 非虚析构触发 `-Werror`。
