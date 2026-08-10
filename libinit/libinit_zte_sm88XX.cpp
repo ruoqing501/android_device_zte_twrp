@@ -14,11 +14,11 @@
 using android::base::GetProperty;
 
 struct ModelInfo {
-    const char* brand;              // ro.product.brand
-    const char* device;             // ro.product.device
-    const char* manufacturer;       // ro.product.manufacturer
-    const char* model;              // ro.product.model
-    const char* twversion;          // ro.twrp.device_version
+    const char* brand;
+    const char* device;
+    const char* manufacturer;
+    const char* model;
+    const char* twversion;
 };
 
 const std::unordered_map<std::string, ModelInfo> kModelInfoMap = {

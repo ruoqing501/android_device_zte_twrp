@@ -1,6 +1,4 @@
 #!/system/bin/sh
-# romdl.sh <url|预设名> - 下载 ROM 刷机包到内部存储(TWRP 扩展页用)
-# 预设名: nx809j = RedMagic 11 Pro HyperOS; nx741j = Z80 Ultra HyperOS
 URL="$1"
 DEST_DIR="/data/media/0/Download"
 

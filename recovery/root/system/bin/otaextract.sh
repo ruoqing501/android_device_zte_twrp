@@ -1,6 +1,4 @@
 #!/system/bin/sh
-# otaextract.sh -n [-p "boot,init_boot"] [-o /sdcard/Download] <src>
-# 分区提取统一入口:payload OTA 包转 otaripper,线刷包用 7zr 直接抽取 .img
 PARTS=""
 OUT="/sdcard/Download"
 PASSTHRU=""

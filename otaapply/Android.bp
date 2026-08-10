@@ -7,7 +7,7 @@ cc_binary {
     proto: {
         type: "lite",
     },
-    // Install the recovery variant into the ramdisk, same pattern as nxdl.
+
     recovery: true,
     visibility: ["//visibility:public"],
     cflags: [

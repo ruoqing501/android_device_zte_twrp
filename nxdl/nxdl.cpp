@@ -1,15 +1,3 @@
-/*
- * nxdl - minimal HTTP/HTTPS downloader for TWRP recovery (NX809J)
- *
- * Usage: nxdl <url> <outfile>
- *
- * Plain sockets + boringssl (libssl/libcrypto are recovery_available).
- * Sends an HTTP/1.0 request so servers answer with a delimited body
- * (no chunked encoding). Follows up to 5 redirects.
- * TLS certificate verification is disabled (recovery has no CA store);
- * verify the downloaded zip yourself before flashing.
- */
-
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -107,7 +95,6 @@ static int tcp_connect(const char* host, const char* port) {
     return fd;
 }
 
-/* stream wrapper: plain socket or SSL */
 struct io {
     int fd;
     SSL* ssl;
@@ -129,7 +116,6 @@ static int io_write_all(struct io* io, const void* buf, int len) {
     return 0;
 }
 
-/* read one header line (\r\n terminated), returns length or <=0 on error */
 static int io_readline(struct io* io, char* buf, int maxlen) {
     int i = 0;
     while (i < maxlen - 1) {
@@ -154,7 +140,7 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
         return 1;
 
     struct io io = { -1, NULL };
-    /* declared up front: goto fail must not bypass initializations */
+
     int status = 0;
     long content_length = -1;
     char location[1500] = "";
@@ -184,7 +170,6 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
             goto fail;
     }
 
-    /* status line */
     char line[1500];
     if (io_readline(&io, line, sizeof(line)) <= 0) {
         fprintf(stderr, "nxdl: no response from %s\n", u.host);
@@ -193,7 +178,6 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
     sscanf(line, "HTTP/%*s %d", &status);
     printf("nxdl: %s -> HTTP %d\n", url, status);
 
-    /* headers */
     while (io_readline(&io, line, sizeof(line)) > 0) {
         if (strncasecmp(line, "Content-Length:", 15) == 0)
             content_length = atol(line + 15);
@@ -214,7 +198,7 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
             goto fail;
         }
         if (io.ssl) { SSL_shutdown(io.ssl); }
-        /* relative redirect: keep scheme+host, replace path */
+
         if (location[0] == '/') {
             char abs[1600];
             snprintf(abs, sizeof(abs), "%s://%s%s%s", u.tls ? "https" : "http",
@@ -252,7 +236,7 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
                 goto fail;
             }
             if (n == 0)
-                break; /* Connection: close => EOF ends body */
+                break;
             if (write(out, buf, n) != n) {
                 fprintf(stderr, "nxdl: write error: %s\n", strerror(errno));
                 close(out);

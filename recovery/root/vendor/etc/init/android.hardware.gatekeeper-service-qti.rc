@@ -2,8 +2,6 @@
 # All rights reserved.
 # Confidential and Proprietary - Qualcomm Technologies, Inc.
 
-# 真机 (NX809J, Android 16) vendor.gatekeeper.is_security_level_spu=0
-# 使用 TrustZone rust 版 gatekeeper,recovery 中常驻,不再做 SPU 判断
 service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-rust-service-qti
     class early_hal
     user root

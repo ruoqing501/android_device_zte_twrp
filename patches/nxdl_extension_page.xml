@@ -5,7 +5,6 @@
 				<action function="wlancheck"/>
 			</action>
 
-			<!-- 已连接 Wi-Fi:自动进入扩展菜单 -->
 			<action>
 				<condition var1="tw_wlan_connected" var2="1"/>
 				<action function="page">extension_menu</action>
@@ -16,7 +15,6 @@
 				<text>{@extension_btn=Extension}</text>
 			</text>
 
-			<!-- 未连接 Wi-Fi:只给提示和去连接按钮 -->
 			<text style="text_m">
 				<placement x="%center_x%" y="%row8_y%" placement="5"/>
 				<text>未连接 Wi-Fi,请先连接网络后再使用扩展功能</text>
@@ -70,8 +68,6 @@
 				<action function="page">ota_flash</action>
 			</button>
 
-			
-			
 			<action>
 				<touch key="home"/>
 				<action function="page">main</action>
@@ -285,7 +281,6 @@
 				<text>指定分区:</text>
 			</text>
 
-			<!-- var2 为空时不带 op = 非空为真,op="!=" = 为空为真 -->
 			<text style="text_m_accent">
 				<condition var1="tw_ota_parts" var2=""/>
 				<placement x="%indent%" y="%row9_y%"/>
@@ -334,8 +329,6 @@
 				</actions>
 			</button>
 
-			
-			
 			<action>
 				<touch key="home"/>
 				<action function="page">main</action>

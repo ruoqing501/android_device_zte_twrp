@@ -1,12 +1,9 @@
 #!/system/bin/sh
-
 MODDIR=/tmp/vendor/lib/modules
 SYSDLKM=/system_dlkm/lib/modules
 CTRL_DIR=/tmp/recovery/sockets
 WPA_CONF=/tmp/recovery/wpa_supplicant.conf
 WPA_SUPP=/system/bin/wpa_supplicant_recovery
-# /persist 不参与 FBE 加密,进 recovery 即可读写,
-# 不依赖 /data 解密,设不设锁屏密码行为一致
 PERSIST_DIR=/persist/twrp
 PERSIST_CONF=$PERSIST_DIR/wpa_supplicant.conf
 OLD_CONF=/data/media/0/TWRP/wpa_supplicant.conf
@@ -23,9 +20,6 @@ load_module() {
     insmod "$1" 2>/dev/null || true
 }
 
-# 直接挂分区,不走 `twrp mount` CLI:ORS 命令要经 GUI 主循环处理,
-# 设了锁屏密码后 decrypt 页阶段上一条命令收尾重建管道时会丢掉下一条
-# 命令(CLI 写进旧管道后无读者),把整个脚本死锁在 twrp mount 上。
 SLOT=$(getprop ro.boot.slot_suffix)
 mount_part() {
     grep -q " /$1 " /proc/mounts && return 0
@@ -37,7 +31,6 @@ mount_part() {
 }
 mount_part vendor
 mount_part system_dlkm
-# /persist 已由 init.recovery.qcom.rc 在 on fs 挂载(rw),这里只兜底
 grep -q " /persist " /proc/mounts || \
     mount -t ext4 /dev/block/bootdevice/by-name/persist /persist 2>/dev/null || true
 
@@ -86,16 +79,12 @@ mkdir -p /tmp/recovery "$CTRL_DIR" "$PERSIST_DIR"
 chmod 0775 /tmp/recovery
 chmod 0777 "$CTRL_DIR"
 
-# 恢复上次保存的 Wi-Fi 配置(记住密码 + 开机自动连接)。
-# 只接受真正包含 network 块的配置,空模板(只有头部三行)一律忽略,
-# 避免历史上的空模板被恢复回来继续自我循环。
 restore_config() {
     if [ -f "$PERSIST_CONF" ] && grep -q "^network=" "$PERSIST_CONF" 2>/dev/null; then
         cp "$PERSIST_CONF" "$WPA_CONF"
         log "restored saved wifi config from $PERSIST_CONF"
         return 0
     fi
-    # 兜底:从旧位置 /data/media/0/TWRP 迁移(若已解密且配置有效)
     if [ -f "$OLD_CONF" ] && grep -q "^network=" "$OLD_CONF" 2>/dev/null; then
         cp "$OLD_CONF" "$WPA_CONF"
         cp "$OLD_CONF" "$PERSIST_CONF"
@@ -118,10 +107,6 @@ EOF
 fi
 chmod 0644 "$WPA_CONF"
 
-# 后台看守:wpa_supplicant 自动连上保存的 Wi-Fi 后再跑 DHCP。
-# dhcpcd 封装的是 toybox dhcp(-n 前台 -q 拿到租约即退),没有等待
-# carrier 的能力,必须在关联(wpa_state=COMPLETED)之后调用,否则
-# DISCOVER 发在空链路上,超时后直接退出,开机自动连永远拿不到 IP。
 (
     for _ in $(seq 1 90); do
         if /system/bin/wpa_cli -i wlan0 -p "$CTRL_DIR" status 2>/dev/null | grep -q "wpa_state=COMPLETED"; then
@@ -135,8 +120,6 @@ chmod 0644 "$WPA_CONF"
     done
 ) &
 
-# 后台看守:用户进 recovery 后才输锁屏密码解密 /data 时,
-# 旧位置的有效配置此时才可见,补做迁移并 reconfigure 触发自动重连
 (
     for _ in $(seq 1 60); do
         if [ -f "$OLD_CONF" ] && grep -q "^network=" "$OLD_CONF" 2>/dev/null; then

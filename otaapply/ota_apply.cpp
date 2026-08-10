@@ -1,18 +1,3 @@
-// ota_apply - 在 Recovery 中原地应用 A/B 增量 OTA payload.bin
-//
-// 流程:
-//   1. 解析 payload 头与 manifest(protobuf-lite)
-//   2. 按需为 super 内的逻辑分区创建 dm 映射(libfs_mgr/liblp)
-//   3. 校验阶段:按 manifest 中的源分区 sha256 定位每个分区对应的
-//      块设备(by-name 带槽位/mapper/裸名),全部匹配才继续——
-//      基线不符此时直接退出,不写入任何数据
-//   4. 应用阶段:逐分区把新镜像流式生成到暂存文件,校验新分区
-//      sha256 通过后才写入块设备,写完即删暂存文件
-//      (暂存方案保证源分区在被写之前已全部读完,规避原地读写冲突)
-//
-// 支持的操作:REPLACE / REPLACE_XZ / ZERO / DISCARD / SOURCE_COPY /
-//             BROTLI_BSDIFF。遇到其他类型直接报错退出。
-
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -77,7 +62,6 @@ static std::string Hex(const uint8_t* data, size_t len) {
   return out;
 }
 
-// 对 fd 开头 len 字节计算 sha256
 static bool HashFdPrefix(int fd, uint64_t len, uint8_t out[SHA256_DIGEST_LENGTH]) {
   SHA256_CTX ctx;
   SHA256_Init(&ctx);
@@ -94,7 +78,6 @@ static bool HashFdPrefix(int fd, uint64_t len, uint8_t out[SHA256_DIGEST_LENGTH]
   return true;
 }
 
-// 顺序 extent 读取器:把多个 extent 视作一条连续字节流
 class ExtentReader {
  public:
   ExtentReader(int fd, const RepeatedPtrField<Extent>& exts, uint32_t bs)
@@ -105,7 +88,7 @@ class ExtentReader {
     }
   }
   uint64_t Total() const { return total_; }
-  // 读满 len 字节(流内偏移自动推进);len 不得超过剩余总量
+
   bool Read(uint8_t* buf, uint64_t len) {
     uint64_t got = 0;
     while (got < len) {
@@ -131,13 +114,12 @@ class ExtentReader {
 
  private:
   int fd_;
-  std::vector<std::pair<uint64_t, uint64_t>> extents_;  // (字节偏移, 字节数)
+  std::vector<std::pair<uint64_t, uint64_t>> extents_;
   uint64_t total_;
   size_t idx_ = 0;
-  uint64_t in_ext_ = 0;  // 当前 extent 内已读字节数
+  uint64_t in_ext_ = 0;
 };
 
-// 顺序 extent 写入器
 class ExtentWriter {
  public:
   ExtentWriter(int fd, const RepeatedPtrField<Extent>& exts, uint32_t bs)
@@ -193,7 +175,6 @@ static bool ReadPayloadBlob(int payload_fd, uint64_t data_base,
   return true;
 }
 
-// REPLACE / REPLACE_XZ / ZERO / DISCARD / SOURCE_COPY / BROTLI_BSDIFF
 static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_base,
                     int src_fd, int out_fd, uint32_t bs, const std::string& part) {
   ExtentWriter writer(out_fd, op.dst_extents(), bs);
@@ -244,7 +225,7 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
           }
           if (req.out_pos && !writer.Write(out.data(), req.out_pos)) return false;
           if (ret == XZ_STREAM_END) { ended = true; break; }
-          if (req.in_pos == req.in_size) break;  // 输入耗尽,读下一块
+          if (req.in_pos == req.in_size) break;
         }
       }
       if (writer.Written() != writer.Total()) {
@@ -256,7 +237,7 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
     }
     case chromeos_update_engine::InstallOperation_Type_ZERO:
     case chromeos_update_engine::InstallOperation_Type_DISCARD:
-      // 暂存文件是新建的稀疏文件,未写区域天然为 0
+
       return true;
     case chromeos_update_engine::InstallOperation_Type_SOURCE_COPY: {
       ExtentReader reader(src_fd, op.src_extents(), bs);
@@ -274,17 +255,16 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
       return true;
     }
     case chromeos_update_engine::InstallOperation_Type_BROTLI_BSDIFF: {
-      // 源数据读进内存
+
       ExtentReader reader(src_fd, op.src_extents(), bs);
       std::vector<uint8_t> old_data(reader.Total());
       if (!reader.Read(old_data.data(), old_data.size())) return false;
-      // BROTLI_BSDIFF 的数据是 BSDF2 格式 bsdiff 补丁(内部流已带 brotli 压缩,
-      // 由 libbspatch 自行解压),直接交给 bspatch,不要再整体 brotli 解压
+
       std::vector<uint8_t> patch(op.data_length());
       if (!ReadPayloadBlob(payload_fd, data_base, op.data_offset(), op.data_length(),
                            patch.data()))
         return false;
-      // bsdiff 应用,输出经 sink 写入 dst extents
+
       int rc = bsdiff::bspatch(old_data.data(), old_data.size(), patch.data(), patch.size(),
                                [&writer](const uint8_t* data, size_t size) -> size_t {
                                  return writer.Write(data, size) ? size : 0;
@@ -302,8 +282,6 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
   }
 }
 
-// 为带 verity 元数据的分区生成 dm-verity hash tree 并写入 hash_tree_extent。
-// 与 update_engine ota_extractor 的 WriteVerity 等价(本包无 FEC,遇到 FEC 报错)。
 static bool WriteVerityTree(int fd, const chromeos_update_engine::PartitionUpdate& p,
                             uint32_t bs) {
   if (!p.has_hash_tree_extent() || p.hash_tree_extent().num_blocks() == 0) return true;
@@ -339,8 +317,6 @@ static bool WriteVerityTree(int fd, const chromeos_update_engine::PartitionUpdat
   return true;
 }
 
-// 读当前活动槽位后缀("a"/"b",读不到返回 "")
-// 优先系统属性,其次 /proc/bootconfig 和 /proc/cmdline(新内核槽位在 bootconfig)
 static std::string ActiveSlotSuffix() {
   std::string s = android::base::GetProperty("ro.boot.slot_suffix", "");
   if (s.empty()) {
@@ -366,7 +342,6 @@ static std::string ActiveSlotSuffix() {
   return (s == "a" || s == "b") ? s : "";
 }
 
-// 为 manifest 分区名收集候选块设备路径,活动槽位优先
 static std::vector<std::string> Candidates(const std::string& name) {
   static const char* kPrefixes[] = {"/dev/block/bootdevice/by-name/", "/dev/block/by-name/",
                                     "/dev/block/mapper/"};
@@ -379,7 +354,7 @@ static std::vector<std::string> Candidates(const std::string& name) {
       out.push_back(p);
     }
   };
-  // 先活动槽,再另一槽,最后无后缀
+
   std::vector<std::string> suffixes;
   if (!kActive.empty()) {
     suffixes.push_back("_" + kActive);
@@ -393,7 +368,6 @@ static std::vector<std::string> Candidates(const std::string& name) {
   return out;
 }
 
-// 为 super 内的逻辑分区创建 dm 映射(幂等)
 static void MapLogicalPartitions(const std::set<std::string>& names) {
   std::string super = "/dev/block/bootdevice/by-name/super";
   if (access(super.c_str(), F_OK) != 0) return;
@@ -426,13 +400,10 @@ static void MapLogicalPartitions(const std::set<std::string>& names) {
   }
 }
 
-// 把 super 里的逻辑分区扩容到 new_size(用于增量包目标比源大的情况)。
-// 空间不足时尝试删除残留的 VAB COW 分区(-cow)再试。
-// 成功后销毁并重建 dm 设备。无需扩容(当前尺寸足够)直接返回 true。
 static bool GrowLogicalPartition(const std::string& mapper_path, const std::string& pname,
                                  uint64_t new_size) {
   int fd = open(mapper_path.c_str(), O_RDONLY);
-  if (fd < 0) return true;  // 非 dm 设备或不归这里管
+  if (fd < 0) return true;
   uint64_t cur = 0;
   bool got = ioctl(fd, BLKGETSIZE64, &cur) == 0;
   close(fd);
@@ -448,7 +419,7 @@ static bool GrowLogicalPartition(const std::string& mapper_path, const std::stri
       auto* part = builder->FindPartition(pname);
       if (!part) continue;
       if (attempt == 1) {
-        // 第二轮:清掉残留 COW 分区腾空间
+
         for (const auto& lp : md->partitions) {
           std::string n = android::fs_mgr::GetPartitionName(lp);
           if (n.size() > 4 && n.compare(n.size() - 4, 4, "-cow") == 0) {
@@ -461,7 +432,7 @@ static bool GrowLogicalPartition(const std::string& mapper_path, const std::stri
       auto updated = builder->Export();
       if (!updated || !android::fs_mgr::UpdatePartitionTable(super, *updated, slot))
         continue;
-      // 重建 dm 设备
+
       android::fs_mgr::DestroyLogicalPartition(pname);
       android::fs_mgr::CreateLogicalPartitionParams params;
       params.block_device = super;
@@ -519,7 +490,7 @@ int main(int argc, char** argv) {
     } else if (a == "--dry-run") {
       dry_run = true;
     } else if (a == "--no-flash") {
-      no_flash = true;  // 应用到暂存并校验新哈希,但不写块设备(测试用)
+      no_flash = true;
     } else {
       Usage(argv[0]);
       return 2;
@@ -530,7 +501,7 @@ int main(int argc, char** argv) {
     return 2;
   }
 
-  xz_crc32_init();  // xz-embedded 要求:任何其他 xz_* 调用之前初始化 CRC 表
+  xz_crc32_init();
 
   int fd = open(payload_path.c_str(), O_RDONLY);
   if (fd < 0) {
@@ -538,7 +509,6 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  // payload 头: "CrAU" + u64 版本 + u64 manifest 长度 + (v2) u32 签名长度
   uint8_t hdr[24];
   if (pread(fd, hdr, sizeof(hdr), 0) != (ssize_t)sizeof(hdr) || memcmp(hdr, "CrAU", 4)) {
     ERR("不是有效的 payload.bin");
@@ -563,7 +533,6 @@ int main(int argc, char** argv) {
   uint32_t bs = ma.block_size() ? ma.block_size() : 4096;
   LOG("ota_apply: 共 %d 个分区,块大小 %u", ma.partitions_size(), bs);
 
-  // 过滤分区(--skip 优先,跳过的分区不校验也不写入)
   std::vector<const chromeos_update_engine::PartitionUpdate*> parts;
   std::vector<std::string> skipped;
   uint64_t max_part_size = 0, total_size = 0;
@@ -583,14 +552,12 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  // 逻辑分区 dm 映射
   {
     std::set<std::string> names;
     for (auto* p : parts) names.insert(p->partition_name());
     MapLogicalPartitions(names);
   }
 
-  // 校验阶段:源哈希匹配(待应用)或新哈希匹配(已刷过,续刷跳过)才允许写
   LOG("ota_apply: 校验基线(%zu 个分区)...", parts.size());
   std::vector<std::string> resolved(parts.size());
   std::vector<bool> already_done(parts.size(), false);
@@ -598,7 +565,7 @@ int main(int argc, char** argv) {
   for (size_t i = 0; i < parts.size(); i++) {
     const auto& p = *parts[i];
     if (!p.has_old_partition_info()) {
-      // 全量替换分区:无需源,取第一个存在的候选
+
       auto cands = Candidates(p.partition_name());
       if (cands.empty()) {
         ERR("ota_apply: 分区 %s 找不到块设备", p.partition_name().c_str());
@@ -622,7 +589,7 @@ int main(int argc, char** argv) {
       if (cfd < 0) continue;
       uint8_t h[SHA256_DIGEST_LENGTH];
       bool ok = HashFdPrefix(cfd, src_size, h);
-      // 源不匹配且尺寸已达新大小:再看是否已是新版本(续刷场景)
+
       bool is_new = false;
       if (!want_new.empty() && (!ok || Hex(h, sizeof(h)) != want_old)) {
         is_new = HashFdPrefix(cfd, new_size, h) && Hex(h, sizeof(h)) == want_new;
@@ -659,7 +626,6 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // 暂存空间检查:峰值占用 = 最大单个分区
   if (mkdir(staging.c_str(), 0755) && errno != EEXIST) {
     ERR("无法创建暂存目录 %s: %s", staging.c_str(), strerror(errno));
     return 1;
@@ -674,7 +640,6 @@ int main(int argc, char** argv) {
     }
   }
 
-  // 应用阶段
   uint64_t done_size = 0;
   for (size_t i = 0; i < parts.size(); i++) {
     const auto& p = *parts[i];
@@ -687,7 +652,6 @@ int main(int argc, char** argv) {
     }
     LOG("ota_apply: [%zu/%zu] 应用 %s ...", i + 1, parts.size(), name.c_str());
 
-    // 目标镜像比分区大的逻辑分区需要先扩容(super 元数据 + 重建 dm)
     if (resolved[i].find("/dev/block/mapper/") == 0) {
       std::string lname = resolved[i].substr(strlen("/dev/block/mapper/"));
       if (!GrowLogicalPartition(resolved[i], lname, new_size)) return 1;
@@ -731,7 +695,6 @@ int main(int argc, char** argv) {
       return 1;
     }
 
-    // verity hash tree(逻辑分区才有,普通分区直接跳过)
     if (!WriteVerityTree(ofd, p, bs)) {
       close(ofd);
       unlink(stage.c_str());
@@ -739,7 +702,6 @@ int main(int argc, char** argv) {
     }
     fsync(ofd);
 
-    // 校验新分区哈希
     if (p.has_new_partition_info() && !p.new_partition_info().hash().empty()) {
       uint8_t h[SHA256_DIGEST_LENGTH];
       lseek(ofd, 0, SEEK_SET);
@@ -764,7 +726,6 @@ int main(int argc, char** argv) {
       continue;
     }
 
-    // 写入块设备
     LOG("ota_apply: 写入 %s -> %s", name.c_str(), resolved[i].c_str());
     int tfd = open(resolved[i].c_str(), O_WRONLY);
     if (tfd < 0) {

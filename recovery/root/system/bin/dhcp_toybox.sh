@@ -1,5 +1,4 @@
 #!/system/bin/sh
-
 [ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
 [ -n "$interface" ] || interface=wlan0
 BUSYBOX=

@@ -1,20 +1,3 @@
-/*
- * xz -- 功能完整的 xz 命令行工具(压缩 + 解压),供 recovery 使用。
- *
- * 基于 external/lzma (7-Zip SDK liblzma) 的 XZ 容器编解码:
- *   压缩: Xz_Encode() 一次性编码
- *   解压: CXzUnpacker 流式解码(支持拼接的多 stream)
- *
- * 支持刷机脚本里常见的调用形式:
- *   xz file            -> file.xz(总是保留源文件)
- *   xz -c file         -> stdout
- *   xz -d file.xz      -> file
- *   xz -dc file.xz     -> stdout
- *   xz / xz -d         -> stdin -> stdout
- *   unxz == xz -d, xzcat == xz -dc(按 argv[0] 判断)
- * -0..-9 设置压缩级别,-k/-q/-f 静默接受。
- */
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,8 +10,6 @@
 
 #define IN_BUF_SIZE  (1 << 16)
 #define OUT_BUF_SIZE (1 << 16)
-
-/* ---- FILE* 的 ISeqInStream / ISeqOutStream 适配器 ---- */
 
 typedef struct
 {
@@ -77,8 +58,6 @@ static void FileSeqOutStream_Init(CFileSeqOutStream *p, FILE *file)
   p->error = 0;
 }
 
-/* ---- 压缩 ---- */
-
 static int xz_compress(FILE *in, FILE *out, int level)
 {
   CFileSeqInStream inStream;
@@ -104,8 +83,6 @@ static int xz_compress(FILE *in, FILE *out, int level)
   }
   return 0;
 }
-
-/* ---- 解压 ---- */
 
 static int xz_decompress(FILE *in, FILE *out)
 {
@@ -180,8 +157,6 @@ static int xz_decompress(FILE *in, FILE *out)
   return 0;
 }
 
-/* ---- CLI ---- */
-
 static const char *g_prog = "xz";
 
 static int usage_err(const char *arg)
@@ -192,7 +167,6 @@ static int usage_err(const char *arg)
   return 1;
 }
 
-/* 去掉文件名末尾的 .xz 后缀,没有则返回 0 */
 static int strip_xz_suffix(char *name)
 {
   size_t len = strlen(name);
@@ -271,7 +245,6 @@ static int process_one(const char *path, int decompress, int toStdout, int level
   if (in != stdin)
     fclose(in);
 
-  /* 失败时删掉不完整的输出文件,避免刷机脚本误判 */
   if (rc != 0 && outName)
     remove(outName);
   free(outName);
@@ -308,7 +281,7 @@ int main(int argc, char **argv)
         toStdout = 1;
       else if (strcmp(a, "--keep") == 0 || strcmp(a, "--quiet") == 0 ||
                strcmp(a, "--force") == 0)
-        ; /* 静默接受 */
+        ;
       else if (strcmp(a, "--help") == 0)
       {
         usage_err(NULL);
@@ -334,7 +307,7 @@ int main(int argc, char **argv)
         else if (*p == 'c')
           toStdout = 1;
         else if (*p == 'k' || *p == 'q' || *p == 'f' || *p == 'v')
-          ; /* 静默接受 */
+          ;
         else if (*p >= '0' && *p <= '9')
           level = *p - '0';
         else
@@ -343,14 +316,14 @@ int main(int argc, char **argv)
     }
     else
     {
-      /* 第一个文件名,参数解析结束 */
+
       break;
     }
   }
 
   if (i >= argc)
   {
-    /* 没有文件参数:stdin -> stdout */
+
     return process_one("-", decompress, 1, level);
   }
 

@@ -40,13 +40,13 @@ service post-boot-script /system/bin/sh -c /vendor/bin/init.kernel.post_boot-can
     group root
     oneshot
     seclabel u:r:recovery:s0
-	
+
 service unbind_inputs /system/bin/sh /system/bin/unbind_inputs.sh
     user root
     group root
     oneshot
     seclabel u:r:recovery:s0
-	
+
 on init
     write /sys/class/backlight/panel0-backlight/brightness 200
     setprop sys.usb.configfs 1
@@ -69,7 +69,7 @@ on fs
     mount ext4 /dev/block/bootdevice/by-name/persist /mnt/vendor/persist nosuid nodev noatime
     mkdir /persist 0771 root root
     mount ext4 /dev/block/bootdevice/by-name/persist /persist nosuid nodev noatime
-   
+
 on property:twrp.modules.loaded=true
     mkdir /firmware
     mount vfat /dev/block/bootdevice/by-name/modem${ro.boot.slot_suffix} /firmware ro
@@ -84,8 +84,7 @@ on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=tru
 
 on property:vendor.sys.listeners.registered=true
     start vendor.keymint-strongbox
-	
-# Touch drivers    
+
 chmod 0644 /firmware/syna_firmware.img
 
 on boot
