@@ -712,7 +712,7 @@ def nxdl_page():
     start = text.index('<page name="extension">')
     start = text.rindex('\n', 0, start) + 1
     # 删除本补丁会插入的所有页面(新旧版本都清理,防止重复插入)
-    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts", "ota_flash", "ota_flash_skip"):
+    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts", "ota_flash", "ota_flash_skip", "ota_flash_skipv", "ota_flash_skipf"):
         tag = f'<page name="{name}">'
         while tag in text:
             s = text.index(tag)
@@ -811,7 +811,7 @@ patch("otaripstop kill otaextract",
     '\tTWFunc::Exec_Cmd("pkill otaripper");',
     '\tTWFunc::Exec_Cmd("pkill otaripper; pkill -f otaextract.sh; pkill 7zr");')
 
-# 16 OTA 增量刷入:otaflash/otaflashcheck 调 otaflash.sh(基线校验不过不写入;--skip 跳过分区,默认 recovery)
+# 16 OTA 增量刷入:otaflash/otaflashcheck 调 otaflash.sh(官方 A/B 方式写非活动槽;勾选列表生成 --skip-verify/--skip-flash;成功后按需切槽)
 insert_before_unique("otaflash decl",
     "bootable/recovery/gui/objects.hpp",
     "\tint killterminal(std::string arg);",
@@ -841,14 +841,29 @@ def otaflash_impl():
 		operation_end(1);
 		return 0;
 	}
-	std::string skip;
-	DataManager::GetValue("tw_otaf_skip", skip);
-	if (skip.empty())
-		skip = "recovery,boot,vendor_boot,init_boot";
+	// 与主题 ota_flash_skipv/ota_flash_skipf 页的分区列表保持一致
+	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
+		"vbmeta", "vbmeta_system", "vbmeta_vendor", "system", "system_ext",
+		"product", "vendor", "vendor_dlkm", "odm", "system_dlkm"};
+	std::string skipv, skipf;
+	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
+		if (DataManager::GetIntValue(std::string("tw_otaf_skipv_") + kParts[i])) {
+			if (!skipv.empty()) skipv += ",";
+			skipv += kParts[i];
+		}
+		if (DataManager::GetIntValue(std::string("tw_otaf_skipf_") + kParts[i])) {
+			if (!skipf.empty()) skipf += ",";
+			skipf += kParts[i];
+		}
+	}
 	std::string command = "otaflash.sh ";
 	if (dry)
 		command += "-d ";
-	command += "--skip \\"" + skip + "\\" \\"" + arg + "\\" 2>&1";
+	if (!skipv.empty())
+		command += "--skip-verify \\"" + skipv + "\\" ";
+	if (!skipf.empty())
+		command += "--skip-flash \\"" + skipf + "\\" ";
+	command += "\\"" + arg + "\\" 2>&1";
 	LOGINFO("otaflash command: '%s'\\n", command.c_str());
 	FILE* fp = popen(command.c_str(), "r");
 	if (fp == NULL) {
@@ -864,6 +879,16 @@ def otaflash_impl():
 		op_status = 1;
 	} else {
 		DataManager::SetValue("ui_progress", 100);
+		if (!dry && DataManager::GetIntValue("tw_otaf_set_active")) {
+			std::string cur = PartitionManager.Get_Active_Slot_Display();
+			if (cur == "A" || cur == "B") {
+				std::string other = (cur == "A") ? "B" : "A";
+				gui_print("切换活动槽位: %s -> %s\\n", cur.c_str(), other.c_str());
+				PartitionManager.Set_Active_Slot(other);
+			} else {
+				gui_print("无法确定当前槽位,请手动切换槽位\\n");
+			}
+		}
 	}
 	operation_end(op_status);
 	return 0;
