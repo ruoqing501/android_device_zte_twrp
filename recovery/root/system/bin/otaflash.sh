@@ -2,10 +2,16 @@
 STAGE=/sdcard/ota_apply_stage
 DRY=""
 SKIP=""
+SKIPV=""
+SKIPF=""
+TARGET=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		-d) DRY="--dry-run"; shift ;;
 		--skip) SKIP="$2"; shift 2 ;;
+		--skip-verify) SKIPV="$2"; shift 2 ;;
+		--skip-flash) SKIPF="$2"; shift 2 ;;
+		--target-slot) TARGET="$2"; shift 2 ;;
 		*) SRC="$1"; shift ;;
 	esac
 done
@@ -52,9 +58,11 @@ if 7zr l "$SRC" 2>/dev/null | grep -q 'payload\.bin'; then
 	PAYLOAD="$TMP"
 fi
 
-ota_apply $DRY ${SKIP:+--skip "$SKIP"} --payload "$PAYLOAD" --staging "$STAGE"
+ota_apply $DRY ${SKIP:+--skip "$SKIP"} ${SKIPV:+--skip-verify "$SKIPV"} \
+	${SKIPF:+--skip-flash "$SKIPF"} ${TARGET:+--target-slot "$TARGET"} \
+	--payload "$PAYLOAD" --staging "$STAGE"
 RC=$?
 
 [ -n "$TMP" ] && rm -f "$TMP"
-[ $RC -eq 0 ] && [ -z "$DRY" ] && echo "刷入完成,重启后生效"
+[ $RC -eq 0 ] && [ -z "$DRY" ] && echo "刷入完成,切换到新槽位并重启后生效"
 exit $RC
