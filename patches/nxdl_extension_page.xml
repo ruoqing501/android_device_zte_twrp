@@ -448,13 +448,21 @@
 		<page name="ota_flash">
 			<template name="page"/>
 
+			<action>
+				<condition var1="tw_otaf_init" var2="0"/>
+				<actions>
+					<action function="set">tw_otaf_set_active=1</action>
+					<action function="set">tw_otaf_init=1</action>
+				</actions>
+			</action>
+
 			<text style="text_l">
 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 				<text>OTA 增量刷入</text>
 			</text>
 
 			<fileselector>
-				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="700"/>
+				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="640"/>
 				<text>选择增量 OTA 包(.up/.zip):</text>
 				<filter extn=".up;.UP;.zip;.ZIP" folders="1" files="1"/>
 				<path name="tw_ota_location" default="/sdcard/Download"/>
@@ -463,23 +471,40 @@
 			</fileselector>
 
 			<text style="text_m_accent">
-				<placement x="%indent%" y="%row15a_y%"/>
-				<text>原地升级当前系统,基线(源版本)校验不过不会写入</text>
+				<placement x="%indent%" y="%row13a_y%"/>
+				<text>官方 A/B 方式:写入非活动槽位,当前系统不受影响</text>
 			</text>
 
 			<text style="text_m_accent">
-				<placement x="%indent%" y="%row17_y%"/>
-				<text>刷写会修改全部系统分区,过程中勿断电;建议先校验基线</text>
+				<placement x="%indent%" y="%row14a_y%"/>
+				<text>当前槽位:%tw_active_slot%;基线校验不过不会写入</text>
 			</text>
 
-			<button style="main_button_half_height_full_width">
+			<checkbox>
+				<placement x="%indent%" y="%row15a_y%"/>
+				<text>刷入完成后切换到新槽位</text>
+				<data variable="tw_otaf_set_active"/>
+			</checkbox>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row17_y%"/>
+				<text>切槽后官方 recovery 会覆盖 TWRP,root 也会丢失,需重刷</text>
+			</text>
+
+			<button style="main_button_half_height">
 				<placement x="%indent%" y="%row18_y%"/>
-				<text>跳过分区:%tw_otaf_skip%</text>
-				<action function="page">ota_flash_skip</action>
+				<text>跳过验证</text>
+				<action function="page">ota_flash_skipv</action>
 			</button>
 
 			<button style="main_button_half_height">
-				<placement x="%indent%" y="%row21_y%"/>
+				<placement x="%center_x%" y="%row18_y%"/>
+				<text>跳过刷入</text>
+				<action function="page">ota_flash_skipf</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%indent%" y="%row21a_y%"/>
 				<text>校验基线</text>
 				<actions>
 					<action function="set">tw_back=ota_flash</action>
@@ -495,7 +520,7 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<placement x="%center_x%" y="%row21_y%"/>
+				<placement x="%center_x%" y="%row21a_y%"/>
 				<text>开始刷入</text>
 				<actions>
 					<action function="set">tw_back=ota_flash</action>
@@ -521,36 +546,82 @@
 			</action>
 		</page>
 
-		<page name="ota_flash_skip">
+		<page name="ota_flash_skipv">
 			<template name="page"/>
 
 			<text style="text_l">
 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
-				<text>跳过分区</text>
+				<text>跳过验证</text>
 			</text>
 
 			<text style="text_m">
 				<placement x="%indent%" y="%row4_y%"/>
-				<text>逗号分隔,留空 = 默认 recovery,boot,vendor_boot,init_boot</text>
+				<text>勾选的分区不做基线校验但仍写入;仅全量替换的分区安全</text>
 			</text>
 
-			<text style="text_m_accent">
-				<placement x="%indent%" y="%row5_y%"/>
-				<text>默认跳过可保住 TWRP 和 root;跳过过多有变砖风险</text>
-			</text>
+			<listbox style="options_listbox">
+				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%listbox_settings_height%"/>
+				<icon selected="checkbox_true" unselected="checkbox_false"/>
+				<listitem name="boot"><data variable="tw_otaf_skipv_boot"/></listitem>
+				<listitem name="init_boot"><data variable="tw_otaf_skipv_init_boot"/></listitem>
+				<listitem name="vendor_boot"><data variable="tw_otaf_skipv_vendor_boot"/></listitem>
+				<listitem name="recovery"><data variable="tw_otaf_skipv_recovery"/></listitem>
+				<listitem name="dtbo"><data variable="tw_otaf_skipv_dtbo"/></listitem>
+				<listitem name="vbmeta"><data variable="tw_otaf_skipv_vbmeta"/></listitem>
+				<listitem name="vbmeta_system"><data variable="tw_otaf_skipv_vbmeta_system"/></listitem>
+				<listitem name="vbmeta_vendor"><data variable="tw_otaf_skipv_vbmeta_vendor"/></listitem>
+				<listitem name="system"><data variable="tw_otaf_skipv_system"/></listitem>
+				<listitem name="system_ext"><data variable="tw_otaf_skipv_system_ext"/></listitem>
+				<listitem name="product"><data variable="tw_otaf_skipv_product"/></listitem>
+				<listitem name="vendor"><data variable="tw_otaf_skipv_vendor"/></listitem>
+				<listitem name="vendor_dlkm"><data variable="tw_otaf_skipv_vendor_dlkm"/></listitem>
+				<listitem name="odm"><data variable="tw_otaf_skipv_odm"/></listitem>
+				<listitem name="system_dlkm"><data variable="tw_otaf_skipv_system_dlkm"/></listitem>
+			</listbox>
 
-			<input>
-				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_height%"/>
-				<text>%tw_otaf_skip%</text>
-				<data name="tw_otaf_skip"/>
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
 				<action function="page">ota_flash</action>
-			</input>
+			</action>
+		</page>
 
-			<fill color="%accent_color%">
-				<placement x="%indent%" y="%row8_y%" w="%content_width%" h="%input_line_width%"/>
-			</fill>
+		<page name="ota_flash_skipf">
+			<template name="page"/>
 
-			<template name="keyboardtemplate"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>跳过刷入</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>勾选的分区照常校验基线但不写入;校验失败仍会中止整个刷入</text>
+			</text>
+
+			<listbox style="options_listbox">
+				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%listbox_settings_height%"/>
+				<icon selected="checkbox_true" unselected="checkbox_false"/>
+				<listitem name="boot"><data variable="tw_otaf_skipf_boot"/></listitem>
+				<listitem name="init_boot"><data variable="tw_otaf_skipf_init_boot"/></listitem>
+				<listitem name="vendor_boot"><data variable="tw_otaf_skipf_vendor_boot"/></listitem>
+				<listitem name="recovery"><data variable="tw_otaf_skipf_recovery"/></listitem>
+				<listitem name="dtbo"><data variable="tw_otaf_skipf_dtbo"/></listitem>
+				<listitem name="vbmeta"><data variable="tw_otaf_skipf_vbmeta"/></listitem>
+				<listitem name="vbmeta_system"><data variable="tw_otaf_skipf_vbmeta_system"/></listitem>
+				<listitem name="vbmeta_vendor"><data variable="tw_otaf_skipf_vbmeta_vendor"/></listitem>
+				<listitem name="system"><data variable="tw_otaf_skipf_system"/></listitem>
+				<listitem name="system_ext"><data variable="tw_otaf_skipf_system_ext"/></listitem>
+				<listitem name="product"><data variable="tw_otaf_skipf_product"/></listitem>
+				<listitem name="vendor"><data variable="tw_otaf_skipf_vendor"/></listitem>
+				<listitem name="vendor_dlkm"><data variable="tw_otaf_skipf_vendor_dlkm"/></listitem>
+				<listitem name="odm"><data variable="tw_otaf_skipf_odm"/></listitem>
+				<listitem name="system_dlkm"><data variable="tw_otaf_skipf_system_dlkm"/></listitem>
+			</listbox>
 
 			<action>
 				<touch key="home"/>
