@@ -1,6 +1,6 @@
 # TWRP 卡刷官方 OTA 增量包
 
-本文档介绍本设备树实现的"在 TWRP 中原地刷入官方 A/B 增量 OTA 包"功能,
+本文档介绍本设备树实现的"在 TWRP 中刷入官方 A/B 增量 OTA 包"功能,
 包括使用方法、工作原理、安全机制与故障排查。
 
 适用机型:REDMAGIC 11 Pro+ (NX809J) / ZTE Z80 Ultra (NX741J)
@@ -23,52 +23,64 @@
 1. 把增量包(`.up` / `.zip`)放入内部存储 `Download/` 目录。
 2. 进入 TWRP:**高级 → 扩展 → OTA 增量刷入**。
 3. 选中包后,先点 **校验基线**(dry-run):
-   - 逐个验证 manifest 里所有源分区的 sha256 与设备实际内容是否一致;
+   - 逐个验证 manifest 里所有源分区的 sha256 与设备当前槽位实际内容是否一致;
    - 不一致的分区会逐个列出(只列前 16 位哈希),什么都不写;
-   - 被"跳过分区"列表排除的分区不参与校验。
-4. 校验通过后点 **开始刷入**。日志实时滚动,完成后重启即可。
+   - "跳过验证"列表勾选的分区不参与校验;"跳过刷入"列表勾选的分区照常校验。
+4. 校验通过后点 **开始刷入**。日志实时滚动。
+5. 默认勾选 **刷入完成后切换到新槽位**:刷完自动把活动槽位切到刚刷好的
+   槽位,重启即进入新系统(和官方更新一致)。
 
-### 1.3 跳过分区(默认列表)
+> **注意**:与官方更新一样,目标槽位的 recovery 会被官方镜像覆盖,
+> **TWRP 和 root(Magisk/KernelSU)在重启进新系统后都会丢失**,需要重新
+> 刷入 TWRP、重新修补 boot/init_boot。不想切槽可以取消该勾选,刷完留在
+> 当前系统,新系统躺在另一个槽位里随时可切。
 
-入口:"OTA 增量刷入"页的 **跳过分区** 按钮,逗号分隔编辑。
+### 1.3 跳过验证 / 跳过刷入
 
-**留空 = 默认 `recovery,boot,vendor_boot,init_boot`**。跳过表示该分区
-既不校验也不写入,保持设备现状。默认值的意义:
+入口:"OTA 增量刷入"页的 **跳过验证** 和 **跳过刷入** 两个按钮,各自是
+一份可滚动的分区勾选列表(中兴官方包涉及的全部分区),默认全部不勾
+(= 与官方完全一致,全部校验、全部刷入)。
 
-| 分区 | 为什么默认跳过 |
-|---|---|
-| `recovery` | 保住刷入的 TWRP 本身 |
-| `boot` / `init_boot` / `vendor_boot` | 保住 KernelSU/Magisk 等 root 修补 |
+- **跳过验证**:勾选的分区不做基线(源哈希)校验,但**仍然写入**。
+  适用于你知道该分区已被修改(如自定义 splash)但仍想用包里的新版本覆盖。
+  注意:如果该分区在包里是 bsdiff 增量(依赖旧内容),源内容不对会生成错误
+  镜像,会被写入前的新镜像哈希校验拦下中止——只有包中以全量 REPLACE 方式
+  下发的分区才能真正刷过去。
+- **跳过刷入**:勾选的分区照常参与基线校验,但**不写入**块设备。
+  校验失败依然会中止整个刷入;想彻底不管某个分区,把它在两个列表里都勾上
+  (等价于旧版的 `--skip`)。
 
-> **风险提示**:跳过 boot 类分区意味着内核/ramdisk 停留在旧版本,
-> 而 system/vendor 是新版本。同一代小版本(如 MR2→MR4)一般可以正常开机,
-> 但严格来说版本不配套。如果刷完无法开机,把这三个分区恢复成源版本官方镜像
-> 后从跳过分区列表中去掉它们重刷即可。
->
-> **vbmeta 不要在不了解后果时跳过**:vbmeta 内含 boot/system 等分区的
-> 校验描述符。若你的 vbmeta 是官方的,应让它随包更新;若你用过
-> `--disable-verity` 刷过 vbmeta,它的基线哈希已经不匹配,校验会失败——
-> 这时把它加入跳过列表反而正确(关闭校验状态下旧 vbmeta 不影响开机)。
+> **vbmeta 提示**:若你用过 `--disable-verity` 刷过 vbmeta,其基线哈希已不
+> 匹配官方源版本,校验会失败。此时应把 vbmeta 勾入"跳过验证"(关闭校验状态
+> 下旧 vbmeta 不影响开机),或先恢复官方 vbmeta 再刷。
 
 ### 1.4 命令行用法(recovery 终端 / adb shell)
 
 ```bash
 # 包装脚本:自动识别 .up/.zip(解出 payload.bin)、payload.bin 或 http(s) URL
-otaflash.sh [-d] [--skip "a,b,c"] <包路径或URL>
+otaflash.sh [-d] [--skip-verify "a,b"] [--skip-flash "a,b"] \
+            [--target-slot inactive] <包路径或URL>
 
 # 直接使用核心工具
 ota_apply --payload <payload.bin> [--staging DIR] [--parts a,b] \
-          [--skip a,b] [--dry-run] [--no-flash]
+          [--skip a,b] [--skip-verify a,b] [--skip-flash a,b] \
+          [--target-slot a|b|active|inactive] [--dry-run] [--no-flash]
 ```
 
 参数说明:
 
-- `--dry-run`:只做基线校验并打印每个分区解析到的块设备,不应用。
+- `--dry-run`:只做基线校验并打印每个分区 源→目标 的解析结果,不应用。
 - `--no-flash`:应用到暂存文件并校验新分区哈希,但不写块设备(测试用)。
   配合环境变量 `OTA_APPLY_KEEP_STAGE=1` 可保留暂存镜像用于比对。
 - `--parts`:只处理指定分区(逗号分隔)。
-- `--skip`:跳过指定分区。
+- `--skip`:跳过指定分区(不校验也不写入),等价于同时出现在下面两个列表。
+- `--skip-verify`:跳过基线校验但仍写入。
+- `--skip-flash`:照常校验但不写入。
+- `--target-slot`:目标槽位,默认 `inactive`(非活动槽,与官方一致);
+  `active` 为旧版的原地模式。
 - `--staging`:暂存目录,默认 `/sdcard/ota_apply_stage`。
+
+命令行刷入不会自动切槽;需要时用 TWRP 重启菜单或 fastboot 切槽。
 
 ---
 
@@ -103,35 +115,45 @@ manifest 里每个分区(`PartitionUpdate`)包含:
 
 ### 2.2 与官方更新流程的异同
 
-官方流程:系统更新 App → `update_engine`(binder 服务)→ 虚拟 A/B
-快照(COW)把增量应用到**非活动槽** → 重启切槽。
+官方流程(虚拟 A/B):系统更新 App → `update_engine` → 以**当前活动槽**
+为源做 COW 快照,把增量应用到**非活动槽** → 重启切槽。
 
-本实现(TWRP 内):解析同一 payload 格式 → 基线校验 → **原地升级当前
-活动槽**,不做快照、不切槽。操作执行语义与 AOSP `ota_extractor`
-(`system/update_engine/aosp/ota_extractor.cc`)完全一致。
+本实现(TWRP 内)与官方保持一致的核心语义:
+
+- **源 = 当前活动槽**,**目标 = 非活动槽**,刷完切活动槽位;
+- 操作执行语义与 AOSP `ota_extractor`
+  (`system/update_engine/aosp/ota_extractor.cc`)完全一致。
+
+差别只在防覆盖手段:官方靠 COW 快照避免原地读写互相覆盖;recovery 里
+没有快照,改用**暂存文件**解决(见 2.3),同时白得一次"写入前完整校验"。
+另外官方由 update_engine 自动切槽,本实现由 GUI 在刷入成功后调
+bootctrl 切槽(可勾选关闭)。
 
 ### 2.3 应用流程(ota_apply)
 
 ```
 1. 解析 payload 头与 manifest(protobuf-lite)
-2. super 内逻辑分区经 libfs_mgr/liblp 创建 dm 映射(幂等,已存在则跳过)
-3. 分区解析:按 活动槽 by-name → 活动槽 mapper → 另一槽 → 无后缀 的顺序
-   收集候选;活动槽由 ro.boot.slot_suffix 属性读取
-   (回落 /proc/bootconfig、/proc/cmdline)
-4. 基线校验:对每个分区计算源设备前 old_size 字节的 sha256,
-   与 manifest 逐一比对。支持续刷:新哈希已匹配的分区标记"已是新版本"
-   并跳过;源哈希不匹配且新哈希也不匹配才判定基线不符
-5. 逐分区应用:
+2. 确定槽位:活动槽由 ro.boot.slot_suffix 属性读取(回落 /proc/bootconfig、
+   /proc/cmdline);目标默认为另一槽
+3. super 内两个槽位的逻辑分区都经 libfs_mgr/liblp 创建 dm 映射
+   (幂等,已存在则跳过)
+4. 分区解析:源取活动槽 by-name/mapper,目标取非活动槽
+5. 基线校验:对每个分区计算**活动槽**源设备前 old_size 字节的 sha256,
+   与 manifest 逐一比对。支持续刷:**目标槽**新哈希已匹配的分区标记
+   "已是新版本"并跳过;源哈希不匹配判定基线不符
+   ("跳过验证"列表的分区除外)
+6. 逐分区应用(目标槽):
    a. 目标为逻辑分区且新镜像更大时,先用 liblp 改 super 元数据扩容
       (空间不足则清理残留 -cow 分区后重试),重建 dm 设备
    b. 新建暂存文件(/sdcard/ota_apply_stage/<分区>.img),ftruncate 到 new_size
-   c. 按序执行 operations(见 2.4)
+   c. 按序执行 operations(见 2.4),源数据读自活动槽源设备
    d. 若 manifest 带 hash_tree_extent:用 libverity_tree 按
       hash_tree_salt/algorithm 对数据区重建 dm-verity 哈希树,
       写入 hash_tree_extent(本包无 FEC;遇到 FEC 报错拒绝)
    e. 对暂存文件计算 sha256,与 new_partition_info.hash 比对,
       不符则删除暂存并中止(不写块设备)
-   f. 校验通过才把暂存文件流式写入该分区对应块设备,fsync,删暂存
+   f. 校验通过才把暂存文件流式写入**目标槽**对应块设备,fsync,删暂存
+7. (GUI)全部成功后按勾选调 bootctrl 把活动槽位切到目标槽
 ```
 
 为什么是"先暂存、校验、后写入"而不是边读边写:增量包的操作是
@@ -166,22 +188,26 @@ manifest 里每个分区(`PartitionUpdate`)包含:
 
 ## 3. 安全机制
 
-- **基线不符,零写入**:全部源分区哈希匹配才进入应用阶段。
+- **基线不符,零写入**:全部源分区哈希匹配才进入应用阶段
+  ("跳过验证"勾选的分区除外,但仍有写入前新镜像哈希兜底)。
 - **写入前校验**:每个分区的新镜像先在暂存文件里整体生成并通过
   sha256 校验,才触碰块设备。
-- **失败即中止**:任何一步失败立即退出,已写入的分区是完整校验过的
-  镜像,未写入的保持原样;但请注意跨分区一致性(见 4.3)。
-- **跳过分区完全不碰**:不校验也不写。
+- **当前系统不动**:写入全部发生在非活动槽位,失败、断电、中止都不会
+  影响正在使用的系统;切槽前随时可以当什么都没发生。
+- **失败即中止**:任何一步失败立即退出,已写入的目标槽分区是完整校验过
+  的镜像;不手动切槽就不会引导到刷了一半的系统。
+- **跳过刷入的分区完全不碰块设备**,但仍参与基线校验。
 
 ## 4. 故障排查
 
 ### 4.1 "分区 X 源哈希不匹配,基线不符"
 
-该分区内容与增量包要求的源版本不一致。常见原因:
+该分区**当前槽位**的内容与增量包要求的源版本不一致。常见原因:
 
 - 系统版本不对(不是包的源版本)→ 换对应增量包,或先刷源版本全量包;
 - 分区被改过(root 的 boot/init_boot、刷入的 recovery、自定义 splash 等)
-  → 把该分区恢复成官方源版本镜像,或加入跳过列表(自行承担风险)。
+  → 恢复成官方源版本镜像;REPLACE 类分区也可勾"跳过验证"强行覆盖
+  (自行承担风险)。
 
 "分区提取"功能可以从官方全量包里抽出任意分区镜像用于恢复。
 
@@ -192,17 +218,18 @@ manifest 里每个分区(`PartitionUpdate`)包含:
 
 ### 4.3 刷写中途失败/断电
 
-ota_apply 支持**断点续刷**:直接重跑同一命令即可。基线校验时,已经
-是新版本的分区会自动识别并跳过,只有没刷完的分支需要源哈希匹配。
+当前系统不受影响,直接重跑即可(断点续刷):基线校验时,目标槽已经是
+新版本的分区会自动识别并跳过,只有没刷完的分区需要源哈希匹配。
 
-注意:某个分区如果写了一半被中断,它既不是旧版本也不是新版本,
-校验会失败——这种分区需要先恢复旧版本镜像(或换全量包修复),再重刷。
+注意:某个目标槽分区如果写了一半被中断,它既不是旧版本也不是新版本,
+续刷时新哈希校验会失败——这种分区需要先恢复(从全量包提取镜像 dd 到
+目标槽),再重刷。
 
-### 4.4 刷完无法开机
+### 4.4 切槽后无法开机
 
-多半是跳过列表用得不当(boot 类分区与 system 版本不配套,或 vbmeta
-状态不一致)。进 fastboot 把 boot/init_boot/vendor_boot/vbmeta 刷成
-对应版本官方镜像即可恢复。
+进 TWRP(还留在原槽位时)或 fastboot 把活动槽位切回原槽即可回到旧系统,
+数据无损。若两个槽都被刷过,用 fastboot 把 boot/init_boot/vendor_boot/
+vbmeta 刷成对应版本官方镜像恢复。
 
 ---
 
@@ -212,12 +239,12 @@ ota_apply 支持**断点续刷**:直接重跑同一命令即可。基线校验�
 
 | 文件 | 作用 |
 |---|---|
-| `otaapply/ota_apply.cpp` | 核心工具(单文件,约 700 行) |
+| `otaapply/ota_apply.cpp` | 核心工具(单文件) |
 | `otaapply/update_metadata.proto` | payload manifest 的 protobuf 定义(取自 AOSP update_engine) |
 | `otaapply/Android.bp` | 构建定义,`recovery: true` 直装 ramdisk |
 | `recovery/root/system/bin/otaflash.sh` | 包装脚本(zip 解 payload / URL 下载 / 参数透传) |
-| `patches/nxdl_extension_page.xml` | TWRP 界面(ota_flash / ota_flash_skip 页) |
-| `build_twrp.sh` §16/17 | GUI action 补丁 + 依赖库可见性补丁 |
+| `patches/nxdl_extension_page.xml` | TWRP 界面(ota_flash / ota_flash_skipv / ota_flash_skipf 页) |
+| `build_twrp.sh` §16/17 | GUI action 补丁(含成功后切槽)+ 依赖库可见性补丁 |
 | `.github/workflows/build.yml` | CI 同步的相同补丁 |
 
 ### 5.2 依赖(全部 recovery_available)
@@ -225,7 +252,8 @@ ota_apply 支持**断点续刷**:直接重跑同一命令即可。基线校验�
 `libprotobuf-cpp-lite`、`libbspatch`、`libbrotli`、`libbz`、`libxz`、
 `libverity_tree`(静态);`libcrypto`、`libfs_mgr`、`liblp`、`libbase`、
 `liblog`(共享)。其中 libbspatch/libxz/libbrotli/libbz 有 visibility
-限制,由 build_twrp.sh 补丁放开。
+限制,由 build_twrp.sh 补丁放开。切槽复用 TWRP 自带的
+`PartitionManager.Set_Active_Slot`(bootctrl),ota_apply 本身无新增依赖。
 
 ### 5.3 真机无风险测试
 
@@ -236,12 +264,12 @@ adb push ota_apply payload.bin /data/local/tmp/
 adb shell
 su
 /data/local/tmp/ota_apply --payload /data/local/tmp/payload.bin \
-    --staging /data/local/tmp/stage \
-    --skip recovery,boot,vendor_boot,init_boot --no-flash
+    --staging /data/local/tmp/stage --no-flash
 ```
 
 每个分区都会输出"应用并校验通过(--no-flash,未写块设备)"。
 `OTA_APPLY_KEEP_STAGE=1` 保留暂存镜像用于逐块比对。
+`--target-slot active` 可回到旧版原地模式对比行为。
 
 ### 5.4 已知限制
 
