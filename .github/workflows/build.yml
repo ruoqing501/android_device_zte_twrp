@@ -1073,9 +1073,9 @@ jobs:
             p.write_text(text.replace(anchor, """int GUIAction::themectl(std::string arg)
         {
         	if (arg.empty())
-        		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip");
+        		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip /persist/TWRP/active_theme && rm -rf /persist/TWRP/theme");
         	else
-        		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme && cp \\\"/twres/themes/" + arg + "\\\" /sdcard/TWRP/theme/ui.zip");
+        		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme /persist/TWRP && cp \\\"/twres/themes/" + arg + "\\\" /sdcard/TWRP/theme/ui.zip && echo " + arg + " > /persist/TWRP/active_theme && rm -rf /persist/TWRP/theme");
         	PageManager::RequestReload();
         	return 0;
         }
@@ -1142,7 +1142,7 @@ jobs:
         patch("splash follows theme",
             "bootable/recovery/gui/gui.cpp",
             'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {',
-            'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/sdcard/TWRP/theme/ui.zip") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
+            'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/active_theme") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
 
         # 语言列表扫描跳过非语言 XML(zip 解压出的 ui.xml/portrait.xml 属误报)
         patch("skip non-language xml quietly",
@@ -1180,7 +1180,7 @@ jobs:
             "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tmCurrentSet->SetPage(startpage);",
             "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tstd::string cur_lang = DataManager::GetStrValue(\"tw_language\");\n\t\tif (!cur_lang.empty() && name != \"splash\")\n\t\t\tLoadLanguage(cur_lang);\n\t\tmCurrentSet->SetPage(startpage);")
 
-        # 自定义主题放 /sdcard/TWRP/theme/ui.zip(TWRP 默认路径),不再挪 /persist(空间不够)
+        # 主题 zip 放 /sdcard(TWRP 默认路径),/persist 只存标记文件 active_theme 供解密前判断
         PY
     - name: Generate build info
       run: |

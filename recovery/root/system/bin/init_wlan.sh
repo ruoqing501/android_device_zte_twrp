@@ -34,6 +34,16 @@ mount_part system_dlkm
 grep -q " /persist " /proc/mounts || \
     mount -t ext4 /dev/block/bootdevice/by-name/persist /persist 2>/dev/null || true
 
+# 旧版主题 zip 存放在 /persist(可占满分区导致 WiFi 配置保存失败),
+# 迁移为 /sdcard 的 zip + /persist 的标记文件,释放空间
+if [ -f /persist/TWRP/theme/ui.zip ]; then
+    echo keqing.zip > /persist/TWRP/active_theme
+    mkdir -p /sdcard/TWRP/theme 2>/dev/null && \
+        mv /persist/TWRP/theme/ui.zip /sdcard/TWRP/theme/ui.zip 2>/dev/null
+    rm -rf /persist/TWRP/theme
+    log "migrated legacy theme zip out of /persist"
+fi
+
 load_module "$SYSDLKM/rfkill.ko"
 load_module "$MODDIR/smem-mailbox.ko"
 load_module "$MODDIR/cnss_prealloc.ko"

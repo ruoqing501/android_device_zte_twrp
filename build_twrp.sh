@@ -445,9 +445,9 @@ def themectl_impl():
     p.write_text(text.replace(anchor, """int GUIAction::themectl(std::string arg)
 {
 	if (arg.empty())
-		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip");
+		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip /persist/TWRP/active_theme && rm -rf /persist/TWRP/theme");
 	else
-		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme && cp \\"/twres/themes/" + arg + "\\" /sdcard/TWRP/theme/ui.zip");
+		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme /persist/TWRP && cp \\"/twres/themes/" + arg + "\\" /sdcard/TWRP/theme/ui.zip && echo " + arg + " > /persist/TWRP/active_theme && rm -rf /persist/TWRP/theme");
 	PageManager::RequestReload();
 	return 0;
 }
@@ -508,7 +508,7 @@ strip_hint_texts()
 # 9f 刻晴启动图:splashlogo.png 换成刻晴立绘,splash.xml 全屏无头栏
 def keqing_splash():
     # 双 splash 共存:官方 splash.xml/images 还原,刻晴版以独立文件名铺入,
-    # 开机由 gui.cpp 按 /sdcard/TWRP/theme/ui.zip 是否存在选择(9m)
+    # 开机由 gui.cpp 按 /persist/TWRP/active_theme 标记是否存在选择(9m)
     import hashlib
     md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
     jobs = [
@@ -569,12 +569,13 @@ patch("replay language after resource load",
     "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tmCurrentSet->SetPage(startpage);",
     "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tstd::string cur_lang = DataManager::GetStrValue(\"tw_language\");\n\t\tif (!cur_lang.empty() && name != \"splash\")\n\t\t\tLoadLanguage(cur_lang);\n\t\tmCurrentSet->SetPage(startpage);")
 
-# 9l 自定义主题放 /sdcard/TWRP/theme/ui.zip(TWRP 默认路径),不再挪 /persist(空间不够)
-# 9m splash 跟随主题:ui.zip 存在(刻晴主题启用)用 splash_keqing.xml,否则官方 splash
+# 9l 主题 zip 放 /sdcard/TWRP/theme/ui.zip(/persist 空间不够),/persist 只存
+#    几字节标记文件 active_theme 供解密前判断(splash 选择用)
+# 9m splash 跟随主题:标记存在(刻晴主题启用)用 splash_keqing.xml,否则官方 splash
 patch("splash follows theme",
     "bootable/recovery/gui/gui.cpp",
     'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {',
-    'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/sdcard/TWRP/theme/ui.zip") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
+    'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/active_theme") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
 
 # 9n 语言列表扫描跳过非语言 XML(zip 解压出的 ui.xml/portrait.xml 属误报)
 patch("skip non-language xml quietly",
