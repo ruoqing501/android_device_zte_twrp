@@ -25,7 +25,8 @@
 3. 选中包后,先点 **校验基线**(dry-run):
    - 逐个验证 manifest 里所有源分区的 sha256 与设备当前槽位实际内容是否一致;
    - 不一致的分区会逐个列出(只列前 16 位哈希),什么都不写;
-   - "跳过验证"列表勾选的分区不参与校验;"跳过刷入"列表勾选的分区照常校验。
+   - "跳过验证"列表勾选的分区不参与校验(仅限 recovery/boot/init_boot/
+     vendor_boot/vbmeta/vbmeta_system,默认全部不勾)。
 4. 校验通过后点 **开始刷入**。日志实时滚动。
 5. 默认勾选 **刷入完成后切换到新槽位**:刷完自动把活动槽位切到刚刷好的
    槽位,重启即进入新系统(和官方更新一致)。
@@ -35,20 +36,20 @@
 > 刷入 TWRP、重新修补 boot/init_boot。不想切槽可以取消该勾选,刷完留在
 > 当前系统,新系统躺在另一个槽位里随时可切。
 
-### 1.3 跳过验证 / 跳过刷入
+### 1.3 跳过验证
 
-入口:"OTA 增量刷入"页的 **跳过验证** 和 **跳过刷入** 两个按钮,各自是
-一份可滚动的分区勾选列表(中兴官方包涉及的全部分区),默认全部不勾
-(= 与官方完全一致,全部校验、全部刷入)。
+入口:"OTA 增量刷入"页的 **跳过验证** 按钮,里面是一份分区勾选列表,
+只保留 recovery / boot / init_boot / vendor_boot / vbmeta / vbmeta_system
+六项,默认全部不勾(= 与官方完全一致,全部校验、全部刷入)。
 
 - **跳过验证**:勾选的分区不做基线(源哈希)校验,但**仍然写入**。
   适用于你知道该分区已被修改(如自定义 splash)但仍想用包里的新版本覆盖。
   注意:如果该分区在包里是 bsdiff 增量(依赖旧内容),源内容不对会生成错误
   镜像,会被写入前的新镜像哈希校验拦下中止——只有包中以全量 REPLACE 方式
   下发的分区才能真正刷过去。
-- **跳过刷入**:勾选的分区照常参与基线校验,但**不写入**块设备。
-  校验失败依然会中止整个刷入;想彻底不管某个分区,把它在两个列表里都勾上
-  (等价于旧版的 `--skip`)。
+
+> 命令行仍支持 `--skip-flash`(照常校验但不写入)和 `--skip`(两者兼有),
+> 界面上不再提供。
 
 > **vbmeta 提示**:若你用过 `--disable-verity` 刷过 vbmeta,其基线哈希已不
 > 匹配官方源版本,校验会失败。此时应把 vbmeta 勾入"跳过验证"(关闭校验状态
@@ -243,7 +244,7 @@ vbmeta 刷成对应版本官方镜像恢复。
 | `otaapply/update_metadata.proto` | payload manifest 的 protobuf 定义(取自 AOSP update_engine) |
 | `otaapply/Android.bp` | 构建定义,`recovery: true` 直装 ramdisk |
 | `recovery/root/system/bin/otaflash.sh` | 包装脚本(zip 解 payload / URL 下载 / 参数透传) |
-| `patches/nxdl_extension_page.xml` | TWRP 界面(ota_flash / ota_flash_skipv / ota_flash_skipf 页) |
+| `patches/nxdl_extension_page.xml` | TWRP 界面(ota_flash / ota_flash_skipv 页) |
 | `build_twrp.sh` §16/17 | GUI action 补丁(含成功后切槽)+ 依赖库可见性补丁 |
 | `.github/workflows/build.yml` | CI 同步的相同补丁 |
 

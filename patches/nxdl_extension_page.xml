@@ -498,12 +498,6 @@
 			</button>
 
 			<button style="main_button_half_height">
-				<placement x="%center_x%" y="%row18_y%"/>
-				<text>跳过刷入</text>
-				<action function="page">ota_flash_skipf</action>
-			</button>
-
-			<button style="main_button_half_height">
 				<placement x="%indent%" y="%row21a_y%"/>
 				<text>校验基线</text>
 				<actions>
@@ -562,21 +556,12 @@
 			<listbox style="options_listbox">
 				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%listbox_settings_height%"/>
 				<icon selected="checkbox_true" unselected="checkbox_false"/>
+				<listitem name="recovery"><data variable="tw_otaf_skipv_recovery"/></listitem>
 				<listitem name="boot"><data variable="tw_otaf_skipv_boot"/></listitem>
 				<listitem name="init_boot"><data variable="tw_otaf_skipv_init_boot"/></listitem>
 				<listitem name="vendor_boot"><data variable="tw_otaf_skipv_vendor_boot"/></listitem>
-				<listitem name="recovery"><data variable="tw_otaf_skipv_recovery"/></listitem>
-				<listitem name="dtbo"><data variable="tw_otaf_skipv_dtbo"/></listitem>
 				<listitem name="vbmeta"><data variable="tw_otaf_skipv_vbmeta"/></listitem>
 				<listitem name="vbmeta_system"><data variable="tw_otaf_skipv_vbmeta_system"/></listitem>
-				<listitem name="vbmeta_vendor"><data variable="tw_otaf_skipv_vbmeta_vendor"/></listitem>
-				<listitem name="system"><data variable="tw_otaf_skipv_system"/></listitem>
-				<listitem name="system_ext"><data variable="tw_otaf_skipv_system_ext"/></listitem>
-				<listitem name="product"><data variable="tw_otaf_skipv_product"/></listitem>
-				<listitem name="vendor"><data variable="tw_otaf_skipv_vendor"/></listitem>
-				<listitem name="vendor_dlkm"><data variable="tw_otaf_skipv_vendor_dlkm"/></listitem>
-				<listitem name="odm"><data variable="tw_otaf_skipv_odm"/></listitem>
-				<listitem name="system_dlkm"><data variable="tw_otaf_skipv_system_dlkm"/></listitem>
 			</listbox>
 
 			<action>
@@ -590,46 +575,3 @@
 			</action>
 		</page>
 
-		<page name="ota_flash_skipf">
-			<template name="page"/>
-
-			<text style="text_l">
-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
-				<text>跳过刷入</text>
-			</text>
-
-			<text style="text_m">
-				<placement x="%indent%" y="%row4_y%"/>
-				<text>勾选的分区照常校验基线但不写入;校验失败仍会中止整个刷入</text>
-			</text>
-
-			<listbox style="options_listbox">
-				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%listbox_settings_height%"/>
-				<icon selected="checkbox_true" unselected="checkbox_false"/>
-				<listitem name="boot"><data variable="tw_otaf_skipf_boot"/></listitem>
-				<listitem name="init_boot"><data variable="tw_otaf_skipf_init_boot"/></listitem>
-				<listitem name="vendor_boot"><data variable="tw_otaf_skipf_vendor_boot"/></listitem>
-				<listitem name="recovery"><data variable="tw_otaf_skipf_recovery"/></listitem>
-				<listitem name="dtbo"><data variable="tw_otaf_skipf_dtbo"/></listitem>
-				<listitem name="vbmeta"><data variable="tw_otaf_skipf_vbmeta"/></listitem>
-				<listitem name="vbmeta_system"><data variable="tw_otaf_skipf_vbmeta_system"/></listitem>
-				<listitem name="vbmeta_vendor"><data variable="tw_otaf_skipf_vbmeta_vendor"/></listitem>
-				<listitem name="system"><data variable="tw_otaf_skipf_system"/></listitem>
-				<listitem name="system_ext"><data variable="tw_otaf_skipf_system_ext"/></listitem>
-				<listitem name="product"><data variable="tw_otaf_skipf_product"/></listitem>
-				<listitem name="vendor"><data variable="tw_otaf_skipf_vendor"/></listitem>
-				<listitem name="vendor_dlkm"><data variable="tw_otaf_skipf_vendor_dlkm"/></listitem>
-				<listitem name="odm"><data variable="tw_otaf_skipf_odm"/></listitem>
-				<listitem name="system_dlkm"><data variable="tw_otaf_skipf_system_dlkm"/></listitem>
-			</listbox>
-
-			<action>
-				<touch key="home"/>
-				<action function="page">main</action>
-			</action>
-
-			<action>
-				<touch key="back"/>
-				<action function="page">ota_flash</action>
-			</action>
-		</page>
