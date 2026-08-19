@@ -491,30 +491,14 @@
 				<text>切槽后官方 recovery 会覆盖 TWRP,root 也会丢失,需重刷</text>
 			</text>
 
-			<button style="main_button_half_height">
+			<button style="main_button_half_height_full_width">
 				<placement x="%indent%" y="%row18_y%"/>
 				<text>跳过验证</text>
 				<action function="page">ota_flash_skipv</action>
 			</button>
 
-			<button style="main_button_half_height">
+			<button style="main_button_half_height_full_width">
 				<placement x="%indent%" y="%row21a_y%"/>
-				<text>校验基线</text>
-				<actions>
-					<action function="set">tw_back=ota_flash</action>
-					<action function="set">tw_action=otaflashcheck</action>
-					<action function="set">tw_action_param=%tw_otaf_src%</action>
-					<action function="set">tw_has_action2=0</action>
-					<action function="set">tw_action_text1=基线校验</action>
-					<action function="set">tw_action_text2=</action>
-					<action function="set">tw_complete_text1=校验完成</action>
-					<action function="set">tw_has_cancel=0</action>
-					<action function="page">action_page</action>
-				</actions>
-			</button>
-
-			<button style="main_button_half_height">
-				<placement x="%center_x%" y="%row21a_y%"/>
 				<text>开始刷入</text>
 				<actions>
 					<action function="set">tw_back=ota_flash</action>
