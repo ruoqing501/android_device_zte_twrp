@@ -445,9 +445,9 @@ def themectl_impl():
     p.write_text(text.replace(anchor, """int GUIAction::themectl(std::string arg)
 {
 	if (arg.empty())
-		TWFunc::Exec_Cmd("rm -f /persist/TWRP/theme/ui.zip /sdcard/TWRP/theme/ui.zip");
+		TWFunc::Exec_Cmd("rm -f /sdcard/TWRP/theme/ui.zip");
 	else
-		TWFunc::Exec_Cmd("mkdir -p /persist/TWRP/theme && cp \\"/twres/themes/" + arg + "\\" /persist/TWRP/theme/ui.zip");
+		TWFunc::Exec_Cmd("mkdir -p /sdcard/TWRP/theme && cp \\"/twres/themes/" + arg + "\\" /sdcard/TWRP/theme/ui.zip");
 	PageManager::RequestReload();
 	return 0;
 }
@@ -508,7 +508,7 @@ strip_hint_texts()
 # 9f 刻晴启动图:splashlogo.png 换成刻晴立绘,splash.xml 全屏无头栏
 def keqing_splash():
     # 双 splash 共存:官方 splash.xml/images 还原,刻晴版以独立文件名铺入,
-    # 开机由 gui.cpp 按 /persist/TWRP/theme/ui.zip 是否存在选择(9m)
+    # 开机由 gui.cpp 按 /sdcard/TWRP/theme/ui.zip 是否存在选择(9m)
     import hashlib
     md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
     jobs = [
@@ -569,21 +569,12 @@ patch("replay language after resource load",
     "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tmCurrentSet->SetPage(startpage);",
     "\tcurrentLoadingContext = NULL;\n\n\tif (ret == 0) {\n\t\tstd::string cur_lang = DataManager::GetStrValue(\"tw_language\");\n\t\tif (!cur_lang.empty() && name != \"splash\")\n\t\t\tLoadLanguage(cur_lang);\n\t\tmCurrentSet->SetPage(startpage);")
 
-# 9l 自定义主题挪到 /persist(不加密,解密前也能加载),/sdcard 作回落
-patch("theme zip on persist",
-    "bootable/recovery/gui/gui.cpp",
-    'theme_path += TWFunc::Check_For_TwrpFolder() + "/theme/ui.zip";',
-    'theme_path = TWFunc::Path_Exists("/persist/TWRP/theme/ui.zip") ? "/persist/TWRP/theme/ui.zip" : DataManager::GetCurrentStoragePath() + TWFunc::Check_For_TwrpFolder() + "/theme/ui.zip";')
-patch("theme zip on persist reload",
-    "bootable/recovery/gui/pages.cpp",
-    '\ttheme_path += "/TWRP/theme/ui.zip";',
-    '\ttheme_path = TWFunc::Path_Exists("/persist/TWRP/theme/ui.zip") ? "/persist/TWRP/theme/ui.zip" : theme_path + "/TWRP/theme/ui.zip";')
-
+# 9l 自定义主题放 /sdcard/TWRP/theme/ui.zip(TWRP 默认路径),不再挪 /persist(空间不够)
 # 9m splash 跟随主题:ui.zip 存在(刻晴主题启用)用 splash_keqing.xml,否则官方 splash
 patch("splash follows theme",
     "bootable/recovery/gui/gui.cpp",
     'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {',
-    'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/theme/ui.zip") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
+    'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/sdcard/TWRP/theme/ui.zip") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
 
 # 9n 语言列表扫描跳过非语言 XML(zip 解压出的 ui.xml/portrait.xml 属误报)
 patch("skip non-language xml quietly",
@@ -841,19 +832,14 @@ def otaflash_impl():
 		operation_end(1);
 		return 0;
 	}
-	// 与主题 ota_flash_skipv/ota_flash_skipf 页的分区列表保持一致
-	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
-		"vbmeta", "vbmeta_system", "vbmeta_vendor", "system", "system_ext",
-		"product", "vendor", "vendor_dlkm", "odm", "system_dlkm"};
-	std::string skipv, skipf;
+	// 与主题 ota_flash_skipv 页的分区列表保持一致
+	static const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",
+		"vbmeta", "vbmeta_system"};
+	std::string skipv;
 	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
 		if (DataManager::GetIntValue(std::string("tw_otaf_skipv_") + kParts[i])) {
 			if (!skipv.empty()) skipv += ",";
 			skipv += kParts[i];
-		}
-		if (DataManager::GetIntValue(std::string("tw_otaf_skipf_") + kParts[i])) {
-			if (!skipf.empty()) skipf += ",";
-			skipf += kParts[i];
 		}
 	}
 	std::string command = "otaflash.sh ";
@@ -861,8 +847,6 @@ def otaflash_impl():
 		command += "-d ";
 	if (!skipv.empty())
 		command += "--skip-verify \\"" + skipv + "\\" ";
-	if (!skipf.empty())
-		command += "--skip-flash \\"" + skipf + "\\" ";
 	command += "\\"" + arg + "\\" 2>&1";
 	LOGINFO("otaflash command: '%s'\\n", command.c_str());
 	FILE* fp = popen(command.c_str(), "r");
