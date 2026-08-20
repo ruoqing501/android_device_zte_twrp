@@ -469,14 +469,10 @@ jobs:
             p.write_text(t)
         theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
         text = theme.read_text()
-        if "tw_action_thread_running" not in text:
-            start = text.index('<page name="wlan">')
-            end = text.index('</page>', start)
-            page = text[start:end]
-            old = '<condition var1="tw_disable_network" var2="0"/>'
-            new = old + '\n\t\t\t\t<condition var1="tw_action_thread_running" var2="0"/>'
-            if old not in page: raise SystemExit("wlan button condition anchor not found")
-            theme.write_text(text[:start] + page.replace(old, new) + text[end:])
+        # 忙碌条件会让按钮在变量卡 1 时永久消失,移除之(变量本身保留无害)
+        cond = '\n\t\t\t\t<condition var1="tw_action_thread_running" var2="0"/>'
+        if cond in text:
+            theme.write_text(text.replace(cond, ''))
         print("action thread busy guard patched")
         PY
     - name: Patch Wi-Fi credential persistence on connect
@@ -486,17 +482,33 @@ jobs:
         from pathlib import Path
         p = Path("bootable/recovery/gui/action.cpp")
         t = p.read_text()
-        if "/persist/twrp" not in t:
+        if "Direct persist write by root GUI process" not in t:
             old = "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {"
-            new = ("    // Persist the configured network(s) so Wi-Fi reconnects automatically\n"
-                   "    // on the next boot. Stored on /persist (not FBE-encrypted, available\n"
-                   "    // without decrypting /data); init_wlan.sh copies it back at boot.\n"
-                   "    // Only overwrite the persisted copy when the config actually has a\n"
-                   "    // network block, so an empty template can never clobber it.\n"
-                   "    run_command_get_output(std::string(WPACLI) + \" -i\" + IFACE + \" -p\" + CTRL_DIR + \" save_config\");\n"
-                   "    run_command_get_output(\"mkdir -p /persist/twrp; grep -q ^network= /tmp/recovery/wpa_supplicant.conf && cp /tmp/recovery/wpa_supplicant.conf /persist/twrp/wpa_supplicant.conf\");\n"
+            new = ("    // Persist the configured network so Wi-Fi reconnects automatically on the\n"
+                   "    // next boot. Direct persist write by root GUI process: the supplicant runs\n"
+                   "    // as uid wifi and SELinux denies it writing its own conf under /tmp, so\n"
+                   "    // wpa_cli save_config always fails (EACCES) in recovery. init_wlan.sh\n"
+                   "    // copies the persisted conf back to /tmp at boot.\n"
+                   "    {\n"
+                   "        std::string wconf = \"ctrl_interface=/tmp/recovery/sockets\\nupdate_config=1\\nap_scan=1\\n\\nnetwork={\\n\";\n"
+                   "        wconf += \"\\tssid=\\\"\" + selectedWlan + \"\\\"\\n\";\n"
+                   "        wconf += \"\\tkey_mgmt=\" + key_mgmt + \"\\n\";\n"
+                   "        if (!password.empty() && encryption != \"Open\")\n"
+                   "            wconf += \"\\tpsk=\\\"\" + password + \"\\\"\\n\";\n"
+                   "        wconf += \"}\\n\";\n"
+                   "        TWFunc::Exec_Cmd(\"mkdir -p /persist/twrp\");\n"
+                   "        std::ofstream wcf(\"/persist/twrp/wpa_supplicant.conf\", std::ios::trunc);\n"
+                   "        if (wcf) {\n"
+                   "            wcf << wconf;\n"
+                   "            wcf.close();\n"
+                   "            chmod(\"/persist/twrp/wpa_supplicant.conf\", 0644);\n"
+                   "            logBox->AddLogLine(\"[INFO] Wi-Fi config saved, auto-connect on next boot\", \"normal\");\n"
+                   "        } else {\n"
+                   "            logBox->AddLogLine(\"[ERROR] Failed to save Wi-Fi config to /persist\", \"error\");\n"
+                   "        }\n"
+                   "    }\n"
                    "\n"
-                   "    gui_forceRender();\n    return 0;\n}\n\nint GUIAction::wlangetstatus(std::string arg __unused) {")
+                   + old)
             if old not in t: raise SystemExit("wlanconnect tail anchor not found")
             p.write_text(t.replace(old, new))
         print("wifi save config on connect patched")

@@ -911,7 +911,7 @@ patch("libbz visibility",
     '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",',
     '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
 
-# 11 ActionThread 忙碌状态暴露给主题,WLAN 页按钮忙碌时隐藏
+# 11 ActionThread 忙碌状态变量(历史遗留,主题已不使用,保留无害)
 patch("action thread busy var set",
     "bootable/recovery/gui/action.cpp",
     """void ActionThread::run(void *data)
@@ -935,32 +935,27 @@ patch("action thread busy var clear",
 	delete d;
 }""")
 
+# 11b ActionThread 忙碌状态变量保留(SetValue 无副作用),但 WLAN 页按钮不再按
+#     忙碌隐藏:一旦有动作线程未正常结束,该变量会卡在 1,所有 WLAN 按钮永久消失
 def wlan_button_guard():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
     text = theme.read_text()
-    if "tw_action_thread_running" in text:
-        print("[skip] wlan button busy guard")
+    cond = '\n\t\t\t\t<condition var1="tw_action_thread_running" var2="0"/>'
+    if cond not in text:
+        print("[skip] wlan button busy guard removed")
         return
-    start = text.index('<page name="wlan">')
-    end = text.index('</page>', start)
-    page = text[start:end]
-    old = '<condition var1="tw_disable_network" var2="0"/>'
-    new = old + '\n\t\t\t\t<condition var1="tw_action_thread_running" var2="0"/>'
-    assert old in page, "wlan_button_guard: 锚点未找到,主题可能已变更"
-    text = text[:start] + page.replace(old, new) + text[end:]
-    theme.write_text(text)
-    print("[done] wlan button busy guard")
+    theme.write_text(text.replace(cond, ''))
+    print("[done] wlan button busy guard removed")
 
 wlan_button_guard()
 
-# 12 Wi-Fi 记住密码:wpa_supplicant.conf 持久化到 /persist/twrp(兼容旧路径变体,幂等)
+# 12 Wi-Fi 记住密码:连接成功后由 root GUI 进程直接写 /persist/twrp/wpa_supplicant.conf
+#    (supplicant 以 uid wifi 运行,SELinux 下无权写 /tmp/recovery 里的配置,
+#     wpa_cli save_config 必然 EACCES,实测 FAIL;故不再走 save_config + cp)
 def wifi_save_persist():
     p = Path("bootable/recovery/gui/action.cpp")
     text = p.read_text()
-    new_cmd = ('run_command_get_output("mkdir -p /persist/twrp; '
-               'grep -q ^network= /tmp/recovery/wpa_supplicant.conf && '
-               'cp /tmp/recovery/wpa_supplicant.conf /persist/twrp/wpa_supplicant.conf");')
-    if new_cmd in text:
+    if "Direct persist write by root GUI process" in text:
         print("[skip] wifi save config on connect")
         return
     anchor = """    gui_forceRender();
@@ -968,7 +963,7 @@ def wifi_save_persist():
 }
 
 int GUIAction::wlangetstatus(std::string arg __unused) {"""
-    # 先清掉旧版补丁(/sdcard 或 /data/media/0 变体),回到原始锚点
+    # 先清掉旧版补丁(save_config+cp 及更早的 /sdcard、/data/media/0 变体),回到原始锚点
     import re
     text2 = re.sub(
         r"    // Persist the configured network\(s\).*?"
@@ -979,18 +974,36 @@ int GUIAction::wlangetstatus(std::string arg __unused) {"""
         flags=re.S,
     )
     # 旧版补丁是两行 run_command_get_output,上面的正则只吃掉一行,再兜底逐行删
+    # (只按 WiFi 配置相关 token 过滤,不能按 /sdcard/TWRP 路径——会误伤 themectl)
     lines = [l for l in text2.split("\n")
-             if "save_config" not in l and "/sdcard/TWRP" not in l and "/data/media/0/TWRP" not in l]
+             if "save_config" not in l and "wpa_supplicant.conf" not in l]
     text2 = "\n".join(lines)
     assert anchor in text2, "wifi_save_persist: 锚点未找到,源码可能已变更"
-    new_block = ("    // Persist the configured network(s) so Wi-Fi reconnects automatically\n"
-                 "    // on the next boot. Stored on /persist (not FBE-encrypted, available\n"
-                 "    // without decrypting /data); init_wlan.sh copies it back at boot.\n"
-                 "    // Only overwrite the persisted copy when the config actually has a\n"
-                 "    // network block, so an empty template can never clobber it.\n"
-                 "    " + new_cmd.replace("run_command_get_output",
-                     "run_command_get_output(std::string(WPACLI) + \" -i\" + IFACE + \" -p\" + CTRL_DIR + \" save_config\");\n    run_command_get_output", 1) + "\n"
-                 "\n" + anchor)
+    new_block = '''    // Persist the configured network so Wi-Fi reconnects automatically on the
+    // next boot. Direct persist write by root GUI process: the supplicant runs
+    // as uid wifi and SELinux denies it writing its own conf under /tmp, so
+    // wpa_cli save_config always fails (EACCES) in recovery. init_wlan.sh
+    // copies the persisted conf back to /tmp at boot.
+    {
+        std::string wconf = "ctrl_interface=/tmp/recovery/sockets\\nupdate_config=1\\nap_scan=1\\n\\nnetwork={\\n";
+        wconf += "\\tssid=\\"" + selectedWlan + "\\"\\n";
+        wconf += "\\tkey_mgmt=" + key_mgmt + "\\n";
+        if (!password.empty() && encryption != "Open")
+            wconf += "\\tpsk=\\"" + password + "\\"\\n";
+        wconf += "}\\n";
+        TWFunc::Exec_Cmd("mkdir -p /persist/twrp");
+        std::ofstream wcf("/persist/twrp/wpa_supplicant.conf", std::ios::trunc);
+        if (wcf) {
+            wcf << wconf;
+            wcf.close();
+            chmod("/persist/twrp/wpa_supplicant.conf", 0644);
+            logBox->AddLogLine("[INFO] Wi-Fi config saved, auto-connect on next boot", "normal");
+        } else {
+            logBox->AddLogLine("[ERROR] Failed to save Wi-Fi config to /persist", "error");
+        }
+    }
+
+''' + anchor
     p.write_text(text2.replace(anchor, new_block))
     print("[done] wifi save config on connect")
 
