@@ -587,7 +587,7 @@ patch("skip non-language xml quietly",
 patch("copylog page rec log option",
     "bootable/recovery/gui/theme/common/portrait.xml",
     '\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row6_y%"/>\n\t\t\t\t<text>{@include_kernel_log=Include Kernel Log}</text>\n\t\t\t\t<data variable="tw_include_kernel_log" value="1"/>\n\t\t\t</checkbox>',
-    '\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row6_y%"/>\n\t\t\t\t<text>{@include_kernel_log=Include Kernel Log}</text>\n\t\t\t\t<data variable="tw_include_kernel_log" value="1"/>\n\t\t\t</checkbox>\n\n\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row8_y%"/>\n\t\t\t\t<text>rec 日志</text>\n\t\t\t\t<data variable="tw_include_rec_log" value="1"/>\n\t\t\t</checkbox>')
+    '\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row6_y%"/>\n\t\t\t\t<text>{@include_kernel_log=Include Kernel Log}</text>\n\t\t\t\t<data variable="tw_include_kernel_log" value="1"/>\n\t\t\t</checkbox>\n\n\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row8_y%"/>\n\t\t\t\t<text>包含 recovery 日志</text>\n\t\t\t\t<data variable="tw_include_rec_log" value="1"/>\n\t\t\t</checkbox>')
 patch("copylog rec log optional",
     "bootable/recovery/gui/action.cpp",
     '\t\tdst = curr_storage + "/recovery.log";\n\t\tTWFunc::copy_file("/tmp/recovery.log", dst.c_str(), 0755);\n\t\ttw_set_default_metadata(dst.c_str());',
@@ -771,8 +771,17 @@ def otarip_impl():
 	}
 	// 与主题 ota_parts 页的分区勾选列表保持一致;全不勾 = 提取全部
 	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
-		"vbmeta", "vbmeta_system", "vbmeta_vendor", "system", "system_ext",
-		"product", "vendor", "vendor_dlkm", "odm", "system_dlkm"};
+		"vbmeta", "vbmeta_system", "system", "system_ext", "product",
+		"vendor", "odm", "vendor_dlkm", "system_dlkm", "modem",
+		"bluetooth", "dsp", "tz", "hyp", "xbl",
+		"xbl_config", "xbl_ramdump", "xbl_ac_config", "abl", "aop",
+		"aop_config", "cpucp", "cpucp_dtb", "dcp", "devcfg",
+		"featenabler", "hyp_ac_config", "imagefv", "keymaster", "multiimgoem",
+		"multiimgqti", "pdp", "pdp_cdb", "pvmfw", "pvmfw_signed",
+		"qtvm_dtbo", "qupfw", "qweslicstore", "secretkeeper", "shrm",
+		"soccp", "soccp_dcd", "soccp_debug", "splash", "spuservice",
+		"tme_config", "tme_fw", "tme_seq_patch", "tz_ac_config", "tz_qti_config",
+		"uefi", "uefisecapp", "vm-bootsys"};
 	std::string parts;
 	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
 		if (DataManager::GetIntValue(std::string("tw_otap_") + kParts[i])) {

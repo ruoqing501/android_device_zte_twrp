@@ -424,14 +424,57 @@
 				<listitem name="dtbo"><data variable="tw_otap_dtbo"/></listitem>
 				<listitem name="vbmeta"><data variable="tw_otap_vbmeta"/></listitem>
 				<listitem name="vbmeta_system"><data variable="tw_otap_vbmeta_system"/></listitem>
-				<listitem name="vbmeta_vendor"><data variable="tw_otap_vbmeta_vendor"/></listitem>
 				<listitem name="system"><data variable="tw_otap_system"/></listitem>
 				<listitem name="system_ext"><data variable="tw_otap_system_ext"/></listitem>
 				<listitem name="product"><data variable="tw_otap_product"/></listitem>
 				<listitem name="vendor"><data variable="tw_otap_vendor"/></listitem>
-				<listitem name="vendor_dlkm"><data variable="tw_otap_vendor_dlkm"/></listitem>
 				<listitem name="odm"><data variable="tw_otap_odm"/></listitem>
+				<listitem name="vendor_dlkm"><data variable="tw_otap_vendor_dlkm"/></listitem>
 				<listitem name="system_dlkm"><data variable="tw_otap_system_dlkm"/></listitem>
+				<listitem name="modem"><data variable="tw_otap_modem"/></listitem>
+				<listitem name="bluetooth"><data variable="tw_otap_bluetooth"/></listitem>
+				<listitem name="dsp"><data variable="tw_otap_dsp"/></listitem>
+				<listitem name="tz"><data variable="tw_otap_tz"/></listitem>
+				<listitem name="hyp"><data variable="tw_otap_hyp"/></listitem>
+				<listitem name="xbl"><data variable="tw_otap_xbl"/></listitem>
+				<listitem name="xbl_config"><data variable="tw_otap_xbl_config"/></listitem>
+				<listitem name="xbl_ramdump"><data variable="tw_otap_xbl_ramdump"/></listitem>
+				<listitem name="xbl_ac_config"><data variable="tw_otap_xbl_ac_config"/></listitem>
+				<listitem name="abl"><data variable="tw_otap_abl"/></listitem>
+				<listitem name="aop"><data variable="tw_otap_aop"/></listitem>
+				<listitem name="aop_config"><data variable="tw_otap_aop_config"/></listitem>
+				<listitem name="cpucp"><data variable="tw_otap_cpucp"/></listitem>
+				<listitem name="cpucp_dtb"><data variable="tw_otap_cpucp_dtb"/></listitem>
+				<listitem name="dcp"><data variable="tw_otap_dcp"/></listitem>
+				<listitem name="devcfg"><data variable="tw_otap_devcfg"/></listitem>
+				<listitem name="featenabler"><data variable="tw_otap_featenabler"/></listitem>
+				<listitem name="hyp_ac_config"><data variable="tw_otap_hyp_ac_config"/></listitem>
+				<listitem name="imagefv"><data variable="tw_otap_imagefv"/></listitem>
+				<listitem name="keymaster"><data variable="tw_otap_keymaster"/></listitem>
+				<listitem name="multiimgoem"><data variable="tw_otap_multiimgoem"/></listitem>
+				<listitem name="multiimgqti"><data variable="tw_otap_multiimgqti"/></listitem>
+				<listitem name="pdp"><data variable="tw_otap_pdp"/></listitem>
+				<listitem name="pdp_cdb"><data variable="tw_otap_pdp_cdb"/></listitem>
+				<listitem name="pvmfw"><data variable="tw_otap_pvmfw"/></listitem>
+				<listitem name="pvmfw_signed"><data variable="tw_otap_pvmfw_signed"/></listitem>
+				<listitem name="qtvm_dtbo"><data variable="tw_otap_qtvm_dtbo"/></listitem>
+				<listitem name="qupfw"><data variable="tw_otap_qupfw"/></listitem>
+				<listitem name="qweslicstore"><data variable="tw_otap_qweslicstore"/></listitem>
+				<listitem name="secretkeeper"><data variable="tw_otap_secretkeeper"/></listitem>
+				<listitem name="shrm"><data variable="tw_otap_shrm"/></listitem>
+				<listitem name="soccp"><data variable="tw_otap_soccp"/></listitem>
+				<listitem name="soccp_dcd"><data variable="tw_otap_soccp_dcd"/></listitem>
+				<listitem name="soccp_debug"><data variable="tw_otap_soccp_debug"/></listitem>
+				<listitem name="splash"><data variable="tw_otap_splash"/></listitem>
+				<listitem name="spuservice"><data variable="tw_otap_spuservice"/></listitem>
+				<listitem name="tme_config"><data variable="tw_otap_tme_config"/></listitem>
+				<listitem name="tme_fw"><data variable="tw_otap_tme_fw"/></listitem>
+				<listitem name="tme_seq_patch"><data variable="tw_otap_tme_seq_patch"/></listitem>
+				<listitem name="tz_ac_config"><data variable="tw_otap_tz_ac_config"/></listitem>
+				<listitem name="tz_qti_config"><data variable="tw_otap_tz_qti_config"/></listitem>
+				<listitem name="uefi"><data variable="tw_otap_uefi"/></listitem>
+				<listitem name="uefisecapp"><data variable="tw_otap_uefisecapp"/></listitem>
+				<listitem name="vm-bootsys"><data variable="tw_otap_vm-bootsys"/></listitem>
 			</listbox>
 
 			<action>
@@ -498,7 +541,7 @@
 			</button>
 
 			<button style="main_button_half_height_full_width">
-				<placement x="%indent%" y="%row19a_y%"/>
+				<placement x="%indent%" y="%row20a_y%"/>
 				<text>开始刷入</text>
 				<actions>
 					<action function="set">tw_back=ota_flash</action>
