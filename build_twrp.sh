@@ -583,6 +583,26 @@ patch("skip non-language xml quietly",
     '\t\t\tLOGERR("Invalid language XML file \'%s\'\\n", language_entry.filename.c_str());',
     '\t\t\tLOGINFO("skip non-language XML \'%s\'\\n", language_entry.filename.c_str());')
 
+# 9o 导出日志页:加 rec 日志勾选(默认勾),recovery.log 改为可选
+patch("copylog page rec log option",
+    "bootable/recovery/gui/theme/common/portrait.xml",
+    '\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row6_y%"/>\n\t\t\t\t<text>{@include_kernel_log=Include Kernel Log}</text>\n\t\t\t\t<data variable="tw_include_kernel_log" value="1"/>\n\t\t\t</checkbox>',
+    '\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row6_y%"/>\n\t\t\t\t<text>{@include_kernel_log=Include Kernel Log}</text>\n\t\t\t\t<data variable="tw_include_kernel_log" value="1"/>\n\t\t\t</checkbox>\n\n\t\t\t<checkbox>\n\t\t\t\t<placement x="%indent%" y="%row8_y%"/>\n\t\t\t\t<text>rec 日志</text>\n\t\t\t\t<data variable="tw_include_rec_log" value="1"/>\n\t\t\t</checkbox>')
+patch("copylog rec log optional",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tdst = curr_storage + "/recovery.log";\n\t\tTWFunc::copy_file("/tmp/recovery.log", dst.c_str(), 0755);\n\t\ttw_set_default_metadata(dst.c_str());',
+    '\t\tint copy_rec_log = 1;\n\t\tDataManager::GetValue("tw_include_rec_log", copy_rec_log);\n\t\tif (copy_rec_log) {\n\t\t\tdst = curr_storage + "/recovery.log";\n\t\t\tTWFunc::copy_file("/tmp/recovery.log", dst.c_str(), 0755);\n\t\t\ttw_set_default_metadata(dst.c_str());\n\t\t}')
+patch("copylog complete msg only when rec log copied",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tsync();\n\t\tgui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));',
+    '\t\tsync();\n\t\tif (copy_rec_log)\n\t\t\tgui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));')
+
+# 9p 导出日志中文文案:"正在复制…"改"导出日志…"
+patch("copying_log zh text",
+    "bootable/recovery/gui/theme/extra-languages/languages/zh_CN.xml",
+    '<string name="copying_log" version="2">正在复制…</string>',
+    '<string name="copying_log" version="2">导出日志…</string>')
+
 # 10 安装页直接刷压缩包:按 magic 识别 zstd/7z 解压(幂等)
 def flash_unpack():
     p = Path("bootable/recovery/gui/action.cpp")
@@ -749,8 +769,19 @@ def otarip_impl():
 		operation_end(1);
 		return 0;
 	}
+	// 与主题 ota_parts 页的分区勾选列表保持一致;全不勾 = 提取全部
+	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
+		"vbmeta", "vbmeta_system", "vbmeta_vendor", "system", "system_ext",
+		"product", "vendor", "vendor_dlkm", "odm", "system_dlkm"};
 	std::string parts;
-	DataManager::GetValue("tw_ota_parts", parts);
+	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
+		if (DataManager::GetIntValue(std::string("tw_otap_") + kParts[i])) {
+			if (!parts.empty()) parts += ",";
+			parts += kParts[i];
+		}
+	}
+	if (parts.empty())
+		DataManager::GetValue("tw_ota_parts", parts);
 	std::string command = "otaextract.sh -n";
 	if (!parts.empty())
 		command += " -p \\"" + parts + "\\"";
