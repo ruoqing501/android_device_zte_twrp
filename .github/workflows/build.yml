@@ -547,7 +547,7 @@ jobs:
         patch("copying_log zh text",
             "bootable/recovery/gui/theme/extra-languages/languages/zh_CN.xml",
             '<string name="copying_log" version="2">正在复制…</string>',
-            '<string name="copying_log" version="2">导出日志</string>')
+            '<string name="copying_log" version="2">导出日志…</string>')
         PY
     - name: Patch updater env fixup (flash script env auto-correction)
       run: |
