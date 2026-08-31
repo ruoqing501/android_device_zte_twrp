@@ -1,5 +1,9 @@
+# Disabled in recovery: HAL registers ISecureElement/eSE1 which is not in the
+# VINTF manifest (only SIM1/SIM2 declared), so servicemanager rejects it and
+# the service aborts, causing an endless crash-restart loop every ~5s.
 service gto_secure_element_aidl_service /vendor/bin/hw/android.hardware.secure_element-service-aidl
     class hal
+    disabled
     user root
     group nfc root
     seclabel u:r:recovery:s0
