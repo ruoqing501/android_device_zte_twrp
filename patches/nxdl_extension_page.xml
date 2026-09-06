@@ -577,7 +577,7 @@
 
 			<text style="text_m">
 				<placement x="%indent%" y="%row4_y%"/>
-				<text>勾选的分区不做基线校验但仍写入;源被改过时自动尝试用另一槽作增量源</text>
+				<text>勾选的分区不做基线校验;源不对时先试另一槽,仍失败则不写入该分区</text>
 			</text>
 
 			<listbox style="options_listbox">

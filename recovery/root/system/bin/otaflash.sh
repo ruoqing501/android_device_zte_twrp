@@ -64,5 +64,13 @@ ota_apply $DRY ${SKIP:+--skip "$SKIP"} ${SKIPV:+--skip-verify "$SKIPV"} \
 RC=$?
 
 [ -n "$TMP" ] && rm -f "$TMP"
+if [ $RC -eq 3 ]; then
+	echo "警告:个别不影响引导的分区未写入(见上方日志),其余已完成"
+	exit 0
+fi
+if [ $RC -eq 4 ]; then
+	echo "错误:引导关键分区未写入,目标槽不可引导,请勿切换槽位"
+	exit 1
+fi
 [ $RC -eq 0 ] && [ -z "$DRY" ] && echo "刷入完成,切换到新槽位并重启后生效"
 exit $RC

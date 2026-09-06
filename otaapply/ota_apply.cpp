@@ -574,7 +574,7 @@ int main(int argc, char** argv) {
   LOG("ota_apply: 共 %d 个分区,块大小 %u", ma.partitions_size(), bs);
 
   std::vector<const chromeos_update_engine::PartitionUpdate*> parts;
-  std::vector<std::string> skipped;
+  std::vector<std::string> skipped, skipped_flash;
   uint64_t max_part_size = 0, total_size = 0;
   for (const auto& p : ma.partitions()) {
     const std::string& name = p.partition_name();
@@ -797,12 +797,21 @@ int main(int argc, char** argv) {
     if (p.has_new_partition_info() && !p.new_partition_info().hash().empty()) {
       uint8_t h[SHA256_DIGEST_LENGTH];
       lseek(ofd, 0, SEEK_SET);
-      if (!HashFdPrefix(ofd, new_size, h) ||
-          Hex(h, sizeof(h)) != Hex((const uint8_t*)p.new_partition_info().hash().data(),
-                                   p.new_partition_info().hash().size())) {
-        ERR("ota_apply: 分区 %s 新镜像哈希校验失败,未写入", name.c_str());
+      bool hash_ok = HashFdPrefix(ofd, new_size, h) &&
+          Hex(h, sizeof(h)) == Hex((const uint8_t*)p.new_partition_info().hash().data(),
+                                   p.new_partition_info().hash().size());
+      if (!hash_ok) {
         close(ofd);
         if (!getenv("OTA_APPLY_KEEP_STAGE")) unlink(stage.c_str());
+        if (skip_verify.count(name)) {
+          // 跳过校验的分区:活动槽与目标槽都没有官方源,bsdiff 构造不出正确
+          // 镜像。不写入该分区(目标槽保留旧内容),继续其余分区,最后统一汇报
+          ERR("ota_apply: 分区 %s 新镜像哈希校验失败,两个槽均无官方源,"
+              "跳过该分区写入(目标槽保留旧内容)", name.c_str());
+          skipped_flash.push_back(name);
+          continue;
+        }
+        ERR("ota_apply: 分区 %s 新镜像哈希校验失败,未写入", name.c_str());
         return 1;
       }
     }
@@ -856,6 +865,24 @@ int main(int argc, char** argv) {
     LOG("ota_apply: 进度 %" PRIu64 "%%", total_size ? done_size * 100 / total_size : 100);
   }
 
+  if (!skipped_flash.empty()) {
+    // recovery 不参与正常引导,缺了不影响启动;boot/vbmeta 等引导关键分区
+    // 未写入则目标槽不可引导。退出码:3 = 部分完成但可安全切槽,4 = 不可切槽
+    bool unsafe = false;
+    for (const auto& n : skipped_flash) {
+      ERR("ota_apply: 未写入分区: %s", n.c_str());
+      if (n != "recovery") unsafe = true;
+    }
+    if (unsafe) {
+      ERR("ota_apply: 含引导关键分区未写入,目标槽 _%s 不可引导,请勿切换槽位",
+          g_target.c_str());
+      close(fd);
+      return 4;
+    }
+    ERR("ota_apply: 上述分区未写入(均不影响正常引导),其余分区已完成");
+    close(fd);
+    return 3;
+  }
   if (g_target != g_active)
     LOG("ota_apply: 全部完成,已写入非活动槽位 _%s;切换槽位并重启后生效", g_target.c_str());
   else
