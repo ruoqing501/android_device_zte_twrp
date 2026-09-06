@@ -492,7 +492,7 @@
 			<template name="page"/>
 
 			<action>
-				<condition var1="tw_otaf_init" var2="0"/>
+				<condition var1="tw_otaf_init" op="!=" var2=""/>
 				<actions>
 					<action function="set">tw_otaf_set_active=1</action>
 					<action function="set">tw_otaf_init=1</action>
@@ -577,7 +577,7 @@
 
 			<text style="text_m">
 				<placement x="%indent%" y="%row4_y%"/>
-				<text>勾选的分区不做基线校验但仍写入;仅全量替换的分区安全</text>
+				<text>勾选的分区不做基线校验但仍写入;源被改过时自动尝试用另一槽作增量源</text>
 			</text>
 
 			<listbox style="options_listbox">
@@ -589,6 +589,7 @@
 				<listitem name="vendor_boot"><data variable="tw_otaf_skipv_vendor_boot"/></listitem>
 				<listitem name="vbmeta"><data variable="tw_otaf_skipv_vbmeta"/></listitem>
 				<listitem name="vbmeta_system"><data variable="tw_otaf_skipv_vbmeta_system"/></listitem>
+				<listitem name="abl"><data variable="tw_otaf_skipv_abl"/></listitem>
 			</listbox>
 
 			<action>

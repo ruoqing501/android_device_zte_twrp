@@ -548,6 +548,11 @@ jobs:
             "bootable/recovery/gui/theme/extra-languages/languages/zh_CN.xml",
             '<string name="copying_log" version="2">正在复制…</string>',
             '<string name="copying_log" version="2">导出日志…</string>')
+        # 勾选列表变量未设置时 "" != "0" 误判为选中,与构造时 GetIntValue 语义统一(未设置 = 不勾)
+        patch("listbox checklist unset means unchecked",
+            "bootable/recovery/gui/listbox.cpp",
+            '\t\t\t\tstd::string val;\n\t\t\t\tDataManager::GetValue(item.variableName, val);\n\t\t\t\titem.selected = (val != "0");',
+            '\t\t\t\titem.selected = (DataManager::GetIntValue(item.variableName) != 0);\n\t\t\t\tmUpdate = 1;')
         PY
     - name: Patch updater env fixup (flash script env auto-correction)
       run: |
@@ -922,7 +927,7 @@ jobs:
         	}
         	// 与主题 ota_flash_skipv 页的分区列表保持一致
         	static const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",
-        		"vbmeta", "vbmeta_system"};
+        		"vbmeta", "vbmeta_system", "abl"};
         	std::string skipv;
         	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
         		if (DataManager::GetIntValue(std::string("tw_otaf_skipv_") + kParts[i])) {

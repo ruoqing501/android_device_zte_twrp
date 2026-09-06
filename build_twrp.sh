@@ -603,6 +603,14 @@ patch("copying_log zh text",
     '<string name="copying_log" version="2">正在复制…</string>',
     '<string name="copying_log" version="2">导出日志…</string>')
 
+# 9q 修复勾选列表(listbox)默认全勾:变量未设置时 NotifyVarChange 里
+#    val="" 而 "" != "0" 为真,被误判为选中;与构造时及读取处的
+#    GetIntValue 语义统一(未设置 = 不勾)。影响跳过验证/指定分区两个勾选页
+patch("listbox checklist unset means unchecked",
+    "bootable/recovery/gui/listbox.cpp",
+    '\t\t\t\tstd::string val;\n\t\t\t\tDataManager::GetValue(item.variableName, val);\n\t\t\t\titem.selected = (val != "0");',
+    '\t\t\t\titem.selected = (DataManager::GetIntValue(item.variableName) != 0);\n\t\t\t\tmUpdate = 1;')
+
 # 10 安装页直接刷压缩包:按 magic 识别 zstd/7z 解压(幂等)
 def flash_unpack():
     p = Path("bootable/recovery/gui/action.cpp")
@@ -875,7 +883,7 @@ def otaflash_impl():
 	}
 	// 与主题 ota_flash_skipv 页的分区列表保持一致
 	static const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",
-		"vbmeta", "vbmeta_system"};
+		"vbmeta", "vbmeta_system", "abl"};
 	std::string skipv;
 	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
 		if (DataManager::GetIntValue(std::string("tw_otaf_skipv_") + kParts[i])) {
@@ -932,6 +940,12 @@ int GUIAction::otaflashcheck(std::string arg)
 """ + anchor, 1))
 
 otaflash_impl()
+
+# 旧树迁移:otaflash 跳过验证列表补 abl(新树由上面的 impl 直接生成含 abl 版,自动 skip)
+patch("otaflash skipv add abl",
+    "bootable/recovery/gui/action.cpp",
+    '\tstatic const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",\n\t\t"vbmeta", "vbmeta_system"};',
+    '\tstatic const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",\n\t\t"vbmeta", "vbmeta_system", "abl"};')
 
 # 17 ota_apply 依赖的静态库可见性放开(libbspatch/libxz 默认仅 update_engine 等可用)
 patch("libbspatch visibility",

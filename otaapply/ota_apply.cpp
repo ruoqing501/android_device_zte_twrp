@@ -643,7 +643,35 @@ int main(int argc, char** argv) {
                                p.old_partition_info().hash().size());
     auto src_cands = SourceCandidates(name);
     if (skipv) {
-      if (!src_cands.empty()) src_dev[i] = src_cands.front();
+      // 跳过校验但仍写入:bsdiff/SOURCE_COPY 的结果取决于源内容,尽量挑内容
+      // 匹配官方源版本的副本当源——活动槽被改过(TWRP、--disable-verity 等)
+      // 时,目标槽往往还是官方旧版;两个槽都改过才退回活动槽,由写入前的
+      // 新镜像哈希校验兜底中止
+      for (const auto& c : src_cands) {
+        int cfd = open(c.c_str(), O_RDONLY);
+        if (cfd < 0) continue;
+        uint8_t h[SHA256_DIGEST_LENGTH];
+        bool ok = HashFdPrefix(cfd, src_size, h);
+        close(cfd);
+        if (ok && Hex(h, sizeof(h)) == want_old) {
+          src_dev[i] = c;
+          break;
+        }
+      }
+      if (src_dev[i].empty() && !tgt_dev[i].empty()) {
+        int tfd = open(tgt_dev[i].c_str(), O_RDONLY);
+        if (tfd >= 0) {
+          uint8_t h[SHA256_DIGEST_LENGTH];
+          bool ok = HashFdPrefix(tfd, src_size, h);
+          close(tfd);
+          if (ok && Hex(h, sizeof(h)) == want_old) {
+            src_dev[i] = tgt_dev[i];
+            LOG("ota_apply: 分区 %s 活动槽源已修改,改用目标槽 _%s 的副本作增量源",
+                name.c_str(), g_target.c_str());
+          }
+        }
+      }
+      if (src_dev[i].empty() && !src_cands.empty()) src_dev[i] = src_cands.front();
       LOG("ota_apply: 分区 %s 按设置跳过基线校验", name.c_str());
       continue;
     }
