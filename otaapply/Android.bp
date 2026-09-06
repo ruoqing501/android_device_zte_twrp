@@ -3,6 +3,7 @@ cc_binary {
     srcs: [
         "ota_apply.cpp",
         "update_metadata.proto",
+        "lz4diff.proto",
     ],
     proto: {
         type: "lite",
@@ -26,6 +27,7 @@ cc_binary {
         "libbspatch",
         "libbrotli",
         "libbz",
+        "liblz4",
         "libverity_tree",
         "libxz",
     ],

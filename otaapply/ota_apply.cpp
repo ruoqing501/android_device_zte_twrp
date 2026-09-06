@@ -27,9 +27,12 @@
 #include <fs_mgr_dm_linear.h>
 #include <liblp/liblp.h>
 #include <xz.h>
+#include <lz4.h>
+#include <lz4hc.h>
 
 #include "bsdiff/bspatch.h"
 #include "update_metadata.pb.h"
+#include "lz4diff.pb.h"
 
 using chromeos_update_engine::DeltaArchiveManifest;
 using chromeos_update_engine::Extent;
@@ -175,6 +178,220 @@ static bool ReadPayloadBlob(int payload_fd, uint64_t data_base,
   return true;
 }
 
+// ---- LZ4DIFF_BSDIFF:EROFS 压缩分区的 lz4 差分 ----
+// 语义移植自 system/update_engine/lz4diff/lz4patch.cc:源/目标是按块 lz4
+// 压缩的文件系统镜像,差分在解压域做(bsdiff),再把结果按 dst_info 逐块
+// 重新压缩写回;postfix_bspatch 用于修正重压缩与官方 mkfs.erofs 输出的差异。
+
+static bool Lz4TryDecompress(
+    const uint8_t* data, size_t size,
+    const RepeatedPtrField<chromeos_update_engine::CompressedBlockInfo>& blocks,
+    bool zero_padding, std::vector<uint8_t>* out, const std::string& part) {
+  if (blocks.empty()) return false;
+  uint64_t expect_uoff = 0, ctotal = 0, utotal = 0;
+  for (const auto& b : blocks) {
+    if (b.uncompressed_offset() != expect_uoff) {
+      ERR("分区 %s lz4diff 块信息不连续", part.c_str());
+      return false;
+    }
+    expect_uoff += b.uncompressed_length();
+    utotal += b.uncompressed_length();
+    ctotal += b.compressed_length();
+  }
+  if (size != ctotal) {
+    ERR("分区 %s lz4diff 源数据长度不符: 需要 %" PRIu64 " 实际 %zu", part.c_str(),
+        ctotal, size);
+    return false;
+  }
+  out->resize(utotal);
+  uint64_t coff = 0;
+  uint8_t* op = out->data();
+  for (const auto& b : blocks) {
+    const uint8_t* cluster = data + coff;
+    uint64_t clen = b.compressed_length(), ulen = b.uncompressed_length();
+    if (clen == ulen) {  // 未压缩块
+      memcpy(op, cluster, ulen);
+    } else if (clen < ulen) {
+      uint64_t margin = 0;
+      if (zero_padding) {
+        while (margin < std::min<uint64_t>(4096, clen) && cluster[margin] == 0) margin++;
+      }
+      int r = LZ4_decompress_safe_partial(reinterpret_cast<const char*>(cluster + margin),
+                                          reinterpret_cast<char*>(op), (int)(clen - margin),
+                                          (int)ulen, (int)ulen);
+      if (r < 0 || (uint64_t)r != ulen) {
+        ERR("分区 %s lz4 解压失败: %d", part.c_str(), r);
+        return false;
+      }
+    } else {
+      ERR("分区 %s lz4diff 块长度异常(压缩后大于原始)", part.c_str());
+      return false;
+    }
+    op += ulen;
+    coff += clen;
+  }
+  return true;
+}
+
+static bool Lz4TryCompress(const std::vector<uint8_t>& blob,
+                           const chromeos_update_engine::CompressionInfo& info,
+                           ExtentWriter& writer, const std::string& part) {
+  const auto& blocks = info.block_info();
+  uint64_t expect_uoff = 0, utotal = 0;
+  for (const auto& b : blocks) {
+    if (b.uncompressed_offset() != expect_uoff) {
+      ERR("分区 %s lz4diff 目标块信息不连续", part.c_str());
+      return false;
+    }
+    expect_uoff += b.uncompressed_length();
+    utotal += b.uncompressed_length();
+  }
+  if (utotal > blob.size()) {
+    ERR("分区 %s lz4diff 解压后长度不足: %" PRIu64 " > %zu", part.c_str(), utotal,
+        blob.size());
+    return false;
+  }
+
+  LZ4_streamHC_t* hc = LZ4_createStreamHC();
+  if (!hc) return false;
+
+  // 压缩输出按块回调(每块恰好 compressed_length 字节),带 postfix 修正
+  size_t blk_idx = 0;
+  bool ok = true;
+  auto emit = [&](const uint8_t* d, size_t n) -> bool {
+    if (blk_idx < (size_t)blocks.size()) {
+      const auto& bi = blocks.Get(blk_idx++);
+      if (n != (size_t)bi.compressed_length()) return false;
+      if (!bi.postfix_bspatch().empty()) {
+        if (!bi.sha256_hash().empty()) {
+          uint8_t h[SHA256_DIGEST_LENGTH];
+          SHA256(d, n, h);
+          if (Hex(h, sizeof(h)) !=
+              Hex(reinterpret_cast<const uint8_t*>(bi.sha256_hash().data()),
+                  bi.sha256_hash().size())) {
+            ERR("分区 %s 第 %zu 块重压缩结果与官方不一致且无 postfix 匹配(lz4 版本差异?)",
+                part.c_str(), blk_idx - 1);
+            return false;
+          }
+        }
+        std::vector<uint8_t> fixed;
+        int rc = bsdiff::bspatch(
+            d, n, reinterpret_cast<const uint8_t*>(bi.postfix_bspatch().data()),
+            bi.postfix_bspatch().size(),
+            [&fixed](const uint8_t* data, size_t size) -> size_t {
+              fixed.insert(fixed.end(), data, data + size);
+              return size;
+            });
+        if (rc != 0) {
+          ERR("分区 %s 第 %zu 块 postfix 修正失败: rc=%d", part.c_str(), blk_idx - 1, rc);
+          return false;
+        }
+        return writer.Write(fixed.data(), fixed.size());
+      }
+    }
+    return writer.Write(d, n);
+  };
+
+  std::vector<uint8_t> buf;
+  for (const auto& b : blocks) {
+    const char* ublock = reinterpret_cast<const char*>(blob.data()) + b.uncompressed_offset();
+    uint64_t clen = b.compressed_length(), ulen = b.uncompressed_length();
+    if (clen >= ulen) {  // 未压缩块原样写
+      if (clen != ulen || !emit(reinterpret_cast<const uint8_t*>(ublock), ulen)) {
+        ok = false;
+        break;
+      }
+      continue;
+    }
+    buf.resize(clen);
+    // 与 update_engine 一致:故意传剩余全部长度,让压缩器可以用后面的数据收尾
+    // (避免为凑结尾插入字面量而改变输出);int 截断只影响 >2GB 的极端情况
+    int src_size = (int)std::min<uint64_t>(blob.size() - b.uncompressed_offset(), INT32_MAX);
+    int ret = 0;
+    switch (info.algo().type()) {
+      case chromeos_update_engine::CompressionAlgorithm::LZ4HC:
+        ret = LZ4_compress_HC_destSize(hc, ublock, reinterpret_cast<char*>(buf.data()),
+                                       &src_size, (int)clen, info.algo().level());
+        break;
+      case chromeos_update_engine::CompressionAlgorithm::LZ4:
+        ret = LZ4_compress_destSize(ublock, reinterpret_cast<char*>(buf.data()),
+                                    &src_size, (int)clen);
+        break;
+      default:
+        ERR("分区 %s 未知 lz4diff 压缩算法 %d", part.c_str(), (int)info.algo().type());
+        break;
+    }
+    if (ret <= 0 || (uint64_t)ret > clen) {
+      ERR("分区 %s lz4 重压缩失败: %d", part.c_str(), ret);
+      ok = false;
+      break;
+    }
+    if ((uint64_t)ret < clen) {
+      if (info.zero_padding_enabled()) {
+        memmove(buf.data() + (clen - ret), buf.data(), ret);
+        memset(buf.data(), 0, clen - ret);
+      } else {
+        memset(buf.data() + ret, 0, clen - ret);
+      }
+    }
+    if (!emit(buf.data(), clen)) {
+      ok = false;
+      break;
+    }
+  }
+  LZ4_freeStreamHC(hc);
+  // 尾部未被块信息覆盖的数据原样透传(与上游一致;正常为 0 字节)
+  if (ok && utotal < blob.size() && !emit(blob.data() + utotal, blob.size() - utotal))
+    ok = false;
+  return ok;
+}
+
+static bool Lz4diffBsdiff(const std::vector<uint8_t>& src_raw,
+                          const std::vector<uint8_t>& patch, ExtentWriter& writer,
+                          const std::string& part) {
+  // 布局:magic(7) version(4,BE) pb_size(4,BE) [1 字节填充] pb_header inner_patch
+  if (patch.size() < 16 || memcmp(patch.data(), "LZ4DIFF", 7)) {
+    ERR("分区 %s 不是有效的 lz4diff 补丁", part.c_str());
+    return false;
+  }
+  uint32_t version = 0, pb_size = 0;
+  for (int i = 0; i < 4; i++) version = (version << 8) | patch[7 + i];
+  for (int i = 0; i < 4; i++) pb_size = (pb_size << 8) | patch[11 + i];
+  if (version != 1 || (uint64_t)16 + pb_size > patch.size()) {
+    ERR("分区 %s lz4diff 版本/头长度异常", part.c_str());
+    return false;
+  }
+  chromeos_update_engine::Lz4diffHeader hdr;
+  if (!hdr.ParseFromArray(patch.data() + 16, pb_size)) {
+    ERR("分区 %s lz4diff 头解析失败", part.c_str());
+    return false;
+  }
+  if (hdr.inner_type() != chromeos_update_engine::BSDIFF) {
+    ERR("分区 %s lz4diff 内层为 PUFFDIFF,暂不支持", part.c_str());
+    return false;
+  }
+  std::vector<uint8_t> src_dec;
+  if (!Lz4TryDecompress(src_raw.data(), src_raw.size(), hdr.src_info().block_info(),
+                        hdr.src_info().zero_padding_enabled(), &src_dec, part))
+    return false;
+  std::vector<uint8_t> dst_dec;
+  uint64_t dst_size = 0;
+  for (const auto& b : hdr.dst_info().block_info()) dst_size += b.uncompressed_length();
+  dst_dec.reserve(dst_size);
+  const uint8_t* inner = patch.data() + 16 + pb_size;
+  size_t inner_len = patch.size() - 16 - pb_size;
+  int rc = bsdiff::bspatch(src_dec.data(), src_dec.size(), inner, inner_len,
+                           [&dst_dec](const uint8_t* d, size_t n) -> size_t {
+                             dst_dec.insert(dst_dec.end(), d, d + n);
+                             return n;
+                           });
+  if (rc != 0) {
+    ERR("分区 %s lz4diff 内层 bsdiff 失败: rc=%d", part.c_str(), rc);
+    return false;
+  }
+  return Lz4TryCompress(dst_dec, hdr.dst_info(), writer, part);
+}
+
 static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_base,
                     int src_fd, int out_fd, uint32_t bs, const std::string& part) {
   ExtentWriter writer(out_fd, op.dst_extents(), bs);
@@ -271,6 +488,22 @@ static bool ApplyOp(const InstallOperation& op, int payload_fd, uint64_t data_ba
                                });
       if (rc != 0 || writer.Written() != writer.Total()) {
         ERR("分区 %s bsdiff 应用失败: rc=%d 写入 %" PRIu64 "/%" PRIu64, part.c_str(), rc,
+            writer.Written(), writer.Total());
+        return false;
+      }
+      return true;
+    }
+    case chromeos_update_engine::InstallOperation_Type_LZ4DIFF_BSDIFF: {
+      ExtentReader reader(src_fd, op.src_extents(), bs);
+      std::vector<uint8_t> src_raw(reader.Total());
+      if (!reader.Read(src_raw.data(), src_raw.size())) return false;
+      std::vector<uint8_t> patch(op.data_length());
+      if (!ReadPayloadBlob(payload_fd, data_base, op.data_offset(), op.data_length(),
+                           patch.data()))
+        return false;
+      if (!Lz4diffBsdiff(src_raw, patch, writer, part)) return false;
+      if (writer.Written() != writer.Total()) {
+        ERR("分区 %s lz4diff 输出长度不符: %" PRIu64 " != %" PRIu64, part.c_str(),
             writer.Written(), writer.Total());
         return false;
       }
@@ -604,6 +837,7 @@ int main(int argc, char** argv) {
       g_active.empty() ? "?" : g_active.c_str());
   std::vector<std::string> src_dev(parts.size()), tgt_dev(parts.size());
   std::vector<bool> already_done(parts.size(), false);
+  std::set<std::string> skipv_nosrc;  // 跳过校验且找不到官方源(构造必失败)的分区
   bool verify_ok = true;
   for (size_t i = 0; i < parts.size(); i++) {
     const auto& p = *parts[i];
@@ -645,8 +879,9 @@ int main(int argc, char** argv) {
     if (skipv) {
       // 跳过校验但仍写入:bsdiff/SOURCE_COPY 的结果取决于源内容,尽量挑内容
       // 匹配官方源版本的副本当源——活动槽被改过(TWRP、--disable-verity 等)
-      // 时,目标槽往往还是官方旧版;两个槽都改过才退回活动槽,由写入前的
-      // 新镜像哈希校验兜底中止
+      // 时,目标槽往往还是官方旧版;两个槽都配不上时,依赖源的操作必然构造
+      // 失败(写入时跳过该分区),记录下来以便提前处理关联分区
+      bool matched = false;
       for (const auto& c : src_cands) {
         int cfd = open(c.c_str(), O_RDONLY);
         if (cfd < 0) continue;
@@ -655,10 +890,11 @@ int main(int argc, char** argv) {
         close(cfd);
         if (ok && Hex(h, sizeof(h)) == want_old) {
           src_dev[i] = c;
+          matched = true;
           break;
         }
       }
-      if (src_dev[i].empty() && !tgt_dev[i].empty()) {
+      if (!matched && !tgt_dev[i].empty()) {
         int tfd = open(tgt_dev[i].c_str(), O_RDONLY);
         if (tfd >= 0) {
           uint8_t h[SHA256_DIGEST_LENGTH];
@@ -666,12 +902,23 @@ int main(int argc, char** argv) {
           close(tfd);
           if (ok && Hex(h, sizeof(h)) == want_old) {
             src_dev[i] = tgt_dev[i];
+            matched = true;
             LOG("ota_apply: 分区 %s 活动槽源已修改,改用目标槽 _%s 的副本作增量源",
                 name.c_str(), g_target.c_str());
           }
         }
       }
-      if (src_dev[i].empty() && !src_cands.empty()) src_dev[i] = src_cands.front();
+      if (!matched) {
+        if (!src_cands.empty()) src_dev[i] = src_cands.front();
+        for (const auto& op : p.operations()) {
+          if (op.type() == chromeos_update_engine::InstallOperation_Type_SOURCE_COPY ||
+              op.type() == chromeos_update_engine::InstallOperation_Type_BROTLI_BSDIFF ||
+              op.type() == chromeos_update_engine::InstallOperation_Type_LZ4DIFF_BSDIFF) {
+            skipv_nosrc.insert(name);
+            break;
+          }
+        }
+      }
       LOG("ota_apply: 分区 %s 按设置跳过基线校验", name.c_str());
       continue;
     }
@@ -699,6 +946,25 @@ int main(int argc, char** argv) {
     return 1;
   }
   LOG("ota_apply: 基线校验通过");
+
+  // recovery 保留旧版时 vendor_boot 必须一并保留:recovery 的 AVB 验证链挂在
+  // vendor_boot 上,旧 rec 配新 vendor_boot 会在进 recovery 时卡 AVB 验证。
+  // 必须在刷写开始前处理(分区顺序不定,vendor_boot 可能先刷)
+  if (skipv_nosrc.count("recovery") || skip_flash.count("recovery")) {
+    for (size_t i = 0; i < parts.size(); i++) {
+      if (parts[i]->partition_name() != "vendor_boot") continue;
+      if (skip_flash.count("vendor_boot")) break;
+      if (already_done[i]) {
+        ERR("ota_apply: 警告: recovery 将保留旧版,但目标槽 vendor_boot 已是新版本,"
+            "进 recovery 可能卡 AVB 验证");
+        break;
+      }
+      LOG("ota_apply: recovery 将保留旧版,为保持 AVB 链一致,vendor_boot 一并跳过");
+      skip_flash.insert("vendor_boot");
+      total_size -= parts[i]->new_partition_info().size();
+      break;
+    }
+  }
   if (dry_run) {
     for (size_t i = 0; i < parts.size(); i++) {
       const auto& name = parts[i]->partition_name();
@@ -784,6 +1050,14 @@ int main(int argc, char** argv) {
     if (!ok) {
       close(ofd);
       unlink(stage.c_str());
+      if (skip_verify.count(name)) {
+        // 跳过校验的分区:源内容不符导致构造失败(bsdiff 中途即可能报错,
+        // 不一定能走到哈希校验),跳过该分区写入,与其余跳过统一汇报
+        ERR("ota_apply: 分区 %s 构造失败(源内容不符),跳过该分区写入(目标槽保留旧内容)",
+            name.c_str());
+        skipped_flash.push_back(name);
+        continue;
+      }
       return 1;
     }
 

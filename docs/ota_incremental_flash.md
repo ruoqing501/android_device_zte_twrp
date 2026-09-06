@@ -56,6 +56,13 @@ abl 七项,默认全部不勾(= 与官方完全一致,全部校验、全部刷�
   - 跳过包含 boot/vbmeta 等引导关键分区:整体按失败处理,不切槽,
     目标槽不可引导,请勿手动切过去。
 
+  **recovery 与 vendor_boot 联动**:recovery 的 AVB 验证链挂在 vendor_boot
+  上,旧 recovery 配新 vendor_boot 会在进 recovery 时卡 AVB 验证。所以
+  recovery 因无官方源被跳过(或你手动跳过刷入它)时,vendor_boot 会自动
+  一并保留旧版。注意这意味着目标槽的厂商内核模块/DTB 不更新,只适合小版本
+  增量;跨内核大版本升级请先恢复官方分区再刷。若续刷时目标槽 vendor_boot
+  已是新版而 recovery 保留旧版,会打印 AVB 警告。
+
 > 命令行仍支持 `--skip-flash`(照常校验但不写入)和 `--skip`(两者兼有),
 > 界面上不再提供。
 
@@ -186,8 +193,9 @@ bootctrl 切槽(可勾选关闭)。
 | `REPLACE_XZ` | xz-embedded 流式解码(`xz_crc32_init` 必须先调) |
 | `ZERO` / `DISCARD` | 暂存文件是稀疏文件,未写区域天然为 0 |
 | `BROTLI_BSDIFF` | 数据是 **BSDF2 格式 bsdiff 补丁**(内部流自带 brotli 压缩),直接交 `libbspatch`;**不要**整体 brotli 解压 |
+| `LZ4DIFF_BSDIFF` | EROFS 压缩分区的 lz4 差分:按块解压源→解压域 bsdiff→按 `dst_info` 逐块重压缩写回(含 postfix_bspatch 修正 lz4 版本差异);语义移植自 `system/update_engine/lz4diff/lz4patch.cc` |
 
-遇到其他类型(`PUFFDIFF`、`LZ4DIFF_*` 等)会报错中止,不写任何数据。
+遇到其他类型(`PUFFDIFF`、`LZ4DIFF_PUFFDIFF`、`ZUCCHINI` 等)会报错中止,不写任何数据。
 
 ### 2.5 已验证的语义要点(踩过的坑)
 
@@ -292,7 +300,9 @@ su
 
 ### 5.4 已知限制
 
-- 不支持含 `PUFFDIFF` / `LZ4DIFF_*` 操作的包(遇到会明确报错)。
+- 不支持含 `PUFFDIFF` / `LZ4DIFF_PUFFDIFF` / `ZUCCHINI` 操作的包(遇到会明确报错)。
+- `LZ4DIFF_BSDIFF` 需要把源/目标分区的解压后内容整体放进内存(大分区可能
+  需要数 GB 内存,本机内存足够)。
 - 不支持 FEC(`fec_extent` 非空时报错;当前中兴包只有 hash tree)。
 - 全量包(无 `old_partition_info`)理论上可刷但未验证。
 - 暂存方案需要内部存储空间 ≥ 最大分区;想刷大包需先腾空间。
