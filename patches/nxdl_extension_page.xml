@@ -583,13 +583,64 @@
 			<listbox style="options_listbox">
 				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%listbox_settings_height%"/>
 				<icon selected="checkbox_true" unselected="checkbox_false"/>
-				<listitem name="recovery"><data variable="tw_otaf_skipv_recovery"/></listitem>
 				<listitem name="boot"><data variable="tw_otaf_skipv_boot"/></listitem>
 				<listitem name="init_boot"><data variable="tw_otaf_skipv_init_boot"/></listitem>
 				<listitem name="vendor_boot"><data variable="tw_otaf_skipv_vendor_boot"/></listitem>
+				<listitem name="recovery"><data variable="tw_otaf_skipv_recovery"/></listitem>
+				<listitem name="dtbo"><data variable="tw_otaf_skipv_dtbo"/></listitem>
 				<listitem name="vbmeta"><data variable="tw_otaf_skipv_vbmeta"/></listitem>
 				<listitem name="vbmeta_system"><data variable="tw_otaf_skipv_vbmeta_system"/></listitem>
+				<listitem name="system"><data variable="tw_otaf_skipv_system"/></listitem>
+				<listitem name="system_ext"><data variable="tw_otaf_skipv_system_ext"/></listitem>
+				<listitem name="product"><data variable="tw_otaf_skipv_product"/></listitem>
+				<listitem name="vendor"><data variable="tw_otaf_skipv_vendor"/></listitem>
+				<listitem name="odm"><data variable="tw_otaf_skipv_odm"/></listitem>
+				<listitem name="vendor_dlkm"><data variable="tw_otaf_skipv_vendor_dlkm"/></listitem>
+				<listitem name="system_dlkm"><data variable="tw_otaf_skipv_system_dlkm"/></listitem>
+				<listitem name="modem"><data variable="tw_otaf_skipv_modem"/></listitem>
+				<listitem name="bluetooth"><data variable="tw_otaf_skipv_bluetooth"/></listitem>
+				<listitem name="dsp"><data variable="tw_otaf_skipv_dsp"/></listitem>
+				<listitem name="tz"><data variable="tw_otaf_skipv_tz"/></listitem>
+				<listitem name="hyp"><data variable="tw_otaf_skipv_hyp"/></listitem>
+				<listitem name="xbl"><data variable="tw_otaf_skipv_xbl"/></listitem>
+				<listitem name="xbl_config"><data variable="tw_otaf_skipv_xbl_config"/></listitem>
+				<listitem name="xbl_ramdump"><data variable="tw_otaf_skipv_xbl_ramdump"/></listitem>
+				<listitem name="xbl_ac_config"><data variable="tw_otaf_skipv_xbl_ac_config"/></listitem>
 				<listitem name="abl"><data variable="tw_otaf_skipv_abl"/></listitem>
+				<listitem name="aop"><data variable="tw_otaf_skipv_aop"/></listitem>
+				<listitem name="aop_config"><data variable="tw_otaf_skipv_aop_config"/></listitem>
+				<listitem name="cpucp"><data variable="tw_otaf_skipv_cpucp"/></listitem>
+				<listitem name="cpucp_dtb"><data variable="tw_otaf_skipv_cpucp_dtb"/></listitem>
+				<listitem name="dcp"><data variable="tw_otaf_skipv_dcp"/></listitem>
+				<listitem name="devcfg"><data variable="tw_otaf_skipv_devcfg"/></listitem>
+				<listitem name="featenabler"><data variable="tw_otaf_skipv_featenabler"/></listitem>
+				<listitem name="hyp_ac_config"><data variable="tw_otaf_skipv_hyp_ac_config"/></listitem>
+				<listitem name="imagefv"><data variable="tw_otaf_skipv_imagefv"/></listitem>
+				<listitem name="keymaster"><data variable="tw_otaf_skipv_keymaster"/></listitem>
+				<listitem name="multiimgoem"><data variable="tw_otaf_skipv_multiimgoem"/></listitem>
+				<listitem name="multiimgqti"><data variable="tw_otaf_skipv_multiimgqti"/></listitem>
+				<listitem name="pdp"><data variable="tw_otaf_skipv_pdp"/></listitem>
+				<listitem name="pdp_cdb"><data variable="tw_otaf_skipv_pdp_cdb"/></listitem>
+				<listitem name="pvmfw"><data variable="tw_otaf_skipv_pvmfw"/></listitem>
+				<listitem name="pvmfw_signed"><data variable="tw_otaf_skipv_pvmfw_signed"/></listitem>
+				<listitem name="qtvm_dtbo"><data variable="tw_otaf_skipv_qtvm_dtbo"/></listitem>
+				<listitem name="qupfw"><data variable="tw_otaf_skipv_qupfw"/></listitem>
+				<listitem name="qweslicstore"><data variable="tw_otaf_skipv_qweslicstore"/></listitem>
+				<listitem name="secretkeeper"><data variable="tw_otaf_skipv_secretkeeper"/></listitem>
+				<listitem name="shrm"><data variable="tw_otaf_skipv_shrm"/></listitem>
+				<listitem name="soccp"><data variable="tw_otaf_skipv_soccp"/></listitem>
+				<listitem name="soccp_dcd"><data variable="tw_otaf_skipv_soccp_dcd"/></listitem>
+				<listitem name="soccp_debug"><data variable="tw_otaf_skipv_soccp_debug"/></listitem>
+				<listitem name="splash"><data variable="tw_otaf_skipv_splash"/></listitem>
+				<listitem name="spuservice"><data variable="tw_otaf_skipv_spuservice"/></listitem>
+				<listitem name="tme_config"><data variable="tw_otaf_skipv_tme_config"/></listitem>
+				<listitem name="tme_fw"><data variable="tw_otaf_skipv_tme_fw"/></listitem>
+				<listitem name="tme_seq_patch"><data variable="tw_otaf_skipv_tme_seq_patch"/></listitem>
+				<listitem name="tz_ac_config"><data variable="tw_otaf_skipv_tz_ac_config"/></listitem>
+				<listitem name="tz_qti_config"><data variable="tw_otaf_skipv_tz_qti_config"/></listitem>
+				<listitem name="uefi"><data variable="tw_otaf_skipv_uefi"/></listitem>
+				<listitem name="uefisecapp"><data variable="tw_otaf_skipv_uefisecapp"/></listitem>
+				<listitem name="vm-bootsys"><data variable="tw_otaf_skipv_vm-bootsys"/></listitem>
 			</listbox>
 
 			<action>

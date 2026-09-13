@@ -882,8 +882,18 @@ def otaflash_impl():
 		return 0;
 	}
 	// 与主题 ota_flash_skipv 页的分区列表保持一致
-	static const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",
-		"vbmeta", "vbmeta_system", "abl"};
+	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
+		"vbmeta", "vbmeta_system", "system", "system_ext", "product",
+		"vendor", "odm", "vendor_dlkm", "system_dlkm", "modem",
+		"bluetooth", "dsp", "tz", "hyp", "xbl",
+		"xbl_config", "xbl_ramdump", "xbl_ac_config", "abl", "aop",
+		"aop_config", "cpucp", "cpucp_dtb", "dcp", "devcfg",
+		"featenabler", "hyp_ac_config", "imagefv", "keymaster", "multiimgoem",
+		"multiimgqti", "pdp", "pdp_cdb", "pvmfw", "pvmfw_signed",
+		"qtvm_dtbo", "qupfw", "qweslicstore", "secretkeeper", "shrm",
+		"soccp", "soccp_dcd", "soccp_debug", "splash", "spuservice",
+		"tme_config", "tme_fw", "tme_seq_patch", "tz_ac_config", "tz_qti_config",
+		"uefi", "uefisecapp", "vm-bootsys"};
 	std::string skipv;
 	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
 		if (DataManager::GetIntValue(std::string("tw_otaf_skipv_") + kParts[i])) {
@@ -941,11 +951,35 @@ int GUIAction::otaflashcheck(std::string arg)
 
 otaflash_impl()
 
-# 旧树迁移:otaflash 跳过验证列表补 abl(新树由上面的 impl 直接生成含 abl 版,自动 skip)
-patch("otaflash skipv add abl",
-    "bootable/recovery/gui/action.cpp",
-    '\tstatic const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",\n\t\t"vbmeta", "vbmeta_system"};',
-    '\tstatic const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",\n\t\t"vbmeta", "vbmeta_system", "abl"};')
+# 旧树迁移:otaflash 跳过验证列表扩为与 ota_parts 相同的全部 58 个分区
+# (新树由上面的 impl 直接生成全量版;旧树替换旧的 6/7 项列表,两种历史形态都认)
+def otaflash_skipv_all_parts():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    new = ('\tstatic const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",\n'
+        '\t\t"vbmeta", "vbmeta_system", "system", "system_ext", "product",\n'
+        '\t\t"vendor", "odm", "vendor_dlkm", "system_dlkm", "modem",\n'
+        '\t\t"bluetooth", "dsp", "tz", "hyp", "xbl",\n'
+        '\t\t"xbl_config", "xbl_ramdump", "xbl_ac_config", "abl", "aop",\n'
+        '\t\t"aop_config", "cpucp", "cpucp_dtb", "dcp", "devcfg",\n'
+        '\t\t"featenabler", "hyp_ac_config", "imagefv", "keymaster", "multiimgoem",\n'
+        '\t\t"multiimgqti", "pdp", "pdp_cdb", "pvmfw", "pvmfw_signed",\n'
+        '\t\t"qtvm_dtbo", "qupfw", "qweslicstore", "secretkeeper", "shrm",\n'
+        '\t\t"soccp", "soccp_dcd", "soccp_debug", "splash", "spuservice",\n'
+        '\t\t"tme_config", "tme_fw", "tme_seq_patch", "tz_ac_config", "tz_qti_config",\n'
+        '\t\t"uefi", "uefisecapp", "vm-bootsys"};')
+    olds = [
+        '\tstatic const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",\n\t\t"vbmeta", "vbmeta_system"};',
+        '\tstatic const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",\n\t\t"vbmeta", "vbmeta_system", "abl"};',
+    ]
+    for old in olds:
+        if old in text:
+            p.write_text(text.replace(old, new))
+            print("[done] otaflash skipv all parts")
+            return
+    print("[skip] otaflash skipv all parts")
+
+otaflash_skipv_all_parts()
 
 # 17 ota_apply 依赖的静态库可见性放开(libbspatch/libxz 默认仅 update_engine 等可用)
 patch("libbspatch visibility",

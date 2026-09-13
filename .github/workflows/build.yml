@@ -926,8 +926,18 @@ jobs:
         		return 0;
         	}
         	// 与主题 ota_flash_skipv 页的分区列表保持一致
-        	static const char* kParts[] = {"recovery", "boot", "init_boot", "vendor_boot",
-        		"vbmeta", "vbmeta_system", "abl"};
+        	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
+        		"vbmeta", "vbmeta_system", "system", "system_ext", "product",
+        		"vendor", "odm", "vendor_dlkm", "system_dlkm", "modem",
+        		"bluetooth", "dsp", "tz", "hyp", "xbl",
+        		"xbl_config", "xbl_ramdump", "xbl_ac_config", "abl", "aop",
+        		"aop_config", "cpucp", "cpucp_dtb", "dcp", "devcfg",
+        		"featenabler", "hyp_ac_config", "imagefv", "keymaster", "multiimgoem",
+        		"multiimgqti", "pdp", "pdp_cdb", "pvmfw", "pvmfw_signed",
+        		"qtvm_dtbo", "qupfw", "qweslicstore", "secretkeeper", "shrm",
+        		"soccp", "soccp_dcd", "soccp_debug", "splash", "spuservice",
+        		"tme_config", "tme_fw", "tme_seq_patch", "tz_ac_config", "tz_qti_config",
+        		"uefi", "uefisecapp", "vm-bootsys"};
         	std::string skipv;
         	for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
         		if (DataManager::GetIntValue(std::string("tw_otaf_skipv_") + kParts[i])) {
