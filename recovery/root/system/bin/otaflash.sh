@@ -12,6 +12,7 @@ while [ $# -gt 0 ]; do
 		--skip-verify) SKIPV="$2"; shift 2 ;;
 		--skip-flash) SKIPF="$2"; shift 2 ;;
 		--target-slot) TARGET="$2"; shift 2 ;;
+		--active-slot) ACT="$2"; shift 2 ;;
 		*) SRC="$1"; shift ;;
 	esac
 done
@@ -60,6 +61,7 @@ fi
 
 ota_apply $DRY ${SKIP:+--skip "$SKIP"} ${SKIPV:+--skip-verify "$SKIPV"} \
 	${SKIPF:+--skip-flash "$SKIPF"} ${TARGET:+--target-slot "$TARGET"} \
+	${ACT:+--active-slot "$ACT"} \
 	--payload "$PAYLOAD" --staging "$STAGE"
 RC=$?
 

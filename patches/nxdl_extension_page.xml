@@ -491,12 +491,16 @@
 		<page name="ota_flash">
 			<template name="page"/>
 
+			<!-- 仅首次使用(无持久化值)时默认勾上;之后记住用户选择,不再每会话重置 -->
 			<action>
 				<condition var1="tw_otaf_init" op="!=" var2=""/>
-				<actions>
-					<action function="set">tw_otaf_set_active=1</action>
-					<action function="set">tw_otaf_init=1</action>
-				</actions>
+				<condition var1="tw_otaf_set_active" op="!=" var2=""/>
+				<action function="set">tw_otaf_set_active=1</action>
+			</action>
+
+			<action>
+				<condition var1="tw_otaf_init" op="!=" var2=""/>
+				<action function="set">tw_otaf_init=1</action>
 			</action>
 
 			<text style="text_l">
@@ -520,13 +524,13 @@
 
 			<text style="text_m_accent">
 				<placement x="%indent%" y="%row14a_y%"/>
-				<text>当前槽位:%tw_active_slot%;基线校验不过不会写入</text>
+				<text>当前槽位:%tw_active_slot%;将写入另一槽位,校验不过不写入</text>
 			</text>
 
 			<checkbox>
 				<placement x="%indent%" y="%row15a_y%"/>
 				<text>刷入完成后切换到新槽位</text>
-				<data variable="tw_otaf_set_active"/>
+				<data variable="tw_otaf_set_active" persist="1"/>
 			</checkbox>
 
 			<text style="text_m_accent">

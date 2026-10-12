@@ -881,6 +881,12 @@ def otaflash_impl():
 		operation_end(1);
 		return 0;
 	}
+	if (!dry) {
+		if (DataManager::GetIntValue("tw_otaf_set_active"))
+			gui_print("提示: 已勾选自动切槽,本次刷入成功后将切换到新槽位\\n");
+		else
+			gui_print("提示: 未勾选自动切槽,刷入完成后保持当前槽位\\n");
+	}
 	// 与主题 ota_flash_skipv 页的分区列表保持一致
 	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
 		"vbmeta", "vbmeta_system", "system", "system_ext", "product",
@@ -950,6 +956,18 @@ int GUIAction::otaflashcheck(std::string arg)
 """ + anchor, 1))
 
 otaflash_impl()
+
+# 16b 旧树迁移:已打过 otaflash 补丁的树补刷前切槽提示(新树由上面 impl 直接生成含提示版)
+patch("otaflash pre-flash slot hint",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tgui_print("未选择 OTA 包\\n");\n\t\toperation_end(1);\n\t\treturn 0;\n\t}\n',
+    '\t\tgui_print("未选择 OTA 包\\n");\n\t\toperation_end(1);\n\t\treturn 0;\n\t}\n'
+    '\tif (!dry) {\n'
+    '\t\tif (DataManager::GetIntValue("tw_otaf_set_active"))\n'
+    '\t\t\tgui_print("提示: 已勾选自动切槽,本次刷入成功后将切换到新槽位\\n");\n'
+    '\t\telse\n'
+    '\t\t\tgui_print("提示: 未勾选自动切槽,刷入完成后保持当前槽位\\n");\n'
+    '\t}\n')
 
 # 旧树迁移:otaflash 跳过验证列表扩为与 ota_parts 相同的全部 58 个分区
 # (新树由上面的 impl 直接生成全量版;旧树替换旧的 6/7 项列表,两种历史形态都认)

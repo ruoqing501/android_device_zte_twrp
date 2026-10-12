@@ -21,6 +21,7 @@ cc_binary {
         "liblp",
         "libbase",
         "liblog",
+        "libboot_control_client",
     ],
     static_libs: [
         "libprotobuf-cpp-lite",

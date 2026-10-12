@@ -925,6 +925,12 @@ jobs:
         		operation_end(1);
         		return 0;
         	}
+        	if (!dry) {
+        		if (DataManager::GetIntValue("tw_otaf_set_active"))
+        			gui_print("提示: 已勾选自动切槽,本次刷入成功后将切换到新槽位\\n");
+        		else
+        			gui_print("提示: 未勾选自动切槽,刷入完成后保持当前槽位\\n");
+        	}
         	// 与主题 ota_flash_skipv 页的分区列表保持一致
         	static const char* kParts[] = {"boot", "init_boot", "vendor_boot", "recovery", "dtbo",
         		"vbmeta", "vbmeta_system", "system", "system_ext", "product",

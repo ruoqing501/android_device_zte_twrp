@@ -21,6 +21,7 @@
 #include <vector>
 
 #include <android-base/properties.h>
+#include <BootControlClient.h>
 #include <liblp/builder.h>
 #include <openssl/evp.h>
 #include <verity/hash_tree_builder.h>
@@ -550,9 +551,12 @@ static bool WriteVerityTree(int fd, const chromeos_update_engine::PartitionUpdat
   return true;
 }
 
-static std::string ActiveSlotSuffix() {
+// 活动槽后缀("a"/"b",取不到返回空);src 记录判定来源,用于日志与交叉校验
+static std::string ActiveSlotSuffix(const char** src) {
   std::string s = android::base::GetProperty("ro.boot.slot_suffix", "");
-  if (s.empty()) {
+  if (!s.empty()) {
+    *src = "ro.boot.slot_suffix";
+  } else {
     for (const char* f : {"/proc/bootconfig", "/proc/cmdline"}) {
       int fd = open(f, O_RDONLY);
       if (fd < 0) continue;
@@ -567,12 +571,22 @@ static std::string ActiveSlotSuffix() {
       while (*p == ' ' || *p == '=' || *p == '"' || *p == '_') p++;
       if (*p == 'a' || *p == 'b') {
         s = std::string(1, *p);
+        *src = f;
         break;
       }
     }
   }
   if (!s.empty() && s[0] == '_') s = s.substr(1);
   return (s == "a" || s == "b") ? s : "";
+}
+
+// bootctrl HAL 报告的活动槽(bootloader 元数据,bootloader 实际按它选槽,
+// 与内核传参相互独立);HAL 不可用或值异常时返回空
+static std::string HalSlotSuffix() {
+  const auto bc = android::hal::BootControlClient::WaitForService();
+  if (!bc) return "";
+  int32_t s = bc->GetCurrentSlot();
+  return s == 0 ? "a" : s == 1 ? "b" : "";
 }
 
 // 当前槽位("a"/"b",可能为空)与目标槽位;官方 A/B 语义:从活动槽读源,写非活动槽
@@ -699,6 +713,7 @@ static void Usage(const char* argv0) {
           "  --skip-verify a,b  跳过基线校验(仍写入,源不对时依赖写入前哈希兜底)\n"
           "  --skip-flash a,b   跳过写入(仍参与基线校验)\n"
           "  --target-slot S    目标槽位 a|b|active|inactive(默认 inactive,与官方一致)\n"
+          "  --active-slot S    显式指定活动槽 a|b(跳过自动判定与交叉校验)\n"
           "  --dry-run          只做基线校验,不应用\n",
           argv0);
 }
@@ -716,7 +731,7 @@ static void SplitCsv(const std::string& s, std::set<std::string>* out) {
 
 int main(int argc, char** argv) {
   std::string payload_path, staging = "/sdcard/ota_apply_stage";
-  std::string target_req = "inactive";
+  std::string target_req = "inactive", active_req;
   std::set<std::string> parts_filter, skip_filter, skip_verify, skip_flash;
   bool dry_run = false, no_flash = false;
   for (int i = 1; i < argc; i++) {
@@ -735,6 +750,8 @@ int main(int argc, char** argv) {
       SplitCsv(argv[++i], &skip_flash);
     } else if (a == "--target-slot" && i + 1 < argc) {
       target_req = argv[++i];
+    } else if (a == "--active-slot" && i + 1 < argc) {
+      active_req = argv[++i];
     } else if (a == "--dry-run") {
       dry_run = true;
     } else if (a == "--no-flash") {
@@ -755,7 +772,36 @@ int main(int argc, char** argv) {
     skip_flash.insert(s);
   }
 
-  g_active = ActiveSlotSuffix();
+  // 槽位判定:内核传参(属性/proc)与 bootctrl HAL 双源交叉校验。
+  // 两者不一致(如切槽后未重启 recovery)时判定结果不可信,宁可拒绝刷入
+  // 也不冒把增量写进活动槽的风险
+  const char* det_src = "无";
+  std::string detected = ActiveSlotSuffix(&det_src);
+  std::string hal = HalSlotSuffix();
+  LOG("ota_apply: 槽位判定: 内核传参=_%s(来源 %s),bootctrl=_%s",
+      detected.empty() ? "?" : detected.c_str(), det_src, hal.empty() ? "?" : hal.c_str());
+  if (!active_req.empty()) {
+    if (active_req != "a" && active_req != "b") {
+      Usage(argv[0]);
+      return 2;
+    }
+    if (!detected.empty() && detected != active_req)
+      ERR("ota_apply: 警告: 内核传参活动槽 _%s 与 --active-slot _%s 不一致,按命令行指定继续",
+          detected.c_str(), active_req.c_str());
+    if (!hal.empty() && hal != active_req)
+      ERR("ota_apply: 警告: bootctrl 活动槽 _%s 与 --active-slot _%s 不一致,按命令行指定继续",
+          hal.c_str(), active_req.c_str());
+    g_active = active_req;
+  } else {
+    if (!detected.empty() && !hal.empty() && detected != hal) {
+      ERR("ota_apply: 槽位状态不一致: 内核传参活动槽 _%s(来源 %s),bootctrl 报告 _%s。",
+          detected.c_str(), det_src, hal.c_str());
+      ERR("ota_apply: 通常是切槽后未重启 recovery 所致;已拒绝刷入,未写入任何数据。");
+      ERR("ota_apply: 请重启 recovery 使两者一致后再刷;确认无误也可用 --active-slot 显式指定。");
+      return 1;
+    }
+    g_active = !detected.empty() ? detected : hal;
+  }
   if (target_req == "active") {
     g_target = g_active;
   } else if (target_req == "inactive") {
