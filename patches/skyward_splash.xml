@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<recovery>
+	<details>
+		<resolution width="1216" height="2688"/>
+		<author>kirklin / ruoqing501</author>
+		<title>Skyward</title>
+		<description>Skyward dark splash screen</description>
+		<themeversion>6</themeversion>
+	</details>
+	<resources>
+		<font name="font_l" filename="RobotoCondensed-Regular.ttf" size="52"/>
+		<image name="splashlogo" filename="skyward_splash" retainaspect="1"/>
+		<image name="splashteamwin" filename="skyward_teamwin" retainaspect="1"/>
+	</resources>
+	<variables>
+		<variable name="screen_width" value="1216"/>
+		<variable name="screen_height" value="2688"/>
+		<variable name="background_color" value="#000000"/>
+		<variable name="accent_color" value="#5488F8"/>
+	</variables>
+	<pages>
+		<page name="splash">
+			<background color="%background_color%"/>
+			<image>
+				<image resource="splashlogo"/>
+				<placement x="608" y="1280" placement="4"/>
+			</image>
+			<image>
+				<image resource="splashteamwin"/>
+				<placement x="608" y="2200" placement="4"/>
+			</image>
+			<text color="#8C8C8C">
+				<font resource="font_l"/>
+				<placement x="608" y="2300" placement="5"/>
+				<text>Recovery Project %tw_version%</text>
+			</text>
+		</page>
+	</pages>
+</recovery>

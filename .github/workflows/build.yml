@@ -1181,18 +1181,25 @@ jobs:
                     "\t\t\t\t\t<action function=\"page\">theme_center</action>\n"
                     "\t\t\t\t</listitem>")
         page_block = Path("device/zte/sm88XX/patches/theme_center_page.xml").read_text()
-        if new_item in text and '<page name="theme_center">' in text:
-            print("[skip] theme center page")
-        else:
+        if new_item not in text:
             if text.count(old_item) != 1:
                 raise SystemExit("theme center: reload_theme 入口未找到")
             text = text.replace(old_item, new_item)
+        if '<page name="theme_center">' in text:
+            if page_block not in text:
+                start = text.index('<page name="theme_center">')
+                start = text.rindex('\n', 0, start) + 1
+                end = text.index('</page>', start) + len('</page>')
+                if text[end:end + 1] == '\n':
+                    end += 1
+                text = text[:start] + page_block + text[end:]
+        else:
             anchor = '\t\t<page name="advanced">'
             if anchor not in text:
                 raise SystemExit("theme center: advanced 页锚点未找到")
             text = text.replace(anchor, page_block + anchor, 1)
-            theme.write_text(text)
-            print("[done] theme center page")
+        theme.write_text(text)
+        print("[done] theme center page")
 
         # 删除主题中心/扩展菜单/ROM下载/分区提取页底部的说明文字
         hints = ["默认主题:恢复内置样式", "提示:应用主题需已解密内部存储",
@@ -1211,27 +1218,42 @@ jobs:
         theme.write_text(text)
         print("[done] strip hint texts")
 
-        # 双 splash 共存:官方还原,刻晴版独立文件名,开机按 ui.zip 是否存在选择
+        # 各主题 splash 与官方资源共存,开机按 active_theme 内容选择
         import hashlib
         md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
         for src, dst in [
             ("device/zte/sm88XX/themes/stock/splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash.xml"),
             ("device/zte/sm88XX/patches/keqing_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_keqing.xml"),
+            ("device/zte/sm88XX/patches/skyward_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_skyward.xml"),
             ("device/zte/sm88XX/themes/stock/images/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png"),
             ("device/zte/sm88XX/themes/stock/images/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashteamwin.png"),
             ("device/zte/sm88XX/themes/keqing/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_splash.png"),
             ("device/zte/sm88XX/themes/keqing/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_teamwin.png"),
+            ("device/zte/sm88XX/themes/skyward/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_splash.png"),
+            ("device/zte/sm88XX/themes/skyward/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_teamwin.png"),
         ]:
             src, dst = Path(src), Path(dst)
             if src.exists() and (not dst.exists() or md5(src) != md5(dst)):
                 dst.write_bytes(src.read_bytes())
                 print(f"[done] {dst.name}")
 
-        # splash 跟随主题:ui.zip 存在(刻晴主题启用)用 splash_keqing.xml
-        patch("splash follows theme",
-            "bootable/recovery/gui/gui.cpp",
-            'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {',
-            'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/active_theme") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
+        # splash 跟随 active_theme 内容,未知/空值回退官方 splash
+        p = Path("bootable/recovery/gui/gui.cpp")
+        text = p.read_text()
+        if 'TWRES "splash_skyward.xml"' not in text:
+            original = 'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {'
+            new = ('std::string active_theme;\n'
+                   '\tstd::string splash_xml = TWRES "splash.xml";\n'
+                   '\tif (TWFunc::read_file("/persist/TWRP/active_theme", active_theme) == 0) {\n'
+                   '\t\tif (active_theme.find("skyward.zip") != std::string::npos)\n'
+                   '\t\t\tsplash_xml = TWRES "splash_skyward.xml";\n'
+                   '\t\telse if (active_theme.find("keqing.zip") != std::string::npos)\n'
+                   '\t\t\tsplash_xml = TWRES "splash_keqing.xml";\n'
+                   '\t}\n'
+                   '\tif (PageManager::LoadPackage("splash", splash_xml, "splash")) {')
+            if original not in text:
+                raise SystemExit("splash selector anchor not found")
+            p.write_text(text.replace(original, new, 1))
 
         # 语言列表扫描跳过非语言 XML(zip 解压出的 ui.xml/portrait.xml 属误报)
         patch("skip non-language xml quietly",
@@ -1251,6 +1273,16 @@ jobs:
             '\tlanguageFile = LoadFileToBuffer("languages/en.xml", ctx.zip);',
             '\tstd::string curlang = DataManager::GetStrValue("tw_language");\n\tif (curlang.empty()) curlang = "en";\n\tlanguageFile = LoadFileToBuffer("languages/" + curlang + ".xml", ctx.zip);\n\tif (!languageFile) languageFile = LoadFileToBuffer("languages/en.xml", ctx.zip);')
 
+        # 语言包 fontoverride 使用 zip 自包含字体
+        patch("zip custom font fallback",
+            "bootable/recovery/gui/resources.cpp",
+            '\t\t\tfile = std::string(TWRES "fonts/") + file;\n\t\t\tmFont = twrpTruetype::gr_ttf_loadFont(file.c_str(), font_size, dpi);',
+            '\t\t\tstd::string custom_file = std::string(TWRES "customlanguages/fonts/") + file;\n'
+            '\t\t\tfile = std::string(TWRES "fonts/") + file;\n'
+            '\t\t\tif (!pZip && access(file.c_str(), F_OK) != 0 && access(custom_file.c_str(), F_OK) == 0)\n'
+            '\t\t\t\tfile = custom_file;\n'
+            '\t\t\tmFont = twrpTruetype::gr_ttf_loadFont(file.c_str(), font_size, dpi);')
+
         # 修复恢复默认设置后状态栏文字叠到左上角(ResetDefaults 后未重载主题)
         patch("restore defaults reload theme",
             "bootable/recovery/gui/action.cpp",
@@ -1262,6 +1294,18 @@ jobs:
             "bootable/recovery/data.cpp",
             "\tmPersist.Clear();\n\tmData.Clear();\n\tmConst.Clear();",
             "\tmPersist.Clear();\n\tmConst.Clear();")
+
+        # Skyward 主页设备信息变量
+        patch("skyward device info vars",
+            "bootable/recovery/data.cpp",
+            '    mConst.SetValue(TW_VERSION_VAR, TWFunc::Get_TWRP_Version_Str());',
+            '    mConst.SetValue(TW_VERSION_VAR, TWFunc::Get_TWRP_Version_Str());\n'
+            '    char skyward_model[PROPERTY_VALUE_MAX];\n'
+            '    char skyward_codename[PROPERTY_VALUE_MAX];\n'
+            '    property_get("ro.product.model", skyward_model, "ZTE sm88XX");\n'
+            '    property_get("ro.product.device", skyward_codename, "sm88XX");\n'
+            '    mConst.SetValue("tw_device_model", skyward_model);\n'
+            '    mConst.SetValue("tw_device_codename", skyward_codename);')
 
         # 修复 zip 主题开机 CJK 不渲染(fontoverride 在基础字体加载前被跳过,加载后重放语言)
         patch("replay language after resource load",
@@ -1292,11 +1336,13 @@ jobs:
         echo "" >> INFO.txt
         cat INFO.txt
       working-directory: device/${{ github.event.inputs.DEVICE_PATH }}
-    - name: Regenerate keqing theme package
+    - name: Regenerate theme packages
       run: |
         pip install pillow -q
-        python3 device/${{ github.event.inputs.DEVICE_PATH }}/tools/make_keqing_theme.py "$PWD" device/${{ github.event.inputs.DEVICE_PATH }}/themes/keqing/ui.zip
-        cp -f device/${{ github.event.inputs.DEVICE_PATH }}/themes/keqing/ui.zip device/${{ github.event.inputs.DEVICE_PATH }}/recovery/root/twres/themes/keqing.zip
+        for theme in keqing skyward; do
+          python3 device/${{ github.event.inputs.DEVICE_PATH }}/tools/make_${theme}_theme.py "$PWD" device/${{ github.event.inputs.DEVICE_PATH }}/themes/${theme}/ui.zip
+          cp -f device/${{ github.event.inputs.DEVICE_PATH }}/themes/${theme}/ui.zip device/${{ github.event.inputs.DEVICE_PATH }}/recovery/root/twres/themes/${theme}.zip
+        done
     - name: Build TWRP
       run: |
         source build/envsetup.sh

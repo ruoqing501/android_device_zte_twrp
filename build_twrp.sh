@@ -467,14 +467,23 @@ def theme_center_page():
                 "\t\t\t\t\t<action function=\"page\">theme_center</action>\n"
                 "\t\t\t\t</listitem>")
     page_block = Path("device/zte/sm88XX/patches/theme_center_page.xml").read_text()
-    if new_item in text and '<page name="theme_center">' in text:
-        print("[skip] theme center page")
-        return
-    assert text.count(old_item) == 1, "theme_center_page: 重载主题入口未找到"
-    text = text.replace(old_item, new_item)
-    anchor = '\t\t<page name="advanced">'
-    assert anchor in text, "theme_center_page: advanced 页锚点未找到"
-    text = text.replace(anchor, page_block + anchor, 1)
+    if new_item not in text:
+        assert text.count(old_item) == 1, "theme_center_page: 重载主题入口未找到"
+        text = text.replace(old_item, new_item)
+    if '<page name="theme_center">' in text:
+        if page_block in text:
+            print("[skip] theme center page")
+            return
+        start = text.index('<page name="theme_center">')
+        start = text.rindex('\n', 0, start) + 1
+        end = text.index('</page>', start) + len('</page>')
+        if text[end:end + 1] == '\n':
+            end += 1
+        text = text[:start] + page_block + text[end:]
+    else:
+        anchor = '\t\t<page name="advanced">'
+        assert anchor in text, "theme_center_page: advanced 页锚点未找到"
+        text = text.replace(anchor, page_block + anchor, 1)
     theme.write_text(text)
     print("[done] theme center page")
 
@@ -505,19 +514,20 @@ def strip_hint_texts():
 
 strip_hint_texts()
 
-# 9f 刻晴启动图:splashlogo.png 换成刻晴立绘,splash.xml 全屏无头栏
-def keqing_splash():
-    # 双 splash 共存:官方 splash.xml/images 还原,刻晴版以独立文件名铺入,
-    # 开机由 gui.cpp 按 /persist/TWRP/active_theme 标记是否存在选择(9m)
+# 9f 各主题启动图与官方资源共存,开机按 active_theme 内容选择(9m)
+def theme_splashes():
     import hashlib
     md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
     jobs = [
         ("device/zte/sm88XX/themes/stock/splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash.xml"),
         ("device/zte/sm88XX/patches/keqing_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_keqing.xml"),
+        ("device/zte/sm88XX/patches/skyward_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_skyward.xml"),
         ("device/zte/sm88XX/themes/stock/images/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png"),
         ("device/zte/sm88XX/themes/stock/images/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashteamwin.png"),
         ("device/zte/sm88XX/themes/keqing/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_splash.png"),
         ("device/zte/sm88XX/themes/keqing/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_teamwin.png"),
+        ("device/zte/sm88XX/themes/skyward/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_splash.png"),
+        ("device/zte/sm88XX/themes/skyward/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_teamwin.png"),
     ]
     done = True
     for src, dst in jobs:
@@ -530,9 +540,9 @@ def keqing_splash():
             print(f"[done] {dst.name}")
             done = False
     if done:
-        print("[skip] keqing splash")
+        print("[skip] theme splashes")
 
-keqing_splash()
+theme_splashes()
 
 # 9g 修复 zip 主题语言列表为空:ExtractPackageRecursive 传 "/" 会被
 #    "must be a relative path" 拒绝,导致 customlanguages 永不解压,
@@ -548,6 +558,16 @@ patch("zip theme keep current language",
     '\tlanguageFile = LoadFileToBuffer("languages/en.xml", ctx.zip);',
     '\tstd::string curlang = DataManager::GetStrValue("tw_language");\n\tif (curlang.empty()) curlang = "en";\n\tlanguageFile = LoadFileToBuffer("languages/" + curlang + ".xml", ctx.zip);\n\tif (!languageFile) languageFile = LoadFileToBuffer("languages/en.xml", ctx.zip);')
 
+# 9h2 语言包 fontoverride 使用 zip 自包含字体,内置路径不存在时回退 customlanguages
+patch("zip custom font fallback",
+    "bootable/recovery/gui/resources.cpp",
+    '\t\t\tfile = std::string(TWRES "fonts/") + file;\n\t\t\tmFont = twrpTruetype::gr_ttf_loadFont(file.c_str(), font_size, dpi);',
+    '\t\t\tstd::string custom_file = std::string(TWRES "customlanguages/fonts/") + file;\n'
+    '\t\t\tfile = std::string(TWRES "fonts/") + file;\n'
+    '\t\t\tif (!pZip && access(file.c_str(), F_OK) != 0 && access(custom_file.c_str(), F_OK) == 0)\n'
+    '\t\t\t\tfile = custom_file;\n'
+    '\t\t\tmFont = twrpTruetype::gr_ttf_loadFont(file.c_str(), font_size, dpi);')
+
 # 9j 修复恢复默认设置后状态栏文字全部叠到左上角:ResetDefaults 清空主题变量
 #    但不重载主题,位置类变量 unset 导致自定义定位分支误触发;重置后重载主题
 patch("restore defaults reload theme",
@@ -562,6 +582,18 @@ patch("reset defaults keep mData",
     "\tmPersist.Clear();\n\tmData.Clear();\n\tmConst.Clear();",
     "\tmPersist.Clear();\n\tmConst.Clear();")
 
+# 9j3 Skyward 主页设备信息变量
+patch("skyward device info vars",
+    "bootable/recovery/data.cpp",
+    '    mConst.SetValue(TW_VERSION_VAR, TWFunc::Get_TWRP_Version_Str());',
+    '    mConst.SetValue(TW_VERSION_VAR, TWFunc::Get_TWRP_Version_Str());\n'
+    '    char skyward_model[PROPERTY_VALUE_MAX];\n'
+    '    char skyward_codename[PROPERTY_VALUE_MAX];\n'
+    '    property_get("ro.product.model", skyward_model, "ZTE sm88XX");\n'
+    '    property_get("ro.product.device", skyward_codename, "sm88XX");\n'
+    '    mConst.SetValue("tw_device_model", skyward_model);\n'
+    '    mConst.SetValue("tw_device_codename", skyward_codename);')
+
 # 9k 修复 zip 主题开机 CJK 不渲染:语言包的 fontoverride 在基础字体资源加载前
 #    被跳过(origFontSize 未初始化),页面加载完成后重放当前语言(splash 除外)
 patch("replay language after resource load",
@@ -571,11 +603,29 @@ patch("replay language after resource load",
 
 # 9l 主题 zip 放 /sdcard/TWRP/theme/ui.zip(/persist 空间不够),/persist 只存
 #    几字节标记文件 active_theme 供解密前判断(splash 选择用)
-# 9m splash 跟随主题:标记存在(刻晴主题启用)用 splash_keqing.xml,否则官方 splash
-patch("splash follows theme",
-    "bootable/recovery/gui/gui.cpp",
-    'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {',
-    'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/active_theme") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {')
+# 9m splash 跟随 active_theme 内容,未知/空值回退官方 splash
+def splash_selector():
+    p = Path("bootable/recovery/gui/gui.cpp")
+    text = p.read_text()
+    if 'TWRES "splash_skyward.xml"' in text:
+        print("[skip] splash follows theme")
+        return
+    original = 'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {'
+    keqing_only = 'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/active_theme") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {'
+    new = ('std::string active_theme;\n'
+           '\tstd::string splash_xml = TWRES "splash.xml";\n'
+           '\tif (TWFunc::read_file("/persist/TWRP/active_theme", active_theme) == 0) {\n'
+           '\t\tif (active_theme.find("skyward.zip") != std::string::npos)\n'
+           '\t\t\tsplash_xml = TWRES "splash_skyward.xml";\n'
+           '\t\telse if (active_theme.find("keqing.zip") != std::string::npos)\n'
+           '\t\t\tsplash_xml = TWRES "splash_keqing.xml";\n'
+           '\t}\n'
+           '\tif (PageManager::LoadPackage("splash", splash_xml, "splash")) {')
+    assert original in text or keqing_only in text, "splash follows theme: 锚点未找到"
+    p.write_text(text.replace(keqing_only if keqing_only in text else original, new, 1))
+    print("[done] splash follows theme")
+
+splash_selector()
 
 # 9n 语言列表扫描跳过非语言 XML(zip 解压出的 ui.xml/portrait.xml 属误报)
 patch("skip non-language xml quietly",
@@ -1242,12 +1292,14 @@ patch("lz4 recovery variant",
     "", lz4_recovery_bp, append=True)
 PY
 
-# 刻晴主题包:依赖补丁后的 portrait.xml;built ui.xml 仅用于取 themeversion,无则默认 6
-THEME_SRC="$DEVICE_DIR/themes/keqing/ui.zip"
+# 主题包依赖补丁后的 portrait.xml;built ui.xml 仅用于取 themeversion,无则默认 6
 if python3 -c "import PIL" 2>/dev/null; then
-	echo "==> [3.5/5] 重建刻晴主题包"
-	python3 "$DEVICE_DIR/tools/make_keqing_theme.py" "$PWD" "$THEME_SRC" \
-		&& cp -f "$THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/keqing.zip"
+	echo "==> [3.5/5] 重建主题包"
+	for theme in keqing skyward; do
+		THEME_SRC="$DEVICE_DIR/themes/$theme/ui.zip"
+		python3 "$DEVICE_DIR/tools/make_${theme}_theme.py" "$PWD" "$THEME_SRC" \
+			&& cp -f "$THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/$theme.zip"
+	done
 else
 	echo "    跳过主题重建(缺 PIL:pip install pillow)"
 fi
