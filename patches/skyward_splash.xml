@@ -16,7 +16,7 @@
 		<variable name="screen_width" value="1216"/>
 		<variable name="screen_height" value="2688"/>
 		<variable name="background_color" value="#000000"/>
-		<variable name="accent_color" value="#5488F8"/>
+		<variable name="accent_color" value="#277AF7"/>
 	</variables>
 	<pages>
 		<page name="splash">

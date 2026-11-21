@@ -64,8 +64,9 @@ fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_sy
   `rom.7z.zst` 链式）
 - 刷机脚本环境自动修正（补丁#13，见下文）
 - 默认简体中文、Asia/Shanghai 时区
-- 主题中心：默认主题、刻晴主题，以及按
-  [Skyward](https://github.com/kirklin/skyward) 深色界面移植的 Skyward 主题；
+- 主题中心：默认主题、刻晴主题，以及结合
+  [Skyward](https://github.com/kirklin/skyward) 布局与
+  [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN/) HyperOS 组件规范的 Skyward 主题；
   启动画面会跟随当前主题切换
 
 ### 未完全验证

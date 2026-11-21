@@ -8,14 +8,19 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 BG = "#000000"
-CARD = "#1C1C1C"
-TEXT = "#EDEDED"
-SUBTITLE = "#8C8C8C"
+CARD = "#242424"
+TEXT = "#F2F2F2"
+SUBTITLE = "#808080"
 VALUE = "#808080"
-ACCENT = "#5488F8"
-TRACK = "#2E2E2E"
-DANGER = "#FF5C54"
-CHEVRON = "#4D4D4D"
+ACCENT = "#277AF7"
+BUTTON = "#434343"
+BUTTON_TEXT = "#D9D9D9"
+TRACK = "#434343"
+DANGER = "#F12522"
+DANGER_CONTAINER = "#2E0603"
+CHEVRON = "#666666"
+OUTLINE = "#404040"
+DIVIDER = "#393939"
 ICON_NAMES = (
     "install", "backup", "restore", "mount", "wipe", "gear", "power", "globe",
     "clock", "terminal", "usb", "usb_drive", "layers", "phone", "lock", "more",
@@ -39,6 +44,31 @@ def rounded(size, color, radius):
     return image
 
 
+def squircle(size, color, radius):
+    import math
+
+    scale = 2
+    width, height = size
+    radius = min(radius, width // 2, height // 2)
+    image = Image.new("RGBA", (width * scale, height * scale), (0, 0, 0, 0))
+    points = []
+    corners = (
+        (width - radius, radius, -90, 0),
+        (width - radius, height - radius, 0, 90),
+        (radius, height - radius, 90, 180),
+        (radius, radius, 180, 270),
+    )
+    for cx, cy, start, end in corners:
+        for index in range(25):
+            angle = math.radians(start + (end - start) * index / 24)
+            c, s = math.cos(angle), math.sin(angle)
+            x = cx + radius * math.copysign(abs(c) ** 0.5, c)
+            y = cy + radius * math.copysign(abs(s) ** 0.5, s)
+            points.append((round(x * scale), round(y * scale)))
+    ImageDraw.Draw(image).polygon(points, fill=rgba(color))
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
 def tint(path, color):
     image = Image.open(path).convert("RGBA")
     pixels = image.load()
@@ -58,7 +88,14 @@ def check_icon(selected):
         draw.ellipse((12, 12, 84, 84), fill=rgba(ACCENT))
         draw.line((31, 49, 43, 61, 67, 36), fill="white", width=6, joint="curve")
     else:
-        draw.ellipse((15, 15, 81, 81), outline=rgba("#3A3A3A"), width=6)
+        draw.ellipse((15, 15, 81, 81), outline=rgba("#505050"), width=6)
+    return image
+
+
+def radio_icon(selected):
+    image = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+    if selected:
+        ImageDraw.Draw(image).line((24, 47, 42, 65, 73, 29), fill=rgba(ACCENT), width=8, joint="curve")
     return image
 
 
@@ -66,9 +103,9 @@ def replace_variables(xml):
     values = {
         "background_color": BG,
         "accent_color": ACCENT,
-        "accent_color_semitransparent": "#5488F84D",
+        "accent_color_semitransparent": f"{ACCENT}4D",
         "text_color": TEXT,
-        "text_button_color": TEXT,
+        "text_button_color": BUTTON_TEXT,
         "text_success_color": "#1DCD3A",
         "text_fail_color": DANGER,
         "highlight_color": "#FFFFFF1E",
@@ -79,14 +116,18 @@ def replace_variables(xml):
         "fileselector_highlight_color": "#FFFFFF12",
         "fileselector_highlight_font_color": TEXT,
         "fileselector_separatorheight": "0",
-        "fileselector_spacing": "72",
-        "partitionlist_spacing": "48",
+        "fileselector_spacing": "96",
+        "partitionlist_spacing": "72",
+        "slidervalue_lineh": "24",
+        "slidervalue_sliderw": "72",
+        "slidervalue_sliderh": "84",
+        "input_height": "120",
         "fastscroll_rectw": "10",
         "fastscroll_w": "16",
         "fastscroll_linew": "0",
-        "col1_x_header": "86",
+        "col1_x_header": "78",
         "row3_header_y": "240",
-        "row4_header_y": "360",
+        "row4_header_y": "345",
         "row21_y": "1536",
         "row21a_y": "1568",
         "row22_y": "1600",
@@ -115,8 +156,8 @@ def replace_variables(xml):
     xml = "\n".join(output) + "\n"
     return xml.replace(
         '\t\t<variable name="background_color"',
-        '\t\t<variable name="card_color" value="#1C1C1C"/>\n'
-        '\t\t<variable name="subtitle_color" value="#8C8C8C"/>\n'
+        f'\t\t<variable name="card_color" value="{CARD}"/>\n'
+        f'\t\t<variable name="subtitle_color" value="{SUBTITLE}"/>\n'
         '\t\t<variable name="background_color"',
         1,
     )
@@ -151,7 +192,7 @@ def make_ui_xml(source, root):
     xml = xml.replace("<title>Backup Naowz</title>", "<title>Skyward</title>")
     xml = xml.replace(
         "<description>Default basic theme</description>",
-        "<description>Complete Skyward dark UI - github.com/kirklin/skyward</description>",
+        "<description>Skyward layout with Miuix HyperOS components</description>",
     )
     xml = re.sub(
         r'<font name="(font_l|font_m|font_s|keylabel|keylabel-small|keylabel-longpress)" filename="RobotoCondensed-Regular.ttf" size="\d+"/>',
@@ -173,6 +214,9 @@ def make_ui_xml(source, root):
                  '\t\t<image name="skyward_back" filename="skyward_back" retainaspect="1"/>',
                  '\t\t<image name="skyward_chevron" filename="skyward_chevron" retainaspect="1"/>',
                  '\t\t<image name="skyward_list_blank" filename="skyward_list_blank"/>',
+                 '\t\t<image name="miuix_button_primary" filename="miuix_button_primary"/>',
+                 '\t\t<image name="miuix_switch_true" filename="miuix_switch_true" retainaspect="1"/>',
+                 '\t\t<image name="miuix_switch_false" filename="miuix_switch_false" retainaspect="1"/>',
                  '\t\t<image name="slider_danger" filename="slider_danger"/>',
                  '\t\t<image name="slider_danger_used" filename="slider_danger_used"/>',
                  '\t\t<image name="slider_danger_touch" filename="slider_danger_touch"/>']
@@ -241,15 +285,19 @@ def make_ui_xml(source, root):
     page = page.replace(anchor, back + anchor, 1)
     home = page.replace('name="page"', 'name="home"', 1).replace(back, "", 1)
     xml = xml[:page_match.start()] + home + "\n" + page + xml[page_match.end():]
-    xml = xml.replace('color="#111111"', 'color="#1C1C1C"')
-    xml = xml.replace('color="#0090CA80"', 'color="#5488F880"')
-    xml = xml.replace('textcolor="#EEEEEE"', 'textcolor="#EDEDED"')
-    xml = xml.replace('textcolor="#5b5b5bff"', 'textcolor="#8C8C8CFF"')
+    xml = xml.replace('color="#111111"', f'color="{CARD}"')
+    xml = xml.replace('color="#0090CA80"', f'color="{ACCENT}80"')
+    xml = xml.replace('textcolor="#EEEEEE"', f'textcolor="{TEXT}"')
+    xml = xml.replace('textcolor="#5b5b5bff"', 'textcolor="#808080FF"')
     return xml
 
 
 def style_card_backgrounds(xml):
-    for style in ("input", "console", "terminal"):
+    start = xml.index('<style name="input">')
+    end = xml.index("</style>", start)
+    block = xml[start:end].replace("%background_color%", BUTTON)
+    xml = xml[:start] + block + xml[end:]
+    for style in ("console", "terminal"):
         start = xml.index(f'<style name="{style}">')
         end = xml.index("</style>", start)
         block = xml[start:end].replace("%background_color%", "%card_color%")
@@ -272,8 +320,18 @@ def style_card_backgrounds(xml):
     )
     xml = xml.replace(
         "\t</styles>",
-        '''\t\t<style name="text_value">
+        '''\t\t<style name="miuix_primary_button">
+\t\t\t<highlight color="%caps_highlight_color%"/>
+\t\t\t<image resource="miuix_button_primary"/>
+\t\t\t<font resource="font_m" color="#FFFFFF"/>
+\t\t</style>
+
+\t\t<style name="text_value">
 \t\t\t<font resource="font_value" color="#808080"/>
+\t\t</style>
+
+\t\t<style name="text_section">
+\t\t\t<font resource="font_value" color="#787E96"/>
 \t\t</style>
 
 \t\t<style name="skyward_hit">
@@ -371,7 +429,7 @@ def make_main_page(xml):
         '\t\t<page name="main2">',
         '\t\t\t<template name="home"/>',
         '\t\t\t<action>\n\t\t\t\t<action function="wlancheck"></action>\n\t\t\t</action>',
-        text("Skyward", 86, 240, "text_l"),
+        text("Skyward", 78, 240, "text_l"),
         image("skyward_list_card", 36, 340, 1008, 170),
         hit(36, 340, 1008, 170, '\t\t\t\t<action function="page">skyward_about</action>'),
         image("skyward_phone", 84, 383),
@@ -423,12 +481,12 @@ def make_advanced_page(xml):
         page,
         flags=re.S,
     )
-    parts = [text("常用工具", 86, 360, "text_value"), image("skyward_list_card", 36, 400, 1008, 750)]
+    parts = [text("常用工具", 86, 360, "text_section"), image("skyward_list_card", 36, 400, 1008, 750)]
     for index, (target, icon) in enumerate(zip(targets, icons)):
         for button in by_target[target]:
             label, actions, conditions = button_data(button)
             parts.append(card_row(icon, label, 400 + index * 125, actions, conditions=conditions))
-    parts.append(text("更多功能", 86, 1190, "text_value"))
+    parts.append(text("更多功能", 86, 1190, "text_section"))
     title_end = page.index("\t\t\t</text>") + len("\t\t\t</text>")
     page = page[:title_end] + "\n\n" + "\n\n".join(parts) + page[title_end:]
     old = '<placement x="%indent%" y="%row12a_y%" w="%content_width%" h="%listbox_advanced_height%"/>'
@@ -494,7 +552,7 @@ def make_wipe_page(xml):
         text(labels["factory_reset1"], 86, 420, "text_value"),
         text(labels["factory_reset2"], 86, 480, "text_value"),
         text("此操作无法撤销，请提前备份重要数据。", 86, 560, "text_value"),
-        text("更多清除方式", 86, 650, "text_value"),
+        text("更多清除方式", 86, 650, "text_section"),
         image("skyward_list_card", 36, 700, 1008, 250),
     ]
     for index, group in enumerate((buttons[:1], buttons[1:])):
@@ -530,7 +588,7 @@ def add_about_page(xml):
         return xml
     page = f'''\t\t<page name="skyward_about">
 \t\t\t<template name="page"/>
-{text("Skyward", 86, 240, "text_l")}
+{text("Skyward", 78, 240, "text_l")}
 {image("skyward_list_card", 36, 400, 1008, 360)}
 {text("%tw_device_model%", 96, 490)}
 {text("设备代号", 96, 590, "text_value")}
@@ -658,7 +716,12 @@ def refine_remaining_pages(xml):
             group = [b for b in buttons if (placement(b).get("x"), placement(b).get("y")) == key]
             for button in group:
                 if full:
-                    button.set("style", "main_button_half_height_full_width")
+                    label = (button.findtext("text") or "").lower()
+                    primary = any(word in label for word in (
+                        "开始", "确定", "设置语言", "设置时区", "连接", "刷入", "安装",
+                        "ok_btn", "set ", "apply", "confirm", "connect",
+                    ))
+                    button.set("style", "miuix_primary_button" if primary else "main_button_half_height_full_width")
                     place(button, 36, y + index * 140, 1008, 120)
                 else:
                     button.set("style", "main_button_half_height")
@@ -675,7 +738,7 @@ def refine_remaining_pages(xml):
     for page in pages.values():
         titles = [node for node in direct(page, "text") if node.attrib.get("style") == "text_l"]
         for title in titles:
-            place(title, 86, 240)
+            place(title, 78, 240)
             headers.add(title)
         for node in direct(page, "text"):
             p = node.find("placement")
@@ -727,6 +790,10 @@ def refine_remaining_pages(xml):
     button_grid(pages["romdl_nx741j"], 1350, full=True)
     button_grid(pages["advancedwipe"], 1450, full=True)
     button_grid(pages["partsdcardsel"], 1350, full=True)
+
+    settings_icon = pages["settings"].find("listbox/icon")
+    settings_icon.set("selected", "miuix_switch_true")
+    settings_icon.set("unselected", "miuix_switch_false")
 
     page = pages["reboot"]
     place(direct(page, "listbox")[0], 36, 400, 1008, 720)
@@ -1143,10 +1210,12 @@ def generate_assets(repo, theme, tmp, card_sizes):
     for name in ("main_button", "main_button_half_height", "main_button_half_height_full_width", "tab_3", "tab_4"):
         path = tmp / "images" / f"{name}.png"
         size = Image.open(path).size
-        rounded(size, CARD, min(36, size[1] // 2)).save(path)
-    rounded((1008, 600), CARD, 60).save(tmp / "images/skyward_list_card.png")
+        squircle(size, BUTTON, 48).save(path)
+    primary_size = Image.open(tmp / "images/main_button_half_height_full_width.png").size
+    squircle(primary_size, ACCENT, 48).save(tmp / "images/miuix_button_primary.png")
+    squircle((1008, 600), CARD, 48).save(tmp / "images/skyward_list_card.png")
     for width, height in card_sizes:
-        rounded((width, height), CARD, min(60, height // 2)).save(
+        squircle((width, height), CARD, min(48, height // 2)).save(
             tmp / "images" / f"skyward_card_{width}x{height}.png"
         )
     rounded((1008, 64), TRACK, 30).save(tmp / "images/progress_empty.png")
@@ -1154,7 +1223,7 @@ def generate_assets(repo, theme, tmp, card_sizes):
     tint(tmp / "images/fab_selectfolder.png", ACCENT)
     for name, color in (
         ("slider", TRACK), ("slider_used", ACCENT),
-        ("slider_danger", "#3A1C1C"), ("slider_danger_used", DANGER),
+        ("slider_danger", DANGER_CONTAINER), ("slider_danger_used", DANGER),
     ):
         rounded((936, 192), color, 60).save(tmp / "images" / f"{name}.png")
     for name, color in (("slider_touch", ACCENT), ("slider_danger_touch", DANGER)):
@@ -1166,8 +1235,13 @@ def generate_assets(repo, theme, tmp, card_sizes):
     Image.new("RGBA", (30, 48), (0, 0, 0, 0)).save(tmp / "images/skyward_list_blank.png")
     check_icon(True).save(tmp / "images/checkbox_true.png")
     check_icon(False).save(tmp / "images/checkbox_false.png")
-    check_icon(True).save(tmp / "images/radio_true.png")
-    check_icon(False).save(tmp / "images/radio_false.png")
+    radio_icon(True).save(tmp / "images/radio_true.png")
+    radio_icon(False).save(tmp / "images/radio_false.png")
+    for selected in (True, False):
+        toggle = rounded((147, 84), ACCENT if selected else "#505050", 42)
+        x = 75 if selected else 12
+        ImageDraw.Draw(toggle).ellipse((x, 12, x + 60, 72), fill="white")
+        toggle.save(tmp / "images" / f"miuix_switch_{str(selected).lower()}.png")
 
     back = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
     ImageDraw.Draw(back).line((44, 14, 24, 36, 44, 58), fill=rgba(TEXT), width=5, joint="curve")
@@ -1175,7 +1249,9 @@ def generate_assets(repo, theme, tmp, card_sizes):
     chevron = Image.new("RGBA", (30, 48), (0, 0, 0, 0))
     ImageDraw.Draw(chevron).line((6, 6, 22, 24, 6, 42), fill=rgba(CHEVRON), width=3, joint="curve")
     chevron.save(tmp / "images/skyward_chevron.png")
-    chevron.resize((72, 108)).save(tmp / "images/handle.png")
+    handle = Image.new("RGBA", (72, 84), (0, 0, 0, 0))
+    ImageDraw.Draw(handle).ellipse((6, 12, 66, 72), fill="white")
+    handle.save(tmp / "images/handle.png")
 
     for name in ICON_NAMES:
         with Image.open(repo / f"themes/skyward/icons/{name}.png") as icon:
