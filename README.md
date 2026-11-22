@@ -67,7 +67,7 @@ fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_sy
 - 主题中心：默认主题、刻晴主题，以及结合
   [Skyward](https://github.com/kirklin/skyward) 布局与
   [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN/) HyperOS 组件规范的 Skyward 主题；
-  启动画面会跟随当前主题切换
+  Skyward 设置页可直接切换浅色/深色模式，保留全部 TWRP 功能页，启动画面会跟随当前主题切换
 
 ### 未完全验证
 

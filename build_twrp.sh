@@ -491,6 +491,7 @@ def skywardsearch_impl():
 \t\t{"backup", "备份 backup beifen"},
 \t\t{"restore", "恢复 restore huifu"},
 \t\t{"mount", "挂载 mount guazai"},
+\t\t{"decrypt", "解密 解锁 密码 decrypt unlock jiemi jiesuo"},
 \t\t{"wipe", "清除 清空 格式化 wipe format qingchu qingkong geshihua"},
 \t\t{"advanced", "高级 工具 advanced gaoji gongju"},
 \t\t{"settings", "设置 settings shezhi"},
@@ -524,6 +525,7 @@ def skywardsearch_impl():
 		const char* key;
 		const char* terms;
 	} entries[] = {
+			{"decrypt", "解密 解锁 密码 decrypt unlock jiemi jiesuo"},
 		{"install", "安装 刷机 刷入 install zip anzhuang shuaji"},
 		{"backup", "备份 backup beifen"},
 		{"restore", "恢复 restore huifu"},
@@ -647,6 +649,23 @@ def theme_splashes():
 
 theme_splashes()
 
+patch("Skyward battery state variables",
+    "bootable/recovery/twrp.cpp",
+    'DataManager::SetValue("tw_battery", value);',
+    'DataManager::SetValue("tw_battery", value);\n'
+    '\t\t\tDataManager::SetValue("tw_battery_level", lastVal);\n'
+    '\t\t\tDataManager::SetValue("tw_battery_charging", charging == \'+\' ? 1 : 0);')
+
+patch("Skyward default-password decrypted state",
+    "bootable/recovery/partitionmanager.cpp",
+    'if (Decrypt_Device("!") == 0) {\n'
+    '\t\t\t\t\tgui_msg("decrypt_success=Successfully decrypted with default password.");\n'
+    '\t\t\t\t\tDataManager::SetValue(TW_IS_ENCRYPTED, 0);',
+    'if (Decrypt_Device("!") == 0) {\n'
+    '\t\t\t\t\tgui_msg("decrypt_success=Successfully decrypted with default password.");\n'
+    '\t\t\t\t\tDataManager::SetValue(TW_IS_ENCRYPTED, 0);\n'
+    '\t\t\t\t\tDataManager::SetValue(TW_IS_DECRYPTED, 1);')
+
 # 9g 修复 zip 主题语言列表为空:ExtractPackageRecursive 传 "/" 会被
 #    "must be a relative path" 拒绝,导致 customlanguages 永不解压,
 #    zip 主题的设置-语言列表必然为空(原生 bug)
@@ -711,14 +730,19 @@ def splash_selector():
     p = Path("bootable/recovery/gui/gui.cpp")
     text = p.read_text()
     if 'TWRES "splash_skyward.xml"' in text:
-        print("[skip] splash follows theme")
+        updated = text.replace('active_theme.find("skyward.zip")', 'active_theme.find("skyward")')
+        if updated != text:
+            p.write_text(updated)
+            print("[done] splash follows Skyward dark theme")
+        else:
+            print("[skip] splash follows theme")
         return
     original = 'if (PageManager::LoadPackage("splash", TWRES "splash.xml", "splash")) {'
     keqing_only = 'if (PageManager::LoadPackage("splash", TWFunc::Path_Exists("/persist/TWRP/active_theme") ? TWRES "splash_keqing.xml" : TWRES "splash.xml", "splash")) {'
     new = ('std::string active_theme;\n'
            '\tstd::string splash_xml = TWRES "splash.xml";\n'
            '\tif (TWFunc::read_file("/persist/TWRP/active_theme", active_theme) == 0) {\n'
-           '\t\tif (active_theme.find("skyward.zip") != std::string::npos)\n'
+           '\t\tif (active_theme.find("skyward") != std::string::npos)\n'
            '\t\t\tsplash_xml = TWRES "splash_skyward.xml";\n'
            '\t\telse if (active_theme.find("keqing.zip") != std::string::npos)\n'
            '\t\t\tsplash_xml = TWRES "splash_keqing.xml";\n'
@@ -1207,7 +1231,7 @@ patch("listbox right icon render",
 
 \tRenderStdItem(yPos, selected, icon, text.c_str());
 }''',
-    '''\tImageResource* icon = item.selected ? mIconSelected : mIconUnselected;
+    '''\tImageResource* icon = item.customIcon ? item.customIcon : (item.selected ? mIconSelected : mIconUnselected);
 \tconst std::string& text = item.displayName;
 
 \tif (!mIconOnRight) {
@@ -1237,6 +1261,44 @@ patch("listbox right icon render",
 \t\t\tmRenderX + mRenderW - iconW - padding, yPos + (actualItemHeight - iconH) / 2);
 \t}
 }''')
+
+patch("listbox custom item icon declaration",
+    "bootable/recovery/gui/objects.hpp",
+    '''\t\tstd::vector<Condition> mConditions;
+\t};''',
+    '''\t\tstd::vector<Condition> mConditions;
+\t\tImageResource* customIcon = NULL;
+\t};''')
+patch("listbox custom item icon parse",
+    "bootable/recovery/gui/listbox.cpp",
+    '''\t\titem.displayName = attr->value();
+\t\titem.variableValue = gui_parse_text(child->value());''',
+    '''\t\titem.displayName = attr->value();
+\t\titem.customIcon = LoadAttrImage(child, "icon");
+\t\tif (item.customIcon && item.customIcon->GetResource())
+\t\t\tSetMaxIconSize(std::max(maxIconWidth, item.customIcon->GetWidth()),
+\t\t\t\tstd::max(maxIconHeight, item.customIcon->GetHeight()));
+\t\titem.variableValue = gui_parse_text(child->value());''')
+patch("listbox custom item icon render",
+    "bootable/recovery/gui/listbox.cpp",
+    '\tImageResource* icon = item.selected ? mIconSelected : mIconUnselected;',
+    '\tImageResource* icon = item.customIcon ? item.customIcon : (item.selected ? mIconSelected : mIconUnselected);')
+patch("listbox explicit default selection",
+    "bootable/recovery/gui/listbox.cpp",
+    '\t\titem.selected = (child->value() == currentValue);',
+    '\t\titem.selected = (child->value() == currentValue);\n'
+    '\t\tattr = child->first_attribute("selected");\n'
+    '\t\tif (attr) item.selected = atoi(attr->value());')
+patch("listbox explicit selection updates current value",
+    "bootable/recovery/gui/listbox.cpp",
+    '''\t\tattr = child->first_attribute("selected");
+\t\tif (attr) item.selected = atoi(attr->value());''',
+    '''\t\tattr = child->first_attribute("selected");
+\t\tif (attr) item.selected = atoi(attr->value());
+\t\tif (item.selected) {
+\t\t\tcurrentValue = item.variableValue;
+\t\t\tDataManager::SetValue(mVariable, currentValue);
+\t\t}''')
 
 # 11 ActionThread 忙碌状态变量(历史遗留,主题已不使用,保留无害)
 patch("action thread busy var set",
@@ -1471,6 +1533,9 @@ if python3 -c "import PIL" 2>/dev/null; then
 		python3 "$DEVICE_DIR/tools/make_${theme}_theme.py" "$PWD" "$THEME_SRC" \
 			&& cp -f "$THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/$theme.zip"
 	done
+	DARK_THEME_SRC="$DEVICE_DIR/themes/skyward_dark/ui.zip"
+	python3 "$DEVICE_DIR/tools/make_skyward_theme.py" "$PWD" "$DARK_THEME_SRC" \
+		&& cp -f "$DARK_THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/skyward_dark.zip"
 else
 	echo "    跳过主题重建(缺 PIL:pip install pillow)"
 fi
