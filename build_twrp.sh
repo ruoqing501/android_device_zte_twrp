@@ -457,6 +457,109 @@ def themectl_impl():
 
 themectl_impl()
 
+# 9e3 Skyward 搜索:输入关键词后按回车,按中英文关键词过滤真实功能入口
+patch("skywardsearch decl",
+    "bootable/recovery/gui/objects.hpp",
+    "\tint themectl(std::string arg);",
+    "\tint themectl(std::string arg);\n\tint skywardsearch(std::string arg);")
+patch("skywardsearch register",
+    "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(themectl);",
+    "\t\tADD_ACTION(themectl);\n\t\tADD_ACTION(skywardsearch);")
+
+def skywardsearch_impl():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "int GUIAction::skywardsearch(" in text:
+        old_terms = '''\t\t{"install", "安装 刷机 刷入 install zip"},
+\t\t{"backup", "备份 backup"},
+\t\t{"restore", "恢复 restore"},
+\t\t{"mount", "挂载 mount"},
+\t\t{"wipe", "清除 清空 格式化 wipe format"},
+\t\t{"advanced", "高级 工具 advanced"},
+\t\t{"settings", "设置 settings"},
+\t\t{"reboot", "重启 关机 reboot power"},
+\t\t{"wlan", "wlan wifi 网络 无线"},
+\t\t{"terminal", "终端 命令 terminal shell"},
+\t\t{"files", "文件 文件管理 file files"},
+\t\t{"theme", "主题 theme"},
+\t\t{"extension", "扩展 下载 extension rom ota"},
+\t\t{"display", "显示 亮度 振动 息屏 display brightness vibration"},
+\t\t{"language", "语言 language"},
+\t\t{"timezone", "时区 时间 timezone time"},'''
+        new_terms = '''\t\t{"install", "安装 刷机 刷入 install zip anzhuang shuaji"},
+\t\t{"backup", "备份 backup beifen"},
+\t\t{"restore", "恢复 restore huifu"},
+\t\t{"mount", "挂载 mount guazai"},
+\t\t{"wipe", "清除 清空 格式化 wipe format qingchu qingkong geshihua"},
+\t\t{"advanced", "高级 工具 advanced gaoji gongju"},
+\t\t{"settings", "设置 settings shezhi"},
+\t\t{"reboot", "重启 关机 reboot power chongqi guanji"},
+\t\t{"wlan", "wlan wifi 网络 无线 wangluo wuxian"},
+\t\t{"terminal", "终端 命令 terminal shell zhongduan mingling"},
+\t\t{"files", "文件 文件管理 file files wenjian"},
+\t\t{"theme", "主题 theme zhuti"},
+\t\t{"extension", "扩展 下载 extension rom ota kuozhan xiazai"},
+\t\t{"display", "显示 亮度 振动 息屏 display brightness vibration xianshi liangdu zhendong xibing"},
+\t\t{"language", "语言 language yuyan"},
+\t\t{"timezone", "时区 时间 timezone time shiqu shijian"},'''
+        if old_terms in text:
+            p.write_text(text.replace(old_terms, new_terms, 1))
+            print("[done] skywardsearch pinyin keywords")
+        else:
+            print("[skip] skywardsearch impl")
+        return
+    anchor = "int GUIAction::themectl(std::string arg)\n{"
+    assert anchor in text, "skywardsearch impl: 锚点未找到"
+    if "#include <algorithm>" not in text:
+        text = text.replace("#include <fstream>", "#include <fstream>\n#include <algorithm>", 1)
+    if "#include <cctype>" not in text:
+        text = text.replace("#include <algorithm>", "#include <algorithm>\n#include <cctype>", 1)
+    implementation = r'''int GUIAction::skywardsearch(std::string arg __unused)
+{
+	std::string query = DataManager::GetStrValue("tw_skyward_search");
+	std::transform(query.begin(), query.end(), query.begin(),
+		[](unsigned char c) { return std::tolower(c); });
+	static const struct {
+		const char* key;
+		const char* terms;
+	} entries[] = {
+		{"install", "安装 刷机 刷入 install zip anzhuang shuaji"},
+		{"backup", "备份 backup beifen"},
+		{"restore", "恢复 restore huifu"},
+		{"mount", "挂载 mount guazai"},
+		{"wipe", "清除 清空 格式化 wipe format qingchu qingkong geshihua"},
+		{"advanced", "高级 工具 advanced gaoji gongju"},
+		{"settings", "设置 settings shezhi"},
+		{"reboot", "重启 关机 reboot power chongqi guanji"},
+		{"wlan", "wlan wifi 网络 无线 wangluo wuxian"},
+		{"terminal", "终端 命令 terminal shell zhongduan mingling"},
+		{"files", "文件 文件管理 file files wenjian"},
+		{"theme", "主题 theme zhuti"},
+		{"extension", "扩展 下载 extension rom ota kuozhan xiazai"},
+		{"display", "显示 亮度 振动 息屏 display brightness vibration xianshi liangdu zhendong xibing"},
+		{"language", "语言 language yuyan"},
+		{"timezone", "时区 时间 timezone time shiqu shijian"},
+	};
+	int count = 0;
+	for (const auto& entry : entries) {
+		bool match = query.empty() || std::string(entry.terms).find(query) != std::string::npos;
+		DataManager::SetValue(std::string("tw_search_") + entry.key, match ? 1 : 0);
+		if (match)
+			count++;
+	}
+	DataManager::SetValue("tw_skyward_search_count", count);
+	DataManager::SetValue("tw_skyward_search_done", 1);
+	return 0;
+}
+
+'''
+    text = text.replace(anchor, implementation + anchor, 1)
+    p.write_text(text)
+    print("[done] skywardsearch impl")
+
+skywardsearch_impl()
+
 def theme_center_page():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
     text = theme.read_text()

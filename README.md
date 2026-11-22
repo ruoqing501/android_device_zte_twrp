@@ -52,7 +52,7 @@ fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_sy
 
 ### 已验证可用
 
-- 显示与触屏（已修复 `synaptics_tcm_touch` 高分屏坐标映射；120Hz）
+- 显示与触屏（已修复 `synaptics_tcm_touch` 高分屏坐标映射；120Hz；全局关闭 SPR，避免面板输出与截图色差）
 - FBE 解密：无锁屏密码自动解密 `/data`；PIN/图案全链路验证通过
   （Gatekeeper + KeyMint + Secretkeeper）
 - ADB、MTP、USB OTG、fastbootd
@@ -133,6 +133,7 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 | 14 | lz4/brotli recovery 变体 | external bp 补丁，不改动上游仓库 |
 | 15 | otarip/otaripstop 动作 | GUI 调 otaripper，可取消 |
 | 18 | 设置开关右侧布局 | 列表支持 `icon placement="right"`，不影响默认列表 |
+| 19 | Skyward 功能搜索 | 中英文关键词过滤，回车显示真实功能入口 |
 
 ## 实现要点（坑与对策）
 

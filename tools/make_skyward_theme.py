@@ -88,7 +88,7 @@ def check_icon(selected):
         draw.ellipse((12, 12, 84, 84), fill=rgba(ACCENT))
         draw.line((31, 49, 43, 61, 67, 36), fill="white", width=6, joint="curve")
     else:
-        draw.ellipse((15, 15, 81, 81), outline=rgba(CHEVRON), width=6)
+        draw.ellipse((15, 15, 81, 81), outline=rgba(ACCENT), width=6)
     return image
 
 
@@ -221,11 +221,15 @@ def make_ui_xml(source, root):
                  '\t\t<image name="skyward_compact_console_card" filename="skyward_compact_console_card"/>',
                  '\t\t<image name="skyward_tab_card" filename="skyward_tab_card"/>',
                  '\t\t<image name="skyward_value_track" filename="skyward_value_track"/>',
+                 '\t\t<image name="skyward_search_card" filename="skyward_search_card"/>',
+                 '\t\t<image name="skyward_search_icon" filename="skyward_search_icon" retainaspect="1"/>',
                  '\t\t<image name="skyward_back" filename="skyward_back" retainaspect="1"/>',
                  '\t\t<image name="skyward_chevron" filename="skyward_chevron" retainaspect="1"/>',
                  '\t\t<image name="skyward_list_blank" filename="skyward_list_blank"/>',
                  '\t\t<image name="skyward_radio_true" filename="skyward_radio_true" retainaspect="1"/>',
                  '\t\t<image name="skyward_radio_false" filename="skyward_radio_false" retainaspect="1"/>',
+                 '\t\t<image name="skyward_choice_true" filename="skyward_choice_true" retainaspect="1"/>',
+                 '\t\t<image name="skyward_choice_false" filename="skyward_choice_false" retainaspect="1"/>',
                  '\t\t<image name="miuix_button_primary" filename="miuix_button_primary"/>',
                  '\t\t<image name="miuix_button_compact" filename="miuix_button_compact"/>',
                  '\t\t<image name="miuix_button_offset" filename="miuix_button_offset"/>',
@@ -422,6 +426,15 @@ def style_card_backgrounds(xml):
 \t\t\t<font resource="font_compact" spacing="0" color="%text_color%" highlightcolor="%accent_color%"/>
 \t\t</style>
 
+\t\t<style name="choice_listbox">
+\t\t\t<highlight color="%fileselector_highlight_color%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<separator color="%transparent%" height="0"/>
+\t\t\t<icon selected="skyward_choice_true" unselected="skyward_choice_false" placement="right"/>
+\t\t\t<background color="%transparent%"/>
+\t\t\t<font resource="font_m" spacing="32" color="%text_color%" highlightcolor="%accent_color%"/>
+\t\t</style>
+
 \t\t<style name="text_value">
 \t\t\t<font resource="font_value" color="#6E6E73"/>
 \t\t</style>
@@ -486,6 +499,18 @@ def card_row(name, label, y, actions, h=125, conditions=""):
     ))
 
 
+def switch_row(label, y, variable, off_value, on_value):
+    enabled = f'\t\t\t\t<condition var1="{variable}" op="!=" var2="0"/>\n'
+    disabled = f'\t\t\t\t<condition var1="{variable}" var2="0"/>\n'
+    return "\n\n".join((
+        hit(36, y, 1008, 100, f'\t\t\t\t<action function="set">{variable}={off_value}</action>', enabled),
+        hit(36, y, 1008, 100, f'\t\t\t\t<action function="set">{variable}={on_value}</action>', disabled),
+        row_text(label, 96, y + 50),
+        image("miuix_switch_true", 857, y + 8, conditions=enabled),
+        image("miuix_switch_false", 857, y + 8, conditions=disabled),
+    ))
+
+
 def button_data(button):
     label = re.search(r"<text>(.*?)</text>", button, re.S).group(1)
     actions = re.search(r"\t\t\t\t<action(?:s)?(?:\s|>).*", button, re.S).group(0)
@@ -525,30 +550,115 @@ def make_main_page(xml):
         '\t\t<page name="main2">',
         '\t\t\t<template name="home"/>',
         '\t\t\t<action>\n\t\t\t\t<action function="wlancheck"></action>\n\t\t\t</action>',
-        text("Skyward", 78, 240, "text_l"),
-        image("skyward_list_card", 36, 340, 1008, 170),
-        hit(36, 340, 1008, 170, '\t\t\t\t<action function="page">skyward_about</action>'),
-        image("skyward_phone", 84, 383),
-        text("%tw_device_model%", 230, 365),
-        text("%tw_device_codename% · %tw_version%", 230, 427, "text_value"),
-        image("skyward_chevron", 964, 401),
-        image("skyward_list_card", 36, 546, 1008, 120),
-        hit(36, 546, 1008, 120, '\t\t\t\t<action function="page">wlan</action>'),
-        image("skyward_wlan", 84, 564),
-        row_text("{@wlan=WLAN}", 230, 606),
-        row_text("已连接", 920, 606, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="1"/>\n'),
-        row_text("未连接", 920, 606, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="0"/>\n'),
-        image("skyward_chevron", 964, 582),
-        image("skyward_list_card", 36, 702, 1008, 500),
+        text("Skyward", 78, 200, "text_l"),
+        image("skyward_search_card", 36, 310, 1008, 96),
+        hit(36, 310, 1008, 96, '\t\t\t\t<action function="page">skyward_search</action>'),
+        image("skyward_search_icon", 64, 334),
+        text("搜索功能与分区", 140, 333, "text_value"),
+        image("skyward_list_card", 36, 440, 1008, 160),
+        hit(36, 440, 1008, 160, '\t\t\t\t<action function="page">skyward_about</action>'),
+        image("skyward_phone", 84, 478),
+        text("%tw_device_model%", 230, 465),
+        text("%tw_device_codename% · %tw_version%", 230, 525, "text_value"),
+        image("skyward_chevron", 964, 496),
+        image("skyward_list_card", 36, 630, 1008, 110),
+        hit(36, 630, 1008, 110, '\t\t\t\t<action function="page">wlan</action>'),
+        image("skyward_wlan", 84, 643),
+        row_text("{@wlan=WLAN}", 230, 685),
+        row_text("已连接", 920, 685, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="1"/>\n'),
+        row_text("未连接", 920, 685, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="0"/>\n'),
+        image("skyward_chevron", 964, 661),
+        image("skyward_list_card", 36, 770, 1008, 440),
     ]
     for index, key in enumerate(("install", "backup", "restore", "mount")):
         label, actions = by_key[key]
-        parts.append(card_row(key, label, 702 + index * 125, actions))
-    parts.append(image("skyward_list_card", 36, 1238, 1008, 500))
+        parts.append(card_row(key, label, 770 + index * 110, actions, h=110))
+    parts.append(image("skyward_list_card", 36, 1240, 1008, 440))
     for index, key in enumerate(("wipe", "advanced", "settings", "reboot")):
         label, actions = by_key[key]
-        parts.append(card_row(key, label, 1238 + index * 125, actions))
-    return xml[:start] + "\n\n".join(parts) + "\n" + xml[end:]
+        parts.append(card_row(key, label, 1240 + index * 110, actions, h=110))
+    xml = xml[:start] + "\n\n".join(parts) + "\n" + xml[end:]
+    return make_search_page(xml)
+
+
+def make_search_page(xml):
+    entries = (
+        ("install", "安装", '<actions><action function="queueclear"/><action function="page">install</action></actions>'),
+        ("backup", "备份", '<action function="page">backup</action>'),
+        ("restore", "恢复", '<action function="page">restore</action>'),
+        ("mount", "挂载", '<action function="page">mount</action>'),
+        ("wipe", "清除数据", '<action function="page">wipe</action>'),
+        ("advanced", "高级", '<action function="page">advanced</action>'),
+        ("settings", "设置", '<action function="page">settings</action>'),
+        ("reboot", "重启", '<action function="page">reboot</action>'),
+        ("wlan", "WLAN 与网络", '<action function="page">wlan</action>'),
+        ("terminal", "终端", '<action function="page">terminalcommand</action>'),
+        ("files", "文件管理", '<action function="page">filemanagerlist</action>'),
+        ("theme", "主题中心", '<action function="page">theme_center</action>'),
+        ("extension", "扩展功能", '<action function="page">extension</action>'),
+        ("display", "显示与交互", '<action function="page">settings_display</action>'),
+        ("language", "语言", '<action function="page">settings_language</action>'),
+        ("timezone", "时区", '<action function="page">settings_timezone</action>'),
+    )
+    items = []
+    for key, label, action in entries:
+        items.append(f'''\t\t\t\t<listitem name="{label}">
+\t\t\t\t\t<condition var1="tw_skyward_search_done" var2="1"/>
+\t\t\t\t\t<condition var1="tw_search_{key}" var2="1"/>
+\t\t\t\t\t{action}
+\t\t\t\t</listitem>''')
+    quick_buttons = []
+    for index, (keyword, query) in enumerate((("备份", "备份"), ("刷机", "刷机"), ("时区", "时区"), ("设置", "设置"))):
+        quick_buttons.append(f'''\t\t\t<button style="miuix_offset_button">
+\t\t\t\t<placement x="{36 + index * 252}" y="520" w="234" h="80"/>
+\t\t\t\t<text>{keyword}</text>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="set">tw_skyward_search={query}</action>
+\t\t\t\t\t<action function="skywardsearch"/>
+\t\t\t\t</actions>
+\t\t\t</button>''')
+    page = f'''\t\t<page name="skyward_search">
+\t\t\t<template name="page"/>
+\t\t\t<action>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="set">tw_skyward_search=</action>
+\t\t\t\t\t<action function="set">tw_skyward_search_done=0</action>
+\t\t\t\t\t<action function="set">tw_skyward_search_count=0</action>
+\t\t\t\t</actions>
+\t\t\t</action>
+{text("搜索", 78, 200, "text_l")}
+{image("skyward_search_card", 36, 320, 1008, 110)}
+\t\t\t<input>
+\t\t\t\t<placement x="72" y="335" w="936" h="80"/>
+\t\t\t\t<text>%tw_skyward_search%</text>
+\t\t\t\t<data name="tw_skyward_search"/>
+\t\t\t\t<action function="skywardsearch"/>
+\t\t\t</input>
+{text("输入拼音或英文按回车，也可点击中文快捷词", 86, 470, "text_value")}
+{chr(10).join(quick_buttons)}
+\t\t\t<listbox style="options_listbox">
+\t\t\t\t<placement x="36" y="660" w="1008" h="430"/>
+{chr(10).join(items)}
+\t\t\t</listbox>
+\t\t\t<text style="text_m">
+\t\t\t\t<condition var1="tw_skyward_search_done" var2="1"/>
+\t\t\t\t<condition var1="tw_skyward_search_count" var2="0"/>
+\t\t\t\t<placement x="86" y="690"/>
+\t\t\t\t<text>没有找到匹配功能</text>
+\t\t\t</text>
+\t\t\t<template name="keyboardtemplate"/>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t</page>
+
+'''
+    return xml.replace('\t\t<page name="main2">', page + '\t\t<page name="main2">', 1)
 
 
 def replace_page(xml, name, page):
@@ -599,22 +709,15 @@ def make_settings_overview(xml):
     )):
         parts.append(card_row(icon, label, 400 + index * 125,
                               f'\t\t\t\t<action function="page">{target}</action>'))
-    parts.extend((text("显示与交互", 86, 820, "text_section"),
-                  image("skyward_list_card", 36, 870, 1008, 500)))
-    for index, (label, icon, target) in enumerate((
-        ("屏幕与亮度", "phone", "settings_screen"),
-        ("振动", "shield", "settings_vibration"),
-        ("语言", "globe", "settings_language"),
-        ("时区", "clock", "settings_timezone"),
-    )):
-        parts.append(card_row(icon, label, 870 + index * 125,
-                              f'\t\t\t\t<action function="page">{target}</action>'))
-    parts.extend((restore.group(0),
+    parts.extend((text("个性化", 86, 820, "text_section"),
+                  image("skyward_list_card", 36, 870, 1008, 125),
+                  card_row("phone", "显示与交互", 870,
+                           '\t\t\t\t<action function="page">settings_display</action>'),
+                  restore.group(0),
                   '\t\t\t<action>\n\t\t\t\t<touch key="home"/>\n\t\t\t\t<action function="page">main</action>\n\t\t\t</action>',
                   '\t\t\t<action>\n\t\t\t\t<touch key="back"/>\n\t\t\t\t<action function="page">main</action>\n\t\t\t</action>',
                   '\t\t</page>'))
-    root = "\n\n".join(parts)
-    xml = replace_page(xml, "settings", root)
+    xml = replace_page(xml, "settings", "\n\n".join(parts))
     subpages = []
     for name, (title, keys) in groups.items():
         height = len(keys) * 100 + 20
@@ -640,11 +743,170 @@ def make_settings_overview(xml):
 
 ''')
     anchor = '\t\t<page name="settings">'
-    return xml.replace(anchor, "".join(subpages) + anchor, 1)
+    xml = xml.replace(anchor, "".join(subpages) + anchor, 1)
+    return make_display_pages(xml)
+
+
+def make_display_pages(xml):
+    _, _, screen = page_block(xml, "settings_screen")
+    _, _, vibration = page_block(xml, "settings_vibration")
+    brightness = next(node for node in re.findall(r'\t\t\t<slidervalue>.*?\t\t\t</slidervalue>', screen, re.S)
+                      if 'tw_brightness_pct' in node)
+    strength = next(node for node in re.findall(r'\t\t\t<slidervalue>.*?\t\t\t</slidervalue>', vibration, re.S)
+                    if 'tw_button_vibrate' in node)
+    brightness = re.sub(r'<placement[^>]+/>', '<placement x="72" y="440" w="936"/>', brightness, count=1)
+    strength = re.sub(r'<placement[^>]+/>', '<placement x="72" y="960" w="936"/>', strength, count=1)
+    brightness = brightness.replace('{@screen_bright_slider=Brightness: %tw_brightness_pct%%}', '屏幕亮度：%tw_brightness_pct%%')
+    strength = strength.replace('{@button_vibration=Button Vibration:}', '振动强度')
+
+    timeout_values = []
+    for seconds, label in ((0, "永不"), (15, "15 秒"), (30, "30 秒"), (60, "1 分钟"),
+                           (120, "2 分钟"), (300, "5 分钟"), (600, "10 分钟")):
+        condition = f'\t\t\t\t<condition var1="tw_screen_timeout_secs" var2="{seconds}"/>\n'
+        timeout_values.append(row_text(label, 920, 712, "text_value", 1, condition))
+    display = f'''\t\t<page name="settings_display">
+\t\t\t<template name="page"/>
+{text("显示与交互", 78, 240, "text_l")}
+{text("显示", 86, 340, "text_section")}
+{image("skyward_list_card", 36, 400, 1008, 420)}
+{brightness}
+{hit(36, 650, 1008, 125, chr(9) * 4 + '<action function="page">settings_timeout</action>')}
+{row_text("息屏时间", 96, 712)}
+{chr(10).join(timeout_values)}
+{image("skyward_chevron", 964, 688)}
+{text("振动", 86, 860, "text_section")}
+{image("skyward_list_card", 36, 920, 1008, 380)}
+{strength}
+{switch_row("触摸振动", 1160, "tw_button_vibrate", 0, 60)}
+{text("通用", 86, 1340, "text_section")}
+{image("skyward_list_card", 36, 1400, 1008, 250)}
+{card_row("globe", "语言", 1400, chr(9) * 4 + '<action function="page">settings_language</action>')}
+{card_row("clock", "时区", 1525, chr(9) * 4 + '<action function="page">settings_timezone</action>')}
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">settings</action>
+\t\t\t</action>
+\t\t</page>
+
+'''
+    timeout_choices = []
+    for seconds, label in ((15, "15 秒"), (30, "30 秒"), (60, "1 分钟"),
+                           (120, "2 分钟"), (300, "5 分钟"), (600, "10 分钟"), (0, "永不")):
+        timeout_choices.append(f'''\t\t\t\t<listitem name="{label}">{seconds}
+\t\t\t\t\t<actions>
+\t\t\t\t\t\t<action function="set">tw_screen_timeout_secs={seconds}</action>
+\t\t\t\t\t\t<action function="page">settings_display</action>
+\t\t\t\t\t</actions>
+\t\t\t\t</listitem>''')
+    timeout_page = f'''\t\t<page name="settings_timeout">
+\t\t\t<template name="page"/>
+{text("息屏时间", 78, 240, "text_l")}
+\t\t\t<listbox style="choice_listbox">
+\t\t\t\t<placement x="36" y="400" w="1008" h="700"/>
+\t\t\t\t<data name="tw_screen_timeout_secs"/>
+{chr(10).join(timeout_choices)}
+\t\t\t</listbox>
+{text("无操作达到所选时间后自动关闭屏幕。", 86, 1160, "text_value")}
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">settings_display</action>
+\t\t\t</action>
+\t\t</page>
+
+'''
+    xml = xml.replace('\t\t<page name="settings">', display + timeout_page + '\t\t<page name="settings">', 1)
+
+    zones = (
+        ("中国标准时间", "北京、上海", "TAIST-8;CN", 0),
+        ("香港时间", "香港", "TAIST-8;HK", 0),
+        ("台北时间", "台北", "TAIST-8;TW", 0),
+        ("日本标准时间", "东京", "JST-9;JST", 0),
+        ("协调世界时", "UTC", "UTC0;UTC", 0),
+        ("英国时间", "伦敦", "GMT0;BST,M3.5.0,M10.5.0", 1),
+        ("中欧时间", "柏林、巴黎", "CET-1;CEST,M3.5.0,M10.5.0", 1),
+        ("美国东部时间", "纽约", "EST5;EDT,M3.2.0,M11.1.0", 1),
+        ("美国太平洋时间", "洛杉矶", "PST8;PDT,M3.2.0,M11.1.0", 1),
+    )
+    zone_rows = []
+    for label, cities, zone, dst in zones:
+        zone_rows.append(f'''\t\t\t\t<listitem name="{label} · {cities}">{zone}
+\t\t\t\t\t<actions>
+\t\t\t\t\t\t<action function="set">tw_time_zone_guioffset=0</action>
+\t\t\t\t\t\t<action function="set">tw_time_zone_guidst={dst}</action>
+\t\t\t\t\t\t<action function="setguitimezone"/>
+\t\t\t\t\t</actions>
+\t\t\t\t</listitem>''')
+    timezone_page = f'''\t\t<page name="settings_timezone">
+\t\t\t<template name="page"/>
+\t\t\t<action>
+\t\t\t\t<condition var1="tw_time_zone_guisel" var2="TAIST-8;TAIDT"/>
+\t\t\t\t<action function="set">tw_time_zone_guisel=TAIST-8;CN</action>
+\t\t\t</action>
+{text("时区", 78, 240, "text_l")}
+\t\t\t<listbox style="choice_listbox">
+\t\t\t\t<placement x="36" y="400" w="1008" h="850"/>
+\t\t\t\t<data name="tw_time_zone_guisel"/>
+{chr(10).join(zone_rows)}
+\t\t\t</listbox>
+{text("状态栏和各页面中的时间按所选时区显示。", 86, 1310, "text_value")}
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">settings_display</action>
+\t\t\t</action>
+\t\t</page>'''
+    return replace_page(xml, "settings_timezone", timezone_page)
+
+
+def make_wlan_pages(xml):
+    page = '''\t\t<page name="select_wlan">
+\t\t\t<template name="page"/>
+\t\t\t<text style="text_l">
+\t\t\t\t<placement x="78" y="240"/>
+\t\t\t\t<text>选择网络</text>
+\t\t\t</text>
+\t\t\t<text style="text_value">
+\t\t\t\t<placement x="86" y="345"/>
+\t\t\t\t<text>选择要连接的 WLAN 网络</text>
+\t\t\t</text>
+\t\t\t<wlanlist style="choice_listbox">
+\t\t\t\t<placement x="36" y="400" w="1008" h="1000"/>
+\t\t\t\t<data name="tw_selected_wlan"/>
+\t\t\t</wlanlist>
+\t\t\t<button style="miuix_primary_button">
+\t\t\t\t<placement x="36" y="1460" w="1008" h="120"/>
+\t\t\t\t<text>{@next_btn=Next}</text>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="set">tw_back=wlan</action>
+\t\t\t\t\t<action function="overlay"/>
+\t\t\t\t\t<action function="page">wlan_password</action>
+\t\t\t\t</actions>
+\t\t\t</button>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="overlay"/>
+\t\t\t</action>
+\t\t</page>'''
+    return replace_page(xml, "select_wlan", page)
 
 
 def make_advanced_page(xml):
     _, _, page = page_block(xml, "advanced")
+    more_match = re.search(r'\t\t\t<listbox style="advanced_listbox">.*?\t\t\t</listbox>', page, re.S)
+    assert more_match
+    more_list = more_match.group(0)
+    page = page.replace(more_list, "", 1)
     buttons = re.findall(
         r'\t\t\t<button style="main_button(?:_half_height)?">.*?\t\t\t</button>',
         page,
@@ -664,18 +926,114 @@ def make_advanced_page(xml):
         page,
         flags=re.S,
     )
-    parts = [text("常用工具", 86, 360, "text_section"), image("skyward_list_card", 36, 400, 1008, 750)]
+    parts = [text("常用工具", 86, 360, "text_section"), image("skyward_list_card", 36, 400, 1008, 875)]
     for index, (target, icon) in enumerate(zip(targets, icons)):
         for button in by_target[target]:
             label, actions, conditions = button_data(button)
             parts.append(card_row(icon, label, 400 + index * 125, actions, conditions=conditions))
-    parts.append(text("更多功能", 86, 1190, "text_section"))
+    parts.append(card_row("more", "更多功能", 1150,
+                          '\t\t\t\t<action function="page">advanced_more</action>'))
     title_end = page.index("\t\t\t</text>") + len("\t\t\t</text>")
     page = page[:title_end] + "\n\n" + "\n\n".join(parts) + page[title_end:]
-    old = '<placement x="%indent%" y="%row12a_y%" w="%content_width%" h="%listbox_advanced_height%"/>'
-    assert old in page
-    page = page.replace(old, '<placement x="36" y="1240" w="1008" h="500"/>', 1)
-    return replace_page(xml, "advanced", page)
+    xml = replace_page(xml, "advanced", page)
+    more_list = re.sub(r'<placement[^>]+/>', '<placement x="36" y="400" w="1008" h="1000"/>', more_list, count=1)
+    more_page = f'''\t\t<page name="advanced_more">
+\t\t\t<template name="page"/>
+{text("更多功能", 78, 240, "text_l")}
+{text("高级工具与系统选项", 86, 345, "text_value")}
+{more_list}
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">advanced</action>
+\t\t\t</action>
+\t\t</page>
+
+'''
+    return xml.replace('\t\t<page name="advanced">', more_page + '\t\t<page name="advanced">', 1)
+
+
+def make_reboot_pages(xml):
+    _, _, page = page_block(xml, "reboot")
+    items = re.findall(r'\t\t\t\t<listitem .*?\t\t\t\t</listitem>', page, re.S)
+    by_key = {}
+    for item in items:
+        key = re.search(r'\{@([^=]+)=', item).group(1)
+        by_key[key] = item
+    slot_text = re.search(r'\t\t\t<text style="text_m">.*?current_boot_slot.*?\t\t\t</text>', page, re.S).group(0)
+    slot_text = slot_text.replace('style="text_m"', 'style="text_value"', 1)
+    slot_text = re.sub(r'<placement[^>]+/>', '<placement x="86" y="560"/>', slot_text, count=1)
+    slot_buttons = re.findall(r'\t\t\t<button style="main_button">.*?\t\t\t</button>', page, re.S)
+    assert len(slot_buttons) == 2
+    for index, button in enumerate(slot_buttons):
+        updated = button.replace('style="main_button"', 'style="main_button_half_height"', 1)
+        updated = re.sub(r'<placement[^>]+/>', f'<placement x="{36 if index == 0 else 552}" y="700" w="492" h="120"/>', updated, count=1)
+        slot_buttons[index] = updated
+    navigation = '''\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>'''
+
+    def tabs(active):
+        parts = [image("skyward_tab_card", 36, 340, 1008, 116)]
+        for index, (label, target) in enumerate((("重启", "reboot"), ("关机", "reboot_poweroff"), ("槽位", "reboot_slots"))):
+            parts.append(f'''\t\t\t<button style="tab">
+\t\t\t\t<placement x="{36 + index * 336}" y="350" w="336" h="96"/>
+\t\t\t\t<text>{label}</text>
+\t\t\t\t<action function="page">{target}</action>
+\t\t\t</button>''')
+        parts.append(f'\t\t\t<fill color="%accent_color%">\n\t\t\t\t<placement x="{76 + active * 336}" y="438" w="256" h="4"/>\n\t\t\t</fill>')
+        return "\n\n".join(parts)
+
+    reboot_items = "\n".join(by_key[key] for key in (
+        "rb_system_btn", "rb_recovery_btn", "rb_bootloader_btn",
+        "rb_download_btn", "fastboot_button", "rb_edl_btn",
+    ))
+    reboot_page = f'''\t\t<page name="reboot">
+\t\t\t<template name="page"/>
+{text("重启", 78, 240, "text_l")}
+{tabs(0)}
+\t\t\t<listbox style="advanced_listbox">
+\t\t\t\t<placement x="36" y="520" w="1008" h="800"/>
+{reboot_items}
+\t\t\t</listbox>
+{navigation}
+\t\t</page>
+
+'''
+    poweroff_page = f'''\t\t<page name="reboot_poweroff">
+\t\t\t<template name="page"/>
+{text("关机", 78, 240, "text_l")}
+{tabs(1)}
+\t\t\t<listbox style="advanced_listbox">
+\t\t\t\t<placement x="36" y="520" w="1008" h="250"/>
+{by_key["rb_poweroff_btn"]}
+\t\t\t</listbox>
+{text("设备将关闭电源，请确认当前没有正在执行的操作。", 86, 830, "text_value")}
+{navigation}
+\t\t</page>
+
+'''
+    slots_page = f'''\t\t<page name="reboot_slots">
+\t\t\t<template name="page"/>
+{text("槽位", 78, 240, "text_l")}
+{tabs(2)}
+{slot_text}
+{chr(10).join(slot_buttons)}
+{navigation}
+\t\t</page>
+
+'''
+    anchor = '\t\t<page name="reboot">'
+    xml = xml.replace(anchor, poweroff_page + slots_page + anchor, 1)
+    return replace_page(xml, "reboot", reboot_page)
 
 
 def make_theme_center_page(xml):
@@ -922,7 +1280,7 @@ def refine_remaining_pages(xml):
     for page in pages.values():
         titles = [node for node in direct(page, "text") if node.attrib.get("style") == "text_l"]
         for title in titles:
-            place(title, 78, 240)
+            place(title, 78, 200 if page.attrib["name"] in ("main2", "skyward_search") else 240)
             headers.add(title)
         for node in direct(page, "text"):
             p = node.find("placement")
@@ -944,7 +1302,7 @@ def refine_remaining_pages(xml):
             touch = action.find("touch")
             target = action.find("action")
             if touch is not None and touch.attrib.get("key") == "back" and target is not None:
-                target.text = "settings"
+                target.text = "settings_display" if name in ("settings_language", "settings_timezone") else "settings"
 
     page = pages["settings_screen"]
     timeout_buttons = [node for node in direct(page, "button")
@@ -999,7 +1357,7 @@ def refine_remaining_pages(xml):
     language_icon = language_list.find("icon")
     if language_icon is not None:
         language_list.remove(language_icon)
-    button_grid(pages["settings"], 1450, full=True)
+    button_grid(pages["settings"], 1100, full=True)
     button_grid(pages["settings_language"], 1650, full=True)
     button_grid(pages["romdl_nx809j"], 1350, full=True)
     button_grid(pages["romdl_nx741j"], 1350, full=True)
@@ -1010,14 +1368,6 @@ def refine_remaining_pages(xml):
         settings_icon = pages[name].find("listbox/icon")
         settings_icon.set("selected", "miuix_switch_true")
         settings_icon.set("unselected", "miuix_switch_false")
-
-    page = pages["reboot"]
-    place(direct(page, "listbox")[0], 36, 400, 1008, 720)
-    for node in direct(page, "text"):
-        if "current_boot_slot" in (node.findtext("text") or ""):
-            node.set("style", "text_value")
-            place(node, 86, 1180)
-    button_grid(page, 1260)
 
     page = pages["mount"]
     place(direct(page, "partitionlist")[0], 36, 400, 1008, 720)
@@ -1034,7 +1384,7 @@ def refine_remaining_pages(xml):
         elif value == "%tw_backup_name%":
             place(node, 86, 480)
     place(direct(page, "partitionlist")[0], 36, 610, 1008, 730)
-    button_grid(page, 1390)
+    button_grid(page, 1340)
 
     page = pages["restore_select"]
     place(direct(page, "partitionlist")[0], 36, 560, 1008, 690)
@@ -1050,34 +1400,6 @@ def refine_remaining_pages(xml):
             node.set("style", "text_value")
             place(node, 86, 850)
     button_grid(page, 940)
-
-    page = pages["settings_timezone"]
-    timezone_list = direct(page, "listbox")[0]
-    timezone_list.set("style", "compact_listbox")
-    place(timezone_list, 36, 400, 1008, 820)
-    offset_text = None
-    for node in direct(page, "text"):
-        value = node.findtext("text") or ""
-        if "sel_tz_offset" in value:
-            node.set("style", "text_section")
-            place(node, 86, 1250)
-            offset_text = node
-        elif "curr_tz" in value:
-            node.set("style", "text_value")
-            place(node, 86, 1600)
-    if offset_text is not None:
-        add_card(page, offset_text, 1230, 190)
-    quarter = [b for b in direct(page, "button") if b.attrib.get("style") == "button_quarter_width"]
-    for index, button in enumerate(quarter):
-        button.set("style", "miuix_offset_button")
-        place(button, 36 + index * 252, 1320, 234, 80)
-    for checkbox in direct(page, "checkbox"):
-        place(checkbox, 72, 1450, 936, 110)
-        add_card(page, checkbox, 1450, 110)
-    for button in direct(page, "button"):
-        if button not in quarter and "setguitimezone" in ET.tostring(button, encoding="unicode"):
-            button.set("style", "miuix_primary_button")
-            place(button, 36, 1670, 1008, 120)
 
     for name, positions in (("settings_screen", (590, 850)), ("settings_vibration", (440, 690, 940))):
         page = pages[name]
@@ -1293,9 +1615,20 @@ def refine_remaining_pages(xml):
 
     page = pages["wlan"]
     for node in direct(page, "text"):
-        if "Network Disabled" in (node.findtext("text") or ""):
+        value = node.findtext("text") or ""
+        if "Network Disabled" in value:
             node.set("style", "text_m_fail")
             place(node, 86, 345)
+        elif "wlan_log_hdr" in value:
+            node.set("style", "text_value")
+            node.find("text").text = "管理无线网络与连接状态"
+    for action in direct(page, "action"):
+        touch = action.find("touch")
+        target = action.find(".//action[@function='page']")
+        if touch is not None and touch.attrib.get("key") == "back" and target is not None:
+            target.text = "main"
+    log = direct(page, "borderedlogbox")[0]
+    log.find("font").set("color", "#F2F2F7")
     button_grid(page, 1300)
 
     def info_rows(name, positions, card_height):
@@ -1374,7 +1707,16 @@ def refine_remaining_pages(xml):
             backup_details.append(node)
     if backup_details:
         add_card(page, backup_details[0], 540, 160)
-    place(direct(page, "partitionlist")[0], 36, 740, 1008, 600)
+    partition_list = direct(page, "partitionlist")[0]
+    for value, y, style in (
+        ("备份内容", 740, "text_section"),
+        ("启动分区用于恢复引导；data 分区包含应用及其数据。", 800, "text_value"),
+    ):
+        note = ET.Element("text", {"style": style})
+        ET.SubElement(note, "placement", {"x": "86", "y": str(y)})
+        ET.SubElement(note, "text").text = value
+        page.insert(list(page).index(partition_list), note)
+    place(partition_list, 36, 860, 1008, 440)
     for button in action_buttons(page):
         button.set("style", "miuix_compact_button")
         placement(button).set("h", "96")
@@ -1401,7 +1743,7 @@ def refine_remaining_pages(xml):
     if restore_notes:
         add_card(page, restore_notes[0], 540, 160)
 
-    for name, list_tag in (("select_language", "listbox"), ("select_wlan", "wlanlist")):
+    for name, list_tag in (("select_language", "listbox"),):
         page = pages[name]
         for fill in list(direct(page, "fill")):
             p = fill.find("placement")
@@ -1491,7 +1833,9 @@ def make_portrait_xml(source):
         xml = xml[:start] + operation_page + xml[end:]
     xml = make_main_page(xml)
     xml = make_settings_overview(xml)
+    xml = make_wlan_pages(xml)
     xml = make_advanced_page(xml)
+    xml = make_reboot_pages(xml)
     xml = make_theme_center_page(xml)
     xml = make_wipe_page(xml)
     xml = make_confirm_page(xml)
@@ -1603,15 +1947,7 @@ def size_card_resources(portrait, ui):
     return portrait, ui, sizes
 
 
-ICON_COLORS = {
-    "install": "#3478F6", "backup": "#6366F1", "restore": "#8B5CF6",
-    "mount": "#0891B2", "wipe": "#EF5350", "gear": "#64748B",
-    "power": "#E85563", "globe": "#3478F6", "clock": "#8B5CF6",
-    "terminal": "#475569", "usb": "#9364D8", "usb_drive": "#0891B2",
-    "layers": "#D99A32", "phone": "#3478F6", "lock": "#D99A32",
-    "more": "#64748B", "folder": "#D99A32", "log": "#64748B",
-    "shield": "#34A853", "wlan": "#3478F6", "battery": "#34A853",
-}
+ICON_COLORS = {name: ACCENT for name in ICON_NAMES}
 
 
 def draw_app_icon(name, color):
@@ -1757,17 +2093,19 @@ def generate_assets(repo, theme, tmp, card_sizes):
         shutil.copyfile(source, tmp / "images" / source.name)
     for name in ("back", "home", "console", "kb_hide", "kb_show", "backspace", "shift", "shift_fill", "space",
                  "kb_arrow_up", "kb_arrow_down", "kb_arrow_left", "kb_arrow_right", "cursor"):
-        tint(tmp / "images" / f"{name}.png", TEXT)
+        tint(tmp / "images" / f"{name}.png", ACCENT)
     for name in ("tab_general", "tab_timezone", "tab_display", "tab_vibration", "tab_language", "folder", "sort_asc", "sort_desc"):
-        tint(tmp / "images" / f"{name}.png", SUBTITLE)
+        tint(tmp / "images" / f"{name}.png", ACCENT)
     tint(tmp / "images/file.png", ACCENT)
     tint(tmp / "images/unlock_icon.png", ACCENT)
     tint(tmp / "images/splashteamwin.png", SUBTITLE)
 
-    for name in ("main_button", "main_button_half_height", "main_button_half_height_full_width", "tab_3", "tab_4"):
+    for name in ("main_button", "tab_3", "tab_4"):
         path = tmp / "images" / f"{name}.png"
         size = Image.open(path).size
         squircle(size, BUTTON, 48).save(path)
+    squircle((504, 120), BUTTON, 40).save(tmp / "images/main_button_half_height.png")
+    squircle((1008, 120), BUTTON, 40).save(tmp / "images/main_button_half_height_full_width.png")
     squircle((1008, 120), ACCENT, 40).save(tmp / "images/miuix_button_primary.png")
     squircle((492, 96), BUTTON, 32).save(tmp / "images/miuix_button_compact.png")
     squircle((234, 80), BUTTON, 28).save(tmp / "images/miuix_button_offset.png")
@@ -1775,6 +2113,12 @@ def generate_assets(repo, theme, tmp, card_sizes):
     squircle((1008, 1120), CARD, 40).save(tmp / "images/skyward_console_card.png")
     squircle((1008, 880), CARD, 40).save(tmp / "images/skyward_compact_console_card.png")
     squircle((1008, 116), BUTTON, 48).save(tmp / "images/skyward_tab_card.png")
+    rounded((1008, 96), BUTTON, 48).save(tmp / "images/skyward_search_card.png")
+    search_icon = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+    search_draw = ImageDraw.Draw(search_icon)
+    search_draw.ellipse((4, 4, 32, 32), outline=rgba(ACCENT), width=3)
+    search_draw.line((30, 30, 43, 43), fill=rgba(ACCENT), width=3)
+    search_icon.save(tmp / "images/skyward_search_icon.png")
     for width, height in card_sizes:
         squircle((width, height), CARD, min(48, height // 2)).save(
             tmp / "images" / f"skyward_card_{width}x{height}.png"
@@ -1813,6 +2157,9 @@ def generate_assets(repo, theme, tmp, card_sizes):
         radio_icon(selected).resize((40, 40), Image.Resampling.LANCZOS).save(
             tmp / "images" / f"skyward_radio_{str(selected).lower()}.png"
         )
+        check_icon(selected).resize((48, 48), Image.Resampling.LANCZOS).save(
+            tmp / "images" / f"skyward_choice_{str(selected).lower()}.png"
+        )
     for selected in (True, False):
         toggle = rounded((147, 84), ACCENT if selected else TRACK, 42)
         x = 75 if selected else 12
@@ -1820,10 +2167,10 @@ def generate_assets(repo, theme, tmp, card_sizes):
         toggle.save(tmp / "images" / f"miuix_switch_{str(selected).lower()}.png")
 
     back = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
-    ImageDraw.Draw(back).line((44, 14, 24, 36, 44, 58), fill=rgba(TEXT), width=5, joint="curve")
+    ImageDraw.Draw(back).line((44, 14, 24, 36, 44, 58), fill=rgba(ACCENT), width=5, joint="curve")
     back.save(tmp / "images/skyward_back.png")
     chevron = Image.new("RGBA", (30, 48), (0, 0, 0, 0))
-    ImageDraw.Draw(chevron).line((6, 6, 22, 24, 6, 42), fill=rgba(CHEVRON), width=3, joint="curve")
+    ImageDraw.Draw(chevron).line((6, 6, 22, 24, 6, 42), fill=rgba(ACCENT), width=3, joint="curve")
     chevron.save(tmp / "images/skyward_chevron.png")
     handle = Image.new("RGBA", (56, 56), (0, 0, 0, 0))
     ImageDraw.Draw(handle).ellipse((1, 1, 54, 54), fill="#FFFFFF", outline=OUTLINE, width=2)
