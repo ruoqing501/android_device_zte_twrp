@@ -1067,6 +1067,74 @@ patch("libbz visibility",
     '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",',
     '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
 
+# 18 设置列表支持右侧开关(icon placement="right"),不影响默认单选/多选列表
+patch("listbox right icon member",
+    "bootable/recovery/gui/objects.hpp",
+    '\tbool isTextParsed;\n};\n\nclass GUIPartitionList',
+    '\tbool isTextParsed;\n\tbool mIconOnRight;\n};\n\nclass GUIPartitionList')
+patch("listbox right icon attr",
+    "bootable/recovery/gui/listbox.cpp",
+    '''\tmIconSelected = mIconUnselected = NULL;
+\tmUpdate = 0;
+\tisCheckList = isTextParsed = false;
+
+\t// Get the icons, if any
+\tchild = FindNode(node, "icon");
+\tif (child) {
+\t\tmIconSelected = LoadAttrImage(child, "selected");
+\t\tmIconUnselected = LoadAttrImage(child, "unselected");
+\t}''',
+    '''\tmIconSelected = mIconUnselected = NULL;
+\tmUpdate = 0;
+\tisCheckList = isTextParsed = false;
+\tmIconOnRight = false;
+
+\t// Get the icons, if any
+\tchild = FindNode(node, "icon");
+\tif (child) {
+\t\tmIconSelected = LoadAttrImage(child, "selected");
+\t\tmIconUnselected = LoadAttrImage(child, "unselected");
+\t\tattr = child->first_attribute("placement");
+\t\tmIconOnRight = attr && !strcmp(attr->value(), "right");
+\t}''')
+patch("listbox right icon render",
+    "bootable/recovery/gui/listbox.cpp",
+    '''\tImageResource* icon = item.selected ? mIconSelected : mIconUnselected;
+\tconst std::string& text = item.displayName;
+
+\tRenderStdItem(yPos, selected, icon, text.c_str());
+}''',
+    '''\tImageResource* icon = item.selected ? mIconSelected : mIconUnselected;
+\tconst std::string& text = item.displayName;
+
+\tif (!mIconOnRight) {
+\t\tRenderStdItem(yPos, selected, icon, text.c_str());
+\t\treturn;
+\t}
+
+\tif (hasHighlightColor && selected) {
+\t\tgr_color(mHighlightColor.red, mHighlightColor.green, mHighlightColor.blue, mHighlightColor.alpha);
+\t\tgr_fill(mRenderX, yPos, mRenderW, actualItemHeight);
+\t}
+\tif (selected)
+\t\tgr_color(mFontHighlightColor.red, mFontHighlightColor.green, mFontHighlightColor.blue, mFontHighlightColor.alpha);
+\telse
+\t\tgr_color(mFontColor.red, mFontColor.green, mFontColor.blue, mFontColor.alpha);
+
+\tint padding = mFontHeight / 2;
+\tint iconW = icon && icon->GetResource() ? icon->GetWidth() : 0;
+\tint iconH = icon && icon->GetResource() ? icon->GetHeight() : 0;
+\tif (mFont && mFont->GetResource()) {
+\t\tint textW = mRenderW - iconW - padding * 3;
+\t\tgr_textEx_scaleW(mRenderX + padding, yPos + actualItemHeight / 2, text.c_str(),
+\t\t\tmFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
+\t}
+\tif (icon && icon->GetResource()) {
+\t\tgr_blit(icon->GetResource(), 0, 0, iconW, iconH,
+\t\t\tmRenderX + mRenderW - iconW - padding, yPos + (actualItemHeight - iconH) / 2);
+\t}
+}''')
+
 # 11 ActionThread 忙碌状态变量(历史遗留,主题已不使用,保留无害)
 patch("action thread busy var set",
     "bootable/recovery/gui/action.cpp",

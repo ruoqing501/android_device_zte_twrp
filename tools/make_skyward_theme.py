@@ -7,20 +7,20 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-BG = "#000000"
-CARD = "#242424"
-TEXT = "#F2F2F2"
-SUBTITLE = "#808080"
-VALUE = "#808080"
+BG = "#F2F2F7"
+CARD = "#FFFFFF"
+TEXT = "#1D1D1F"
+SUBTITLE = "#8E8E93"
+VALUE = "#6E6E73"
 ACCENT = "#277AF7"
-BUTTON = "#434343"
-BUTTON_TEXT = "#D9D9D9"
-TRACK = "#434343"
-DANGER = "#F12522"
-DANGER_CONTAINER = "#2E0603"
-CHEVRON = "#666666"
-OUTLINE = "#404040"
-DIVIDER = "#393939"
+BUTTON = "#E9E9EE"
+BUTTON_TEXT = "#1D1D1F"
+TRACK = "#D1D1D6"
+DANGER = "#E0383E"
+DANGER_CONTAINER = "#FDECEA"
+CHEVRON = "#AEAEB2"
+OUTLINE = "#D1D1D6"
+DIVIDER = "#E5E5EA"
 ICON_NAMES = (
     "install", "backup", "restore", "mount", "wipe", "gear", "power", "globe",
     "clock", "terminal", "usb", "usb_drive", "layers", "phone", "lock", "more",
@@ -88,7 +88,7 @@ def check_icon(selected):
         draw.ellipse((12, 12, 84, 84), fill=rgba(ACCENT))
         draw.line((31, 49, 43, 61, 67, 36), fill="white", width=6, joint="curve")
     else:
-        draw.ellipse((15, 15, 81, 81), outline=rgba("#505050"), width=6)
+        draw.ellipse((15, 15, 81, 81), outline=rgba(CHEVRON), width=6)
     return image
 
 
@@ -106,24 +106,25 @@ def replace_variables(xml):
         "accent_color_semitransparent": f"{ACCENT}4D",
         "text_color": TEXT,
         "text_button_color": BUTTON_TEXT,
-        "text_success_color": "#1DCD3A",
+        "text_success_color": "#248A3D",
         "text_fail_color": DANGER,
-        "highlight_color": "#FFFFFF1E",
-        "caps_highlight_color": "#FFFFFF26",
+        "highlight_color": "#00000012",
+        "caps_highlight_color": "#0000001A",
         "error": DANGER,
         "highlight": ACCENT,
         "fileselector_linecolor": "#00000000",
-        "fileselector_highlight_color": "#FFFFFF12",
+        "fileselector_highlight_color": "#00000008",
         "fileselector_highlight_font_color": TEXT,
         "fileselector_separatorheight": "0",
-        "fileselector_spacing": "96",
-        "partitionlist_spacing": "72",
-        "slidervalue_lineh": "24",
-        "slidervalue_sliderw": "72",
-        "slidervalue_sliderh": "84",
+        "fileselector_spacing": "32",
+        "partitionlist_spacing": "32",
+        "slidervalue_lineh": "8",
+        "slidervalue_sliderw": "56",
+        "slidervalue_sliderh": "56",
         "input_height": "120",
-        "fastscroll_rectw": "10",
-        "fastscroll_w": "16",
+        "fastscroll_rectw": "6",
+        "fastscroll_recth": "96",
+        "fastscroll_w": "24",
         "fastscroll_linew": "0",
         "col1_x_header": "78",
         "row3_header_y": "240",
@@ -182,11 +183,15 @@ def make_ui_xml(source, root):
         "{statusicons_align}": "%status_centeralign_header_y%",
         "{clock_12_pos}": "86",
         "{clock_24_pos}": "86",
-        "{cpu_pos}": "520",
+        "{cpu_pos}": "540",
         "{battery_pos}": "0",
     }
     for placeholder, value in replacements.items():
         xml = xml.replace(placeholder, value)
+    xml = xml.replace(
+        '<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>',
+        '<placement x="%tw_cpu_pos_x%" y="%row1_header_y%" placement="5"/>',
+    )
     assert not re.search(r"\{[a-z0-9_]+\}", xml), "ui.xml 仍有未替换的构建期占位符"
     xml = xml.replace("<author>TeamWin</author>", "<author>kirklin / ruoqing501</author>")
     xml = xml.replace("<title>Backup Naowz</title>", "<title>Skyward</title>")
@@ -207,14 +212,23 @@ def make_ui_xml(source, root):
         '\t\t<font name="fixed"',
         '\t\t<font name="font_status" filename="MiSansVF.ttf" size="42"/>\n'
         '\t\t<font name="font_value" filename="MiSansVF.ttf" size="42"/>\n'
+        '\t\t<font name="font_compact" filename="MiSansVF.ttf" size="38"/>\n'
         '\t\t<font name="fixed"',
         1,
     )
     resources = ['\t\t<image name="skyward_list_card" filename="skyward_list_card"/>',
+                 '\t\t<image name="skyward_console_card" filename="skyward_console_card"/>',
+                 '\t\t<image name="skyward_compact_console_card" filename="skyward_compact_console_card"/>',
+                 '\t\t<image name="skyward_tab_card" filename="skyward_tab_card"/>',
+                 '\t\t<image name="skyward_value_track" filename="skyward_value_track"/>',
                  '\t\t<image name="skyward_back" filename="skyward_back" retainaspect="1"/>',
                  '\t\t<image name="skyward_chevron" filename="skyward_chevron" retainaspect="1"/>',
                  '\t\t<image name="skyward_list_blank" filename="skyward_list_blank"/>',
+                 '\t\t<image name="skyward_radio_true" filename="skyward_radio_true" retainaspect="1"/>',
+                 '\t\t<image name="skyward_radio_false" filename="skyward_radio_false" retainaspect="1"/>',
                  '\t\t<image name="miuix_button_primary" filename="miuix_button_primary"/>',
+                 '\t\t<image name="miuix_button_compact" filename="miuix_button_compact"/>',
+                 '\t\t<image name="miuix_button_offset" filename="miuix_button_offset"/>',
                  '\t\t<image name="miuix_switch_true" filename="miuix_switch_true" retainaspect="1"/>',
                  '\t\t<image name="miuix_switch_false" filename="miuix_switch_false" retainaspect="1"/>',
                  '\t\t<image name="slider_danger" filename="slider_danger"/>',
@@ -285,10 +299,57 @@ def make_ui_xml(source, root):
     page = page.replace(anchor, back + anchor, 1)
     home = page.replace('name="page"', 'name="home"', 1).replace(back, "", 1)
     xml = xml[:page_match.start()] + home + "\n" + page + xml[page_match.end():]
-    xml = xml.replace('color="#111111"', f'color="{CARD}"')
+
+    def console_template(name, card_resource, height):
+        return f'''\t\t<template name="{name}">
+\t\t\t<image>
+\t\t\t\t<image resource="{card_resource}"/>
+\t\t\t\t<placement x="36" y="400" w="1008" h="{height}"/>
+\t\t\t</image>
+\t\t\t<console>
+\t\t\t\t<placement x="60" y="424" w="960" h="{height - 48}"/>
+\t\t\t</console>
+\t\t</template>
+'''
+
+    for name, card_resource, height in (
+        ("console", "skyward_console_card", 1120),
+        ("console_compact", "skyward_compact_console_card", 880),
+    ):
+        if f'<template name="{name}">' in xml:
+            match = template_block(xml, name)
+            xml = xml[:match.start()] + console_template(name, card_resource, height) + xml[match.end():]
+        else:
+            xml = xml.replace('\t\t<template name="console_terminal">',
+                              console_template(name, card_resource, height) + '\n\t\t<template name="console_terminal">', 1)
+
+    progress = template_block(xml, "progress_bar")
+    progress_xml = progress.group(0).replace('x="%indent%" y="%row17a_y%"', 'x="36" y="1580"')
+    xml = xml[:progress.start()] + progress_xml + xml[progress.end():]
+
+    tabs = template_block(xml, "tabs_backup")
+    tabs_xml = tabs.group(0)
+    tabs_xml = re.sub(
+        r'\t\t\t<fill color="%accent_color%">\n\t\t\t\t<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>\n\t\t\t</fill>',
+        '\t\t\t<image>\n\t\t\t\t<image resource="skyward_tab_card"/>\n'
+        '\t\t\t\t<placement x="36" y="400" w="1008" h="116"/>\n\t\t\t</image>',
+        tabs_xml,
+    )
+    tabs_xml = tabs_xml.replace('x="0" y="%row1_y%" w="%tab3_width%" h="%tab_height%"',
+                                'x="36" y="410" w="336" h="96"')
+    tabs_xml = tabs_xml.replace('x="%tab3_col2_x%" y="%row1_y%" w="%tab3_width%" h="%tab_height%"',
+                                'x="372" y="410" w="336" h="96"')
+    xml = xml[:tabs.start()] + tabs_xml + xml[tabs.end():]
+
+    sort = template_block(xml, "sort_options")
+    sort_xml = sort.group(0).replace('%row1a_y%', '420')
+    xml = xml[:sort.start()] + sort_xml + xml[sort.end():]
+    xml = xml.replace('<background color="#111111"/>', f'<background color="{BG}"/>')
+    xml = xml.replace('<key-alphanumeric color="#111111"', f'<key-alphanumeric color="{CARD}"')
+    xml = xml.replace('<key-other color="#111111"', f'<key-other color="{BUTTON}"')
     xml = xml.replace('color="#0090CA80"', f'color="{ACCENT}80"')
     xml = xml.replace('textcolor="#EEEEEE"', f'textcolor="{TEXT}"')
-    xml = xml.replace('textcolor="#5b5b5bff"', 'textcolor="#808080FF"')
+    xml = xml.replace('textcolor="#5b5b5bff"', f'textcolor="{SUBTITLE}FF"')
     return xml
 
 
@@ -314,24 +375,59 @@ def style_card_backgrounds(xml):
     end = xml.index("</style>", start)
     block = xml[start:end].replace('<font resource="font_l"', '<font resource="font_m"')
     xml = xml[:start] + block + xml[end:]
+    start = xml.index('<style name="slidervalue">')
+    end = xml.index("</style>", start)
+    block = xml[start:end].replace(
+        '<resource handle="handle"/>',
+        '<resource handle="handle" background="skyward_value_track"/>',
+    ).replace('<colors line="%fileselector_linecolor%"/>', f'<colors line="{TRACK}" slider="%accent_color%"/>')
+    block = block.replace('<font resource="font_m"', '<font resource="font_s"')
+    xml = xml[:start] + block + xml[end:]
     xml = xml.replace(
         '<icon selected="handle" unselected="handle"/>',
         '<icon selected="skyward_list_blank" unselected="skyward_list_blank"/>',
     )
     xml = xml.replace(
         "\t</styles>",
-        '''\t\t<style name="miuix_primary_button">
+        '''\t\t<style name="miuix_compact_button">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<image resource="miuix_button_compact"/>
+\t\t\t<font resource="font_s" color="%text_button_color%"/>
+\t\t</style>
+
+\t\t<style name="miuix_offset_button">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<image resource="miuix_button_offset"/>
+\t\t\t<font resource="font_s" color="%text_button_color%"/>
+\t\t</style>
+
+\t\t<style name="miuix_primary_button">
 \t\t\t<highlight color="%caps_highlight_color%"/>
 \t\t\t<image resource="miuix_button_primary"/>
 \t\t\t<font resource="font_m" color="#FFFFFF"/>
 \t\t</style>
 
+\t\t<style name="settings_list">
+\t\t\t<background color="%transparent%"/>
+\t\t\t<font resource="font_m" spacing="12" color="%text_color%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t</style>
+
+\t\t<style name="compact_listbox">
+\t\t\t<highlight color="%fileselector_highlight_color%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<separator color="%transparent%" height="0"/>
+\t\t\t<icon selected="skyward_radio_true" unselected="skyward_radio_false"/>
+\t\t\t<background color="%transparent%"/>
+\t\t\t<font resource="font_compact" spacing="0" color="%text_color%" highlightcolor="%accent_color%"/>
+\t\t</style>
+
 \t\t<style name="text_value">
-\t\t\t<font resource="font_value" color="#808080"/>
+\t\t\t<font resource="font_value" color="#6E6E73"/>
 \t\t</style>
 
 \t\t<style name="text_section">
-\t\t\t<font resource="font_value" color="#787E96"/>
+\t\t\t<font resource="font_value" color="#7C7C82"/>
 \t\t</style>
 
 \t\t<style name="skyward_hit">
@@ -458,6 +554,93 @@ def make_main_page(xml):
 def replace_page(xml, name, page):
     start, end, _ = page_block(xml, name)
     return xml[:start] + page + xml[end:]
+
+
+def make_settings_overview(xml):
+    _, _, page = page_block(xml, "settings")
+    listbox_match = re.search(r'\t\t\t<listbox style="scrolllist">.*?\t\t\t</listbox>', page, re.S)
+    assert listbox_match
+    items = re.findall(r'\t\t\t\t<listitem .*?\t\t\t\t</listitem>', listbox_match.group(0), re.S)
+    by_key = {}
+    for item in items:
+        match = re.search(r'<listitem name="\{@([^=]+)=', item)
+        assert match
+        by_key[match.group(1)] = item
+    groups = {
+        "settings_general": (
+            "通用设置",
+            ("use24clock_chk", "rev_navbar_chk", "simact_chk", "simfail_chk", "sha2_chk"),
+        ),
+        "settings_install": (
+            "安装与刷机",
+            ("auto_disable_avb2", "zip_sig_chk", "install_reboot_chk", "use_rmrf_chk",
+             "skip_digest_zip_chk", "unmount_sys_install", "auto_reflashtwrp_chk"),
+        ),
+        "settings_backup": (
+            "备份与校验",
+            ("disable_backup_space_chk", "skip_digest_backup_chk", "restore_enable_digest_chk"),
+        ),
+    }
+    used = [key for _, (_, keys) in groups.items() for key in keys]
+    assert len(used) == len(by_key) and set(used) == set(by_key), (set(by_key) - set(used), set(used) - set(by_key))
+    restore = re.search(r'\t\t\t<button style="main_button_half_height">.*?\t\t\t</button>', page, re.S)
+    assert restore
+    parts = [
+        '\t\t<page name="settings">',
+        '\t\t\t<template name="page"/>',
+        text("设置", 78, 240, "text_l"),
+        text("通用", 86, 340, "text_section"),
+        image("skyward_list_card", 36, 400, 1008, 375),
+    ]
+    for index, (label, icon, target) in enumerate((
+        ("通用设置", "gear", "settings_general"),
+        ("安装与刷机", "install", "settings_install"),
+        ("备份与校验", "backup", "settings_backup"),
+    )):
+        parts.append(card_row(icon, label, 400 + index * 125,
+                              f'\t\t\t\t<action function="page">{target}</action>'))
+    parts.extend((text("显示与交互", 86, 820, "text_section"),
+                  image("skyward_list_card", 36, 870, 1008, 500)))
+    for index, (label, icon, target) in enumerate((
+        ("屏幕与亮度", "phone", "settings_screen"),
+        ("振动", "shield", "settings_vibration"),
+        ("语言", "globe", "settings_language"),
+        ("时区", "clock", "settings_timezone"),
+    )):
+        parts.append(card_row(icon, label, 870 + index * 125,
+                              f'\t\t\t\t<action function="page">{target}</action>'))
+    parts.extend((restore.group(0),
+                  '\t\t\t<action>\n\t\t\t\t<touch key="home"/>\n\t\t\t\t<action function="page">main</action>\n\t\t\t</action>',
+                  '\t\t\t<action>\n\t\t\t\t<touch key="back"/>\n\t\t\t\t<action function="page">main</action>\n\t\t\t</action>',
+                  '\t\t</page>'))
+    root = "\n\n".join(parts)
+    xml = replace_page(xml, "settings", root)
+    subpages = []
+    for name, (title, keys) in groups.items():
+        height = len(keys) * 100 + 20
+        content = "\n".join(by_key[key] for key in keys)
+        subpages.append(f'''\t\t<page name="{name}">
+\t\t\t<template name="page"/>
+{text("设置", 78, 240, "text_l")}
+{text(title, 86, 345, "text_value")}
+\t\t\t<listbox style="settings_list">
+\t\t\t\t<placement x="36" y="400" w="1008" h="{height}"/>
+\t\t\t\t<icon selected="miuix_switch_true" unselected="miuix_switch_false" placement="right"/>
+{content}
+\t\t\t</listbox>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">settings</action>
+\t\t\t</action>
+\t\t</page>
+
+''')
+    anchor = '\t\t<page name="settings">'
+    return xml.replace(anchor, "".join(subpages) + anchor, 1)
 
 
 def make_advanced_page(xml):
@@ -612,7 +795,7 @@ def add_about_page(xml):
 
 def add_card_backgrounds(xml):
     pattern = re.compile(
-        r'(?P<indent>\t+)<(?P<tag>listbox|fileselector|partitionlist|scrolllist)(?P<attrs>[^>]*)>\n'
+        r'(?P<indent>\t+)<(?P<tag>listbox|fileselector|partitionlist|scrolllist|wlanlist)(?P<attrs>[^>]*)>\n'
         r'(?P<placement>\t+<placement[^>]+/>)'
     )
 
@@ -733,6 +916,7 @@ def refine_remaining_pages(xml):
         ET.SubElement(card, "image", {"resource": "skyward_list_card"})
         ET.SubElement(card, "placement", {"x": "36", "y": str(y), "w": "1008", "h": str(h)})
         page.insert(list(page).index(before), card)
+        return card
 
     headers = set()
     for page in pages.values():
@@ -747,6 +931,28 @@ def refine_remaining_pages(xml):
                     node.set("style", "text_value")
                 place(node, 86, 345)
                 headers.add(node)
+
+    for name in ("settings_screen", "settings_vibration", "settings_language", "settings_timezone"):
+        page = pages[name]
+        for node in list(page):
+            if node.tag == "template" and node.attrib.get("name") == "tabs_settings":
+                page.remove(node)
+            elif node.tag == "fill" and node.find("placement") is not None \
+                    and node.find("placement").get("y") == "%row_tab_y%":
+                page.remove(node)
+        for action in direct(page, "action"):
+            touch = action.find("touch")
+            target = action.find("action")
+            if touch is not None and touch.attrib.get("key") == "back" and target is not None:
+                target.text = "settings"
+
+    page = pages["settings_screen"]
+    timeout_buttons = [node for node in direct(page, "button")
+                       if "enable_timeout_chk" in (node.findtext("text") or "")]
+    for button in timeout_buttons:
+        place(button, 72, 415, 936, 100)
+    if timeout_buttons:
+        add_card(page, timeout_buttons[0], 400, 130)
 
     page = pages["flash_confirm"]
     flash_texts = [node for node in direct(page, "text") if node not in headers]
@@ -766,11 +972,12 @@ def refine_remaining_pages(xml):
     ):
         page = pages[name]
         selector = direct(page, "fileselector")[0]
-        place(selector, 36, 400, 1008, 1260)
+        has_sort = any(node.attrib.get("name") == "sort_options" for node in direct(page, "template"))
+        selector_y = 580 if has_sort else 400
+        place(selector, 36, selector_y, 1008, 1660 - selector_y)
         button_grid(page, 1700, full=True)
 
     simple_lists = {
-        "settings": ("listbox", 400, 1130),
         "settings_language": ("listbox", 400, 1200),
         "select_language": ("listbox", 400, 1200),
         "fastbootreboot": ("listbox", 400, 1000),
@@ -784,16 +991,25 @@ def refine_remaining_pages(xml):
     }
     for name, (tag, y, h) in simple_lists.items():
         place(direct(pages[name], tag)[0], 36, y, 1008, h)
-    button_grid(pages["settings"], 1580, full=True)
+    language_list = direct(pages["settings_language"], "listbox")[0]
+    language_list.set("style", "compact_listbox")
+    language_header = language_list.find("text")
+    if language_header is not None:
+        language_list.remove(language_header)
+    language_icon = language_list.find("icon")
+    if language_icon is not None:
+        language_list.remove(language_icon)
+    button_grid(pages["settings"], 1450, full=True)
     button_grid(pages["settings_language"], 1650, full=True)
     button_grid(pages["romdl_nx809j"], 1350, full=True)
     button_grid(pages["romdl_nx741j"], 1350, full=True)
     button_grid(pages["advancedwipe"], 1450, full=True)
     button_grid(pages["partsdcardsel"], 1350, full=True)
 
-    settings_icon = pages["settings"].find("listbox/icon")
-    settings_icon.set("selected", "miuix_switch_true")
-    settings_icon.set("unselected", "miuix_switch_false")
+    for name in ("settings_general", "settings_install", "settings_backup"):
+        settings_icon = pages[name].find("listbox/icon")
+        settings_icon.set("selected", "miuix_switch_true")
+        settings_icon.set("unselected", "miuix_switch_false")
 
     page = pages["reboot"]
     place(direct(page, "listbox")[0], 36, 400, 1008, 720)
@@ -836,34 +1052,39 @@ def refine_remaining_pages(xml):
     button_grid(page, 940)
 
     page = pages["settings_timezone"]
-    place(direct(page, "listbox")[0], 36, 400, 1008, 700)
+    timezone_list = direct(page, "listbox")[0]
+    timezone_list.set("style", "compact_listbox")
+    place(timezone_list, 36, 400, 1008, 820)
+    offset_text = None
     for node in direct(page, "text"):
         value = node.findtext("text") or ""
         if "sel_tz_offset" in value:
-            place(node, 86, 1150)
+            node.set("style", "text_section")
+            place(node, 86, 1250)
+            offset_text = node
         elif "curr_tz" in value:
             node.set("style", "text_value")
-            place(node, 86, 1420)
+            place(node, 86, 1600)
+    if offset_text is not None:
+        add_card(page, offset_text, 1230, 190)
     quarter = [b for b in direct(page, "button") if b.attrib.get("style") == "button_quarter_width"]
     for index, button in enumerate(quarter):
-        place(button, 36 + index * 252, 1220, 234, 100)
+        button.set("style", "miuix_offset_button")
+        place(button, 36 + index * 252, 1320, 234, 80)
     for checkbox in direct(page, "checkbox"):
-        place(checkbox, 72, 1350, 936, 90)
+        place(checkbox, 72, 1450, 936, 110)
+        add_card(page, checkbox, 1450, 110)
     for button in direct(page, "button"):
         if button not in quarter and "setguitimezone" in ET.tostring(button, encoding="unicode"):
-            button.set("style", "main_button_half_height_full_width")
-            place(button, 36, 1530, 1008, 120)
+            button.set("style", "miuix_primary_button")
+            place(button, 36, 1670, 1008, 120)
 
-    for name, positions in (("settings_screen", (560, 920)), ("settings_vibration", (450, 800, 1150))):
+    for name, positions in (("settings_screen", (590, 850)), ("settings_vibration", (440, 690, 940))):
         page = pages[name]
         sliders = direct(page, "slidervalue")
         for index, (slider, y) in enumerate(zip(sliders, positions)):
             place(slider, 72, y, 936)
-            add_card(page, slider, y - 60, 300)
-        if name == "settings_screen":
-            for button in direct(page, "button"):
-                if "timeout" in ET.tostring(button, encoding="unicode"):
-                    place(button, 72, 400, 936, 100)
+            add_card(page, slider, y - 40, 220)
 
     page = pages["copylog"]
     checkboxes = direct(page, "checkbox")
@@ -882,6 +1103,8 @@ def refine_remaining_pages(xml):
         if not inputs:
             continue
         field = inputs[0]
+        has_tabs = any(node.attrib.get("name") == "tabs_backup" for node in direct(page, "template"))
+        card_y = 550 if has_tabs else 400
         prompts = [node for node in direct(page, "text")
                    if node not in headers and node.find("placement") is not None
                    and node.find("placement").get("y") not in ("%row3_header_y%", "%row4_header_y%", None)]
@@ -893,16 +1116,16 @@ def refine_remaining_pages(xml):
             if original_y not in rows:
                 rows.append(original_y)
         for node in info_prompts:
-            place(node, 86, 420 + rows.index(node.find("placement").get("y")) * 62)
-        input_y = max(520, 460 + len(rows) * 62)
+            place(node, 86, card_y + 30 + rows.index(node.find("placement").get("y")) * 62)
+        input_y = max(card_y + 130, card_y + 70 + len(rows) * 62)
         place(field, 72, input_y, 936, 120)
         error_y = input_y + 150
         for node in error_prompts:
             place(node, 86, error_y)
         card_bottom = error_y + 70 if error_prompts else input_y + 150
         first = info_prompts[0] if info_prompts else error_prompts[0] if error_prompts else field
-        add_card(page, first, 390, card_bottom - 390)
-        button_grid(page, card_bottom + 30)
+        add_card(page, first, card_y - 10, card_bottom - card_y + 10)
+        button_grid(page, card_bottom + 30, full=True)
 
     page = pages["flashimage_confirm"]
     detail_texts = [n for n in direct(page, "text") if n not in headers]
@@ -940,7 +1163,7 @@ def refine_remaining_pages(xml):
     place(direct(page, "partitionlist")[0], 72, 400, 936, 800)
     for button in direct(page, "button"):
         if button.attrib.get("style") == "button_third_width":
-            button.set("style", "main_button_half_height_full_width")
+            button.set("style", "miuix_primary_button")
             place(button, 72, 1280, 936, 120)
 
     page = pages["partsdcard"]
@@ -1006,7 +1229,7 @@ def refine_remaining_pages(xml):
     page = pages["backup_options"]
     option_checks = direct(page, "checkbox")
     if option_checks:
-        add_card(page, option_checks[0], 370, 420)
+        add_card(page, option_checks[0], 530, 420)
 
     for name in ("multiuser_warning", "installapp", "fixcontexts", "usb_mount", "extension"):
         page = pages[name]
@@ -1043,12 +1266,195 @@ def refine_remaining_pages(xml):
                 p.attrib.pop("placement", None)
 
     page = pages["terminalcommand"]
-    terminals = direct(page, "terminal")
-    for terminal in terminals:
+    for terminal in direct(page, "terminal"):
         p = terminal.find("placement")
         if p is not None and p.get("h") == "%console_terminal_height%":
-            place(terminal, 36, 400, 1008, 1250)
-            add_card(page, terminal, 400, 1250)
+            place(terminal, 60, 260, 960, 1030)
+            card = add_card(page, terminal, 240, 1070)
+        elif p is not None:
+            place(terminal, 60, 100, 960, 1740)
+            card = add_card(page, terminal, 80, 1780)
+        else:
+            continue
+        for condition in terminal.findall("condition"):
+            card.insert(0, ET.Element("condition", condition.attrib))
+
+    for name in ("action_page", "flash_sleep_and_reboot", "backup_run"):
+        button_grid(pages[name], 1690, full=True)
+    for name in ("flash_done", "action_complete", "fastboot"):
+        button_grid(pages[name], 1580)
+
+    page = pages["backup_run"]
+    progress_notes = [node for node in direct(page, "text") if node not in headers]
+    for node, y in zip(progress_notes, (1300, 1360, 1420)):
+        place(node, 86, y)
+        if "progress=" in (node.findtext("text") or ""):
+            node.set("style", "text_section")
+
+    page = pages["wlan"]
+    for node in direct(page, "text"):
+        if "Network Disabled" in (node.findtext("text") or ""):
+            node.set("style", "text_m_fail")
+            place(node, 86, 345)
+    button_grid(page, 1300)
+
+    def info_rows(name, positions, card_height):
+        page = pages[name]
+        notes = [node for node in direct(page, "text") if node not in headers]
+        for node, position in zip(notes, positions):
+            x, y = position
+            place(node, x, y)
+            if node.attrib.get("style") == "text_m_accent":
+                node.set("style", "text_value")
+        if notes:
+            add_card(page, notes[0], 400, card_height)
+
+    info_rows("selectfilesystem", ((86, 430), (86, 500), (86, 580), (86, 640)), 300)
+    info_rows("filemanageroptions", ((86, 430), (86, 500)), 180)
+    info_rows("ota_menu", ((86, 430), (86, 500), (86, 610), (86, 670)), 340)
+
+    page = pages["partitionoptions"]
+    notes = [node for node in direct(page, "text")
+             if node not in headers and placement(node).get("x") != "230"]
+    detail_positions = {
+        "part_mount_point": (86, 430), "part_curr_fs": (86, 510),
+        "part_present_": (86, 590), "part_removable_": (560, 590),
+        "part_size": (86, 670), "part_used": (86, 740),
+        "part_free": (86, 810), "part_backup_size": (86, 880),
+    }
+    for node in notes:
+        value = node.findtext("text") or ""
+        key = next((key for key in detail_positions if key in value), None)
+        if key:
+            place(node, *detail_positions[key])
+        if "part_mount_point" not in value and "part_curr_fs" not in value:
+            node.set("style", "text_value")
+    if notes:
+        add_card(page, notes[0], 400, 570)
+
+    page = pages["system_readonly"]
+    notes = [node for node in direct(page, "text") if node not in headers]
+    for node, y in zip(notes, (430, 510, 570, 630, 690, 750, 830, 890)):
+        place(node, 86, y)
+        if node.attrib.get("style") == "text_m_accent":
+            node.set("style", "text_m")
+    if notes:
+        add_card(page, notes[0], 400, 580)
+    for checkbox in direct(page, "checkbox"):
+        place(checkbox, 72, 1040, 936, 100)
+
+    tab_pages = ("backup", "backup_options", "backupname2", "backupencryption", "backupencryption2")
+    for name in tab_pages:
+        page = pages[name]
+        tab_buttons = [node for node in direct(page, "button") if node.attrib.get("style") == "tab"]
+        for button in tab_buttons:
+            original_x = placement(button).get("x")
+            column = 2 if "col3" in original_x else 1 if "col2" in original_x else 0
+            place(button, 36 + column * 336, 410, 336, 96)
+        indicators = [node for node in direct(page, "fill")
+                      if placement(node).get("y") == "%row_tab_y%"]
+        for indicator in indicators:
+            original_x = placement(indicator).get("x")
+            column = 2 if "col3" in original_x else 1 if "col2" in original_x else 0
+            place(indicator, 76 + column * 336, 498, 256, 4)
+
+    page = pages["backup"]
+    name_button = next(node for node in direct(page, "button")
+                       if not node.attrib.get("style") and node.findtext("text") is None)
+    place(name_button, 36, 540, 1008, 160)
+    backup_details = []
+    for node in direct(page, "text"):
+        value = node.findtext("text") or ""
+        if "{@name=" in value:
+            node.set("style", "text_section")
+            place(node, 86, 555)
+            backup_details.append(node)
+        elif value == "%tw_backup_name%":
+            place(node, 86, 625)
+            backup_details.append(node)
+    if backup_details:
+        add_card(page, backup_details[0], 540, 160)
+    place(direct(page, "partitionlist")[0], 36, 740, 1008, 600)
+    for button in action_buttons(page):
+        button.set("style", "miuix_compact_button")
+        placement(button).set("h", "96")
+
+    page = pages["backup_options"]
+    for index, checkbox in enumerate(direct(page, "checkbox")):
+        place(checkbox, 72, 560 + index * 125, 936, 100)
+    for node in direct(page, "text"):
+        if "current_boot_slot" in (node.findtext("text") or ""):
+            place(node, 86, 990)
+    button_grid(page, 1070)
+    for button in action_buttons(page):
+        button.set("style", "miuix_compact_button")
+        placement(button).set("h", "96")
+
+    page = pages["restore_select"]
+    restore_notes = [node for node in direct(page, "text") if node not in headers]
+    for node, y in zip(restore_notes, (555, 625)):
+        place(node, 86, y)
+    place(direct(page, "partitionlist")[0], 36, 740, 1008, 510)
+    name_button = next(node for node in direct(page, "button")
+                       if not node.attrib.get("style") and node.findtext("text") is None)
+    place(name_button, 36, 540, 1008, 160)
+    if restore_notes:
+        add_card(page, restore_notes[0], 540, 160)
+
+    for name, list_tag in (("select_language", "listbox"), ("select_wlan", "wlanlist")):
+        page = pages[name]
+        for fill in list(direct(page, "fill")):
+            p = fill.find("placement")
+            if p is not None and p.get("w") == "%content_width%":
+                page.remove(fill)
+        list_node = direct(page, list_tag)[0]
+        place(list_node, 72, 400, 936, 900)
+        if list_tag == "wlanlist":
+            add_card(page, list_node, 380, 940)
+        for button in direct(page, "button"):
+            if button.attrib.get("style") == "button_third_width":
+                button.set("style", "miuix_primary_button")
+                place(button, 72, 1360, 936, 120)
+    for fill in list(direct(pages["select_storage"], "fill")):
+        p = fill.find("placement")
+        if p is not None and p.get("w") == "%content_width%":
+            pages["select_storage"].remove(fill)
+
+    for name in ("ota_parts", "ota_flash_skipv"):
+        notes = [node for node in direct(pages[name], "text") if node not in headers]
+        for node in notes:
+            node.set("style", "text_value")
+            place(node, 86, 345)
+
+    page = pages["settings_vibration"]
+    for node in direct(page, "text"):
+        if "vibration_disabled" in (node.findtext("text") or ""):
+            node.set("style", "text_m_fail")
+            place(node, 86, 345)
+
+    page = pages["restore_run"]
+    for node, y in zip([n for n in direct(page, "text") if n not in headers], (1300, 1370)):
+        place(node, 86, y)
+
+    page = pages["advancedwipe"]
+    for node in direct(page, "text"):
+        if "invalid_part_sel" in (node.findtext("text") or ""):
+            place(node, 86, 1420)
+    button_grid(page, 1510, full=True)
+
+    page = pages["partsdcardsel"]
+    for node in direct(page, "text"):
+        if "invalid_partsd_sel" in (node.findtext("text") or ""):
+            place(node, 86, 1330)
+    button_grid(page, 1440, full=True)
+
+    page = pages["decrypt_users"]
+    for node in direct(page, "text"):
+        if node not in headers:
+            node.set("style", "text_value")
+            place(node, 86, 345)
+    place(direct(page, "listbox")[0], 36, 400, 1008, 900)
+    button_grid(page, 1360, full=True)
 
     ET.indent(root, space="\t")
     return ET.tostring(root, encoding="unicode").replace(" />", "/>")
@@ -1079,23 +1485,25 @@ def audit_page_bounds(xml):
 def make_portrait_xml(source):
     xml = Path(source).read_text()
     xml = style_card_backgrounds(xml)
+    for name in ("backup_run", "restore_run"):
+        start, end, operation_page = page_block(xml, name)
+        operation_page = operation_page.replace('<template name="console"/>', '<template name="console_compact"/>', 1)
+        xml = xml[:start] + operation_page + xml[end:]
     xml = make_main_page(xml)
+    xml = make_settings_overview(xml)
     xml = make_advanced_page(xml)
     xml = make_theme_center_page(xml)
     xml = make_wipe_page(xml)
     xml = make_confirm_page(xml)
     xml = add_about_page(xml)
     for name, start_y in (
-        ("selectfilesystem", 400),
-        ("filemanageroptions", 600),
-        ("ota_menu", 1000),
-        ("extension_menu", 600),
-        ("flash_done", 400),
-        ("action_complete", 400),
-        ("partitionoptions", 1200),
-        ("fastboot", 400),
-        ("romdl", 600),
-        ("system_readonly", 1400),
+        ("selectfilesystem", 760),
+        ("filemanageroptions", 640),
+        ("ota_menu", 820),
+        ("extension_menu", 480),
+        ("partitionoptions", 1030),
+        ("romdl", 480),
+        ("system_readonly", 1210),
     ):
         xml = make_action_list_page(xml, name, start_y)
     xml = refine_remaining_pages(xml)
@@ -1195,6 +1603,155 @@ def size_card_resources(portrait, ui):
     return portrait, ui, sizes
 
 
+ICON_COLORS = {
+    "install": "#3478F6", "backup": "#6366F1", "restore": "#8B5CF6",
+    "mount": "#0891B2", "wipe": "#EF5350", "gear": "#64748B",
+    "power": "#E85563", "globe": "#3478F6", "clock": "#8B5CF6",
+    "terminal": "#475569", "usb": "#9364D8", "usb_drive": "#0891B2",
+    "layers": "#D99A32", "phone": "#3478F6", "lock": "#D99A32",
+    "more": "#64748B", "folder": "#D99A32", "log": "#64748B",
+    "shield": "#34A853", "wlan": "#3478F6", "battery": "#34A853",
+}
+
+
+def draw_app_icon(name, color):
+    scale = 4
+    size = 84 * scale
+    base = rgba(color)
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    gradient = Image.new("RGBA", (size, size))
+    pixels = gradient.load()
+    for y in range(size):
+        light = 16 * (1 - y / (size - 1))
+        for x in range(size):
+            pixels[x, y] = tuple(min(255, round(c + light)) for c in base[:3]) + (255,)
+    mask = squircle((size, size), "#FFFFFF", 22 * scale).getchannel("A")
+    image.paste(gradient, (0, 0), mask)
+    draw = ImageDraw.Draw(image)
+
+    def points(values):
+        return tuple(round(value * scale) for value in values)
+
+    def line(values, width=4, fill="#FFFFFF"):
+        draw.line(points(values), fill=rgba(fill), width=width * scale, joint="curve")
+
+    def ellipse(box, width=0, fill=None):
+        draw.ellipse(points(box), fill=rgba(fill) if fill else None,
+                     outline=rgba("#FFFFFF") if width else None, width=width * scale)
+
+    def rectangle(box, width=0, fill=None, radius=0):
+        method = draw.rounded_rectangle if radius else draw.rectangle
+        method(points(box), radius=radius * scale, fill=rgba(fill) if fill else None,
+               outline=rgba("#FFFFFF") if width else None, width=width * scale)
+
+    def polygon(values, fill="#FFFFFF"):
+        draw.polygon([points(pair) for pair in values], fill=rgba(fill))
+
+    def arc(box, start, end, width=4):
+        draw.arc(points(box), start=start, end=end, fill=rgba("#FFFFFF"), width=width * scale)
+
+    if name == "install":
+        line((42, 18, 42, 48), 5)
+        line((29, 38, 42, 51, 55, 38), 5)
+        line((20, 49, 20, 62, 64, 62, 64, 49), 5)
+    elif name == "backup":
+        rectangle((20, 25, 64, 66), width=4, radius=5)
+        rectangle((25, 17, 59, 28), fill="#FFFFFF", radius=3)
+        rectangle((33, 46, 51, 53), fill="#FFFFFF", radius=2)
+    elif name == "restore":
+        arc((17, 17, 67, 67), 40, 320, 5)
+        polygon(((17, 20), (17, 38), (34, 32)))
+        line((42, 27, 42, 43, 53, 50), 4)
+    elif name == "mount":
+        rectangle((17, 20, 67, 39), width=4, radius=5)
+        rectangle((17, 45, 67, 64), width=4, radius=5)
+        line((25, 30, 32, 30), 4)
+        line((25, 54, 32, 54), 4)
+        ellipse((54, 27, 58, 31), fill="#FFFFFF")
+        ellipse((54, 52, 58, 56), fill="#FFFFFF")
+    elif name == "wipe":
+        line((20, 25, 64, 25), 5)
+        line((35, 18, 49, 18), 5)
+        line((25, 30, 29, 66, 55, 66, 59, 30), 4)
+        line((36, 38, 37, 56), 3)
+        line((48, 38, 47, 56), 3)
+    elif name == "gear":
+        teeth = []
+        import math
+        for index in range(48):
+            angle = -math.pi / 2 + index * math.tau / 48
+            radius = 28 if index % 6 in (0, 1, 5) else 23
+            teeth.append((42 + radius * math.cos(angle), 42 + radius * math.sin(angle)))
+        polygon(teeth)
+        ellipse((29, 29, 55, 55), fill=color)
+    elif name == "power":
+        arc((19, 22, 65, 68), 135, 405, 5)
+        line((42, 14, 42, 42), 5)
+    elif name == "globe":
+        ellipse((15, 15, 69, 69), width=4)
+        ellipse((30, 15, 54, 69), width=3)
+        line((17, 42, 67, 42), 3)
+        arc((21, 24, 63, 53), 180, 360, 3)
+        arc((21, 31, 63, 60), 0, 180, 3)
+    elif name == "clock":
+        ellipse((16, 16, 68, 68), width=4)
+        line((42, 26, 42, 43, 54, 50), 4)
+        ellipse((39, 39, 45, 45), fill="#FFFFFF")
+    elif name == "terminal":
+        rectangle((15, 18, 69, 66), width=4, radius=7)
+        line((25, 32, 35, 42, 25, 52), 4)
+        line((42, 52, 58, 52), 4)
+    elif name == "usb":
+        line((42, 63, 42, 22), 4)
+        line((42, 45, 28, 34, 28, 27), 4)
+        line((42, 52, 57, 42, 57, 34), 4)
+        polygon(((42, 14), (34, 26), (50, 26)))
+        ellipse((23, 20, 33, 30), fill="#FFFFFF")
+        rectangle((52, 27, 62, 37), fill="#FFFFFF", radius=2)
+        ellipse((36, 59, 48, 71), fill="#FFFFFF")
+    elif name == "usb_drive":
+        rectangle((26, 12, 58, 43), width=4, radius=4)
+        rectangle((18, 38, 66, 70), width=4, radius=7)
+        line((50, 54, 57, 54), 4)
+    elif name == "layers":
+        for y in (22, 35, 48):
+            line((18, y + 8, 42, y + 20, 66, y + 8, 42, y - 4, 18, y + 8), 4)
+    elif name == "phone":
+        rectangle((25, 10, 59, 74), width=4, radius=8)
+        line((35, 18, 49, 18), 3)
+        line((37, 65, 47, 65), 3)
+    elif name == "lock":
+        arc((27, 13, 57, 47), 180, 360, 5)
+        line((27, 30, 27, 40), 5)
+        line((57, 30, 57, 40), 5)
+        rectangle((19, 37, 65, 70), fill="#FFFFFF", radius=7)
+        ellipse((39, 47, 45, 53), fill=color)
+        line((42, 52, 42, 60), 3, color)
+    elif name == "more":
+        for x in (23, 42, 61):
+            ellipse((x - 5, 37, x + 5, 47), fill="#FFFFFF")
+    elif name == "folder":
+        polygon(((14, 23), (34, 23), (40, 30), (70, 30), (66, 66), (18, 66)))
+        line((18, 35, 66, 35), 3, color)
+    elif name == "log":
+        rectangle((21, 12, 63, 72), width=4, radius=5)
+        for y, end in ((28, 54), (40, 54), (52, 47)):
+            line((30, y, end, y), 3)
+    elif name == "shield":
+        line((42, 12, 66, 22, 63, 48, 55, 61, 42, 71, 29, 61, 21, 48, 18, 22, 42, 12), 4)
+        line((30, 42, 39, 51, 55, 33), 4)
+    elif name == "wlan":
+        arc((13, 19, 71, 67), 220, 320, 5)
+        arc((24, 32, 60, 65), 220, 320, 5)
+        arc((34, 44, 50, 62), 220, 320, 5)
+        ellipse((38, 57, 46, 65), fill="#FFFFFF")
+    elif name == "battery":
+        rectangle((14, 25, 66, 59), width=4, radius=6)
+        rectangle((67, 34, 71, 50), fill="#FFFFFF", radius=2)
+        rectangle((21, 32, 52, 52), fill="#FFFFFF", radius=3)
+    return image.resize((84, 84), Image.Resampling.LANCZOS)
+
+
 def generate_assets(repo, theme, tmp, card_sizes):
     for source in (theme / "portrait_hdpi/images").glob("*.png"):
         shutil.copyfile(source, tmp / "images" / source.name)
@@ -1211,26 +1768,41 @@ def generate_assets(repo, theme, tmp, card_sizes):
         path = tmp / "images" / f"{name}.png"
         size = Image.open(path).size
         squircle(size, BUTTON, 48).save(path)
-    primary_size = Image.open(tmp / "images/main_button_half_height_full_width.png").size
-    squircle(primary_size, ACCENT, 48).save(tmp / "images/miuix_button_primary.png")
+    squircle((1008, 120), ACCENT, 40).save(tmp / "images/miuix_button_primary.png")
+    squircle((492, 96), BUTTON, 32).save(tmp / "images/miuix_button_compact.png")
+    squircle((234, 80), BUTTON, 28).save(tmp / "images/miuix_button_offset.png")
     squircle((1008, 600), CARD, 48).save(tmp / "images/skyward_list_card.png")
+    squircle((1008, 1120), CARD, 40).save(tmp / "images/skyward_console_card.png")
+    squircle((1008, 880), CARD, 40).save(tmp / "images/skyward_compact_console_card.png")
+    squircle((1008, 116), BUTTON, 48).save(tmp / "images/skyward_tab_card.png")
     for width, height in card_sizes:
         squircle((width, height), CARD, min(48, height // 2)).save(
             tmp / "images" / f"skyward_card_{width}x{height}.png"
         )
     rounded((1008, 64), TRACK, 30).save(tmp / "images/progress_empty.png")
     rounded((1008, 64), ACCENT, 30).save(tmp / "images/progress_fill.png")
+    rounded((936, 8), TRACK, 4).save(tmp / "images/skyward_value_track.png")
     tint(tmp / "images/fab_selectfolder.png", ACCENT)
     for name, color in (
-        ("slider", TRACK), ("slider_used", ACCENT),
+        ("slider", BUTTON), ("slider_used", ACCENT),
         ("slider_danger", DANGER_CONTAINER), ("slider_danger_used", DANGER),
     ):
-        rounded((936, 192), color, 60).save(tmp / "images" / f"{name}.png")
-    for name, color in (("slider_touch", ACCENT), ("slider_danger_touch", DANGER)):
-        touch = rounded((288, 192), color, 60)
+        track = rounded((936, 112), color, 56)
+        if name in ("slider", "slider_danger"):
+            ImageDraw.Draw(track).rounded_rectangle(
+                (1, 1, 934, 110), radius=55, outline=rgba(OUTLINE), width=2
+            )
+        track.save(tmp / "images" / f"{name}.png")
+    for name, color, arrow in (
+        ("slider_touch", "#FFFFFF", ACCENT),
+        ("slider_danger_touch", DANGER, "#FFFFFF"),
+    ):
+        touch = rounded((112, 112), color, 56)
         draw = ImageDraw.Draw(touch)
-        draw.line((108, 96, 180, 96), fill="white", width=8)
-        draw.line((156, 72, 180, 96, 156, 120), fill="white", width=8, joint="curve")
+        if name == "slider_touch":
+            draw.rounded_rectangle((1, 1, 110, 110), radius=55, outline=rgba(OUTLINE), width=2)
+        draw.line((38, 56, 74, 56), fill=arrow, width=6)
+        draw.line((56, 38, 74, 56, 56, 74), fill=arrow, width=6, joint="curve")
         touch.save(tmp / "images" / f"{name}.png")
     Image.new("RGBA", (30, 48), (0, 0, 0, 0)).save(tmp / "images/skyward_list_blank.png")
     check_icon(True).save(tmp / "images/checkbox_true.png")
@@ -1238,7 +1810,11 @@ def generate_assets(repo, theme, tmp, card_sizes):
     radio_icon(True).save(tmp / "images/radio_true.png")
     radio_icon(False).save(tmp / "images/radio_false.png")
     for selected in (True, False):
-        toggle = rounded((147, 84), ACCENT if selected else "#505050", 42)
+        radio_icon(selected).resize((40, 40), Image.Resampling.LANCZOS).save(
+            tmp / "images" / f"skyward_radio_{str(selected).lower()}.png"
+        )
+    for selected in (True, False):
+        toggle = rounded((147, 84), ACCENT if selected else TRACK, 42)
         x = 75 if selected else 12
         ImageDraw.Draw(toggle).ellipse((x, 12, x + 60, 72), fill="white")
         toggle.save(tmp / "images" / f"miuix_switch_{str(selected).lower()}.png")
@@ -1249,13 +1825,14 @@ def generate_assets(repo, theme, tmp, card_sizes):
     chevron = Image.new("RGBA", (30, 48), (0, 0, 0, 0))
     ImageDraw.Draw(chevron).line((6, 6, 22, 24, 6, 42), fill=rgba(CHEVRON), width=3, joint="curve")
     chevron.save(tmp / "images/skyward_chevron.png")
-    handle = Image.new("RGBA", (72, 84), (0, 0, 0, 0))
-    ImageDraw.Draw(handle).ellipse((6, 12, 66, 72), fill="white")
+    handle = Image.new("RGBA", (56, 56), (0, 0, 0, 0))
+    ImageDraw.Draw(handle).ellipse((1, 1, 54, 54), fill="#FFFFFF", outline=OUTLINE, width=2)
     handle.save(tmp / "images/handle.png")
 
     for name in ICON_NAMES:
-        with Image.open(repo / f"themes/skyward/icons/{name}.png") as icon:
-            icon.convert("RGBA").save(tmp / "images" / f"skyward_{name}.png")
+        icon = draw_app_icon(name, ICON_COLORS[name])
+        icon.save(repo / f"themes/skyward/icons/{name}.png")
+        icon.save(tmp / "images" / f"skyward_{name}.png")
     for alias, name in ALIASES.items():
         shutil.copyfile(tmp / "images" / f"skyward_{name}.png", tmp / "images" / f"skyward_{alias}.png")
 
