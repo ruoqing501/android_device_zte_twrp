@@ -66,10 +66,13 @@ cp -f "$DEVICE_DIR/patches/p7zip_Android.bp" external/p7zip/Android.bp
 python3 - <<'PY'
 from pathlib import Path
 
-def patch(name, path, old, new, append=False):
+def patch(name, path, old, new, append=False, skip_if=None):
     """幂等替换补丁:new 已存在则跳过;append=True 时把 new 追加到文件尾。"""
     p = Path(path)
     text = p.read_text()
+    if skip_if and skip_if in text:
+        print(f"[skip] {name}")
+        return
     if new in text:
         print(f"[skip] {name}")
         return
@@ -561,6 +564,47 @@ def skywardsearch_impl():
     print("[done] skywardsearch impl")
 
 skywardsearch_impl()
+patch("skywardsearch complete pinyin keywords",
+    "bootable/recovery/gui/action.cpp",
+    '\t\t{"install", "安装 刷机 刷入 install zip anzhuang shuaji"},\n'
+    '\t\t{"backup", "备份 backup beifen"},\n'
+    '\t\t{"restore", "恢复 restore huifu"},\n'
+    '\t\t{"mount", "挂载 mount guazai"},\n'
+    '\t\t{"wipe", "清除 清空 格式化 wipe format qingchu qingkong geshihua"},\n'
+    '\t\t{"advanced", "高级 工具 advanced gaoji gongju"},\n'
+    '\t\t{"settings", "设置 settings shezhi"},\n'
+    '\t\t{"reboot", "重启 关机 reboot power chongqi guanji"},\n'
+    '\t\t{"wlan", "wlan wifi 网络 无线 wangluo wuxian"},\n'
+    '\t\t{"terminal", "终端 命令 terminal shell zhongduan mingling"},\n'
+    '\t\t{"files", "文件 文件管理 file files wenjian"},\n'
+    '\t\t{"theme", "主题 theme zhuti"},\n'
+    '\t\t{"extension", "扩展 下载 extension rom ota kuozhan xiazai"},\n'
+    '\t\t{"display", "显示 亮度 振动 息屏 display brightness vibration xianshi liangdu zhendong xibing"},\n'
+    '\t\t{"language", "语言 language yuyan"},\n'
+    '\t\t{"timezone", "时区 时间 timezone time shiqu shijian"},',
+    '\t\t{"decrypt", "解密 解锁 密码 decrypt unlock jiemi jiesuo jm js"},\n'
+    '\t\t{"install", "安装 刷机 刷入 install zip anzhuang shuaji az sj"},\n'
+    '\t\t{"backup", "备份 backup beifen bf"},\n'
+    '\t\t{"restore", "恢复 restore huifu hf"},\n'
+    '\t\t{"mount", "挂载 mount guazai gz"},\n'
+    '\t\t{"wipe", "清除数据 清空 格式化 wipe format qingchushuju qingchu qingkong geshihua qcsj gsh"},\n'
+    '\t\t{"advanced", "高级 工具 advanced gaoji gongju gj"},\n'
+    '\t\t{"settings", "设置 settings shezhi sz"},\n'
+    '\t\t{"reboot", "重启 关机 reboot power chongqi guanji cq gj"},\n'
+    '\t\t{"wlan", "wlan wifi 网络 无线 wangluo wuxian wx wl"},\n'
+    '\t\t{"terminal", "终端 命令 terminal shell zhongduan mingling zd"},\n'
+    '\t\t{"files", "文件 文件管理 file files wenjian wenjianguanli wjgl"},\n'
+    '\t\t{"sideload", "sideload adb 电脑 刷机 diannao shuaji dn sj"},\n'
+    '\t\t{"filesystem", "文件系统 修复 fsck filesystem wenjianxitong wjxt xiufu xf"},\n'
+    '\t\t{"logs", "日志 导出 log logs rizhi rz daochu dc"},\n'
+    '\t\t{"brightness", "屏幕亮度 亮度 brightness pingmuliangdu pmld liangdu ld"},\n'
+    '\t\t{"timeout", "息屏时间 屏幕超时 timeout screenoff xipingshijian xpsj"},\n'
+    '\t\t{"specs", "全部参数与信息 全部参数 参数 设备信息 specs quanbucanshu canshu qbcs"},\n'
+    '\t\t{"theme", "主题 theme zhuti zt"},\n'
+    '\t\t{"extension", "扩展 下载 extension rom ota kuozhan xiazai kz xz"},\n'
+    '\t\t{"display", "显示与交互 显示 亮度 振动 息屏 display brightness vibration xianshi liangdu zhendong xibing xs"},\n'
+    '\t\t{"language", "语言 language yuyan yy"},\n'
+    '\t\t{"timezone", "时区 时间 timezone time shiqu shijian sq"},')
 
 def theme_center_page():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
@@ -715,6 +759,125 @@ patch("skyward device info vars",
     '    property_get("ro.product.device", skyward_codename, "sm88XX");\n'
     '    mConst.SetValue("tw_device_model", skyward_model);\n'
     '    mConst.SetValue("tw_device_codename", skyward_codename);')
+
+# 9j4 Skyward 关于本机硬件信息
+patch("skyward about hardware vars",
+    "bootable/recovery/data.cpp",
+    '    mConst.SetValue("tw_device_codename", skyward_codename);',
+    '    mConst.SetValue("tw_device_codename", skyward_codename);\n'
+    '    mConst.SetValue("tw_device_ram", "16.0 GB");\n'
+    '    mConst.SetValue("tw_device_resolution", "1216 × 2688");\n'
+    '    mConst.SetValue("tw_device_processor", "骁龙 8 Elite Gen5");')
+patch("skyward about os vars",
+    "bootable/recovery/data.cpp",
+    '    mConst.SetValue("tw_device_processor", "骁龙 8 Elite Gen5");',
+    '    mConst.SetValue("tw_device_processor", "骁龙 8 Elite Gen5");\n'
+    '    char skyward_os[PROPERTY_VALUE_MAX];\n'
+    '    property_get("ro.build.id", skyward_os, "未知");\n'
+    '    mConst.SetValue("tw_device_os_version", skyward_os);\n'
+    '    mConst.SetValue("tw_device_android", "16");\n'
+    '    mConst.SetValue("tw_device_security_patch", "2025-12-01");\n'
+    '    struct utsname skyward_uts;\n'
+    '    if (uname(&skyward_uts) == 0) {\n'
+    '        std::string skyward_kernel = skyward_uts.release;\n'
+    '        size_t skyward_suffix = skyward_kernel.find("-g");\n'
+    '        mConst.SetValue("tw_device_kernel", skyward_kernel);\n'
+    '        mConst.SetValue("tw_device_kernel_short", skyward_kernel.substr(0, skyward_suffix));\n'
+    '        mConst.SetValue("tw_device_kernel_build", skyward_suffix == std::string::npos ? "" : skyward_kernel.substr(skyward_suffix + 1));\n'
+    '    } else {\n'
+    '        mConst.SetValue("tw_device_kernel", "未知");\n'
+    '        mConst.SetValue("tw_device_kernel_short", "未知");\n'
+    '        mConst.SetValue("tw_device_kernel_build", "");\n'
+    '    }')
+patch("skyward about uname include",
+    "bootable/recovery/data.cpp",
+    '#include <unistd.h>',
+    '#include <unistd.h>\n#include <sys/utsname.h>')
+
+# 9j5 Skyward 挂载页右侧开关与路径副标题
+patch("skyward mount list members",
+    "bootable/recovery/gui/objects.hpp",
+    '\tImageResource* mIconSelected;\n\tImageResource* mIconUnselected;\n\tbool updateList;\n};\n\nclass GUIWlanList',
+    '\tImageResource* mIconSelected;\n\tImageResource* mIconUnselected;\n'
+    '\tFontResource* mSubtitleFont;\n\tCOLOR mSubtitleColor;\n\tbool mIconRight;\n\tbool updateList;\n};\n\nclass GUIWlanList')
+patch("skyward mount list init",
+    "bootable/recovery/gui/partitionlist.cpp",
+    '\tmIconSelected = mIconUnselected = NULL;\n\tmUpdate = 0;',
+    '\tmIconSelected = mIconUnselected = NULL;\n\tmSubtitleFont = NULL;\n\tmIconRight = false;\n\tmUpdate = 0;')
+patch("skyward mount list style parser",
+    "bootable/recovery/gui/partitionlist.cpp",
+    '''\tif (child)
+\t{
+\t\tmIconSelected = LoadAttrImage(child, "selected");
+\t\tmIconUnselected = LoadAttrImage(child, "unselected");
+\t}
+
+\t// Handle the result variable''',
+    '''\tif (child)
+\t{
+\t\tmIconSelected = LoadAttrImage(child, "selected");
+\t\tmIconUnselected = LoadAttrImage(child, "unselected");
+\t\tattr = child->first_attribute("placement");
+\t\tmIconRight = attr && strcmp(attr->value(), "right") == 0;
+\t}
+
+\tchild = FindNode(node, "subfont");
+\tif (child) {
+\t\tmSubtitleFont = LoadAttrFont(child, "resource");
+\t\tmSubtitleColor = LoadAttrColor(child, "color", mFontColor);
+\t}
+
+\t// Handle the result variable''')
+patch("skyward mount list rendering",
+    "bootable/recovery/gui/partitionlist.cpp",
+    '''void GUIPartitionList::RenderItem(size_t itemindex, int yPos, bool selected)
+{
+\t// note: the "selected" parameter above is for the currently touched item
+\t// don't confuse it with the more persistent "selected" flag per list item used below
+\tImageResource* icon = mList.at(itemindex).selected ? mIconSelected : mIconUnselected;
+\tconst std::string& text = mList.at(itemindex).Display_Name;
+
+\tRenderStdItem(yPos, selected, icon, text.c_str());
+}''',
+    '''void GUIPartitionList::RenderItem(size_t itemindex, int yPos, bool selected)
+{
+\t// note: the "selected" parameter above is for the currently touched item
+\t// don't confuse it with the more persistent "selected" flag per list item used below
+\tImageResource* icon = mList.at(itemindex).selected ? mIconSelected : mIconUnselected;
+\tconst std::string& text = mList.at(itemindex).Display_Name;
+
+\tif (ListType == "mount" && mIconRight) {
+\t\tif (hasHighlightColor && selected) {
+\t\t\tgr_color(mHighlightColor.red, mHighlightColor.green, mHighlightColor.blue, mHighlightColor.alpha);
+\t\t\tgr_fill(mRenderX, yPos, mRenderW, actualItemHeight);
+\t\t}
+\t\tif (selected)
+\t\t\tgr_color(mFontHighlightColor.red, mFontHighlightColor.green, mFontHighlightColor.blue, mFontHighlightColor.alpha);
+\t\telse
+\t\t\tgr_color(mFontColor.red, mFontColor.green, mFontColor.blue, mFontColor.alpha);
+\t\tif (mFont && mFont->GetResource()) {
+\t\t\tint textX = mRenderX + 24;
+\t\t\tint textW = mRenderW - maxIconWidth - 72;
+\t\t\tif (mSubtitleFont && mSubtitleFont->GetResource()) {
+\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight / 3, text.c_str(), mFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
+\t\t\t\tgr_color(mSubtitleColor.red, mSubtitleColor.green, mSubtitleColor.blue, mSubtitleColor.alpha);
+\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight * 2 / 3, mList.at(itemindex).Mount_Point.c_str(), mSubtitleFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
+\t\t\t} else {
+\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight / 2, text.c_str(), mFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
+\t\t\t}
+\t\t}
+\t\tif (icon && icon->GetResource()) {
+\t\t\tint iconH = icon->GetHeight();
+\t\t\tint iconW = icon->GetWidth();
+\t\t\tint iconX = mRenderX + mRenderW - maxIconWidth - 24 + (maxIconWidth - iconW) / 2;
+\t\t\tint iconY = yPos + (actualItemHeight - iconH) / 2;
+\t\t\tgr_blit(icon->GetResource(), 0, 0, iconW, iconH, iconX, iconY);
+\t\t}
+\t\treturn;
+\t}
+
+\tRenderStdItem(yPos, selected, icon, text.c_str());
+}''')
 
 # 9k 修复 zip 主题开机 CJK 不渲染:语言包的 fontoverride 在基础字体资源加载前
 #    被跳过(origFontSize 未初始化),页面加载完成后重放当前语言(splash 除外)
@@ -1260,7 +1423,7 @@ patch("listbox right icon render",
 \t\tgr_blit(icon->GetResource(), 0, 0, iconW, iconH,
 \t\t\tmRenderX + mRenderW - iconW - padding, yPos + (actualItemHeight - iconH) / 2);
 \t}
-}''')
+}''', skip_if='item.subtitle.empty()')
 
 patch("listbox custom item icon declaration",
     "bootable/recovery/gui/objects.hpp",
@@ -1268,7 +1431,7 @@ patch("listbox custom item icon declaration",
 \t};''',
     '''\t\tstd::vector<Condition> mConditions;
 \t\tImageResource* customIcon = NULL;
-\t};''')
+\t};''', skip_if='std::string subtitle;')
 patch("listbox custom item icon parse",
     "bootable/recovery/gui/listbox.cpp",
     '''\t\titem.displayName = attr->value();
@@ -1283,6 +1446,81 @@ patch("listbox custom item icon render",
     "bootable/recovery/gui/listbox.cpp",
     '\tImageResource* icon = item.selected ? mIconSelected : mIconUnselected;',
     '\tImageResource* icon = item.customIcon ? item.customIcon : (item.selected ? mIconSelected : mIconUnselected);')
+patch("listbox search subtitle item",
+    "bootable/recovery/gui/objects.hpp",
+    '\t\tImageResource* customIcon = NULL;\n\t};',
+    '\t\tstd::string subtitle;\n\t\tImageResource* customIcon = NULL;\n\t};')
+patch("listbox search subtitle font declaration",
+    "bootable/recovery/gui/objects.hpp",
+    '\tbool isTextParsed;\n\tbool mIconOnRight;\n};\n\nclass GUIPartitionList',
+    '\tFontResource* mSubtitleFont;\n\tCOLOR mSubtitleColor;\n\tbool isTextParsed;\n\tbool mIconOnRight;\n};\n\nclass GUIPartitionList')
+patch("listbox search subtitle font parse",
+    "bootable/recovery/gui/listbox.cpp",
+    '\tSetMaxIconSize(iconWidth, iconHeight);\n',
+    '\tSetMaxIconSize(iconWidth, iconHeight);\n'
+    '\tmSubtitleFont = NULL;\n'
+    '\tConvertStrToColor("white", &mSubtitleColor);\n'
+    '\tchild = FindNode(node, "subfont");\n'
+    '\tif (child) {\n'
+    '\t\tmSubtitleFont = LoadAttrFont(child, "resource");\n'
+    '\t\tmSubtitleColor = LoadAttrColor(child, "color", mFontColor);\n'
+    '\t}\n')
+patch("listbox search subtitle item parse",
+    "bootable/recovery/gui/listbox.cpp",
+    '\t\titem.variableValue = gui_parse_text(child->value());\n',
+    '\t\titem.variableValue = gui_parse_text(child->value());\n'
+    '\t\tattr = child->first_attribute("subtitle");\n'
+    '\t\tif (attr) item.subtitle = attr->value();\n')
+patch("listbox search subtitle translation",
+    "bootable/recovery/gui/listbox.cpp",
+    '\t\t\t\titem.displayName = gui_parse_text(item.displayName);\n',
+    '\t\t\t\titem.displayName = gui_parse_text(item.displayName);\n'
+    '\t\t\t\titem.subtitle = gui_parse_text(item.subtitle);\n')
+patch("listbox search subtitle render",
+    "bootable/recovery/gui/listbox.cpp",
+    '\tif (!mIconOnRight) {\n\t\tRenderStdItem(yPos, selected, icon, text.c_str());',
+    '\tif (!item.subtitle.empty() && mSubtitleFont && mSubtitleFont->GetResource()) {\n'
+    '\t\tif (hasHighlightColor && selected) {\n'
+    '\t\t\tgr_color(mHighlightColor.red, mHighlightColor.green, mHighlightColor.blue, mHighlightColor.alpha);\n'
+    '\t\t\tgr_fill(mRenderX, yPos, mRenderW, actualItemHeight);\n'
+    '\t\t}\n'
+    '\t\tif (selected)\n'
+    '\t\t\tgr_color(mFontHighlightColor.red, mFontHighlightColor.green, mFontHighlightColor.blue, mFontHighlightColor.alpha);\n'
+    '\t\telse\n'
+    '\t\t\tgr_color(mFontColor.red, mFontColor.green, mFontColor.blue, mFontColor.alpha);\n'
+    '\t\tint textX = mRenderX + 50;\n'
+    '\t\tint textW = mRenderW - 100;\n'
+    '\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight * 2 / 7, text.c_str(),\n'
+    '\t\t\tmFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);\n'
+    '\t\tgr_color(mSubtitleColor.red, mSubtitleColor.green, mSubtitleColor.blue, mSubtitleColor.alpha);\n'
+    '\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight * 3 / 4, item.subtitle.c_str(),\n'
+    '\t\t\tmSubtitleFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);\n'
+    '\t\treturn;\n'
+    '\t}\n'
+    '\tif (!mIconOnRight) {\n\t\tRenderStdItem(yPos, selected, icon, text.c_str());')
+patch("slidervalue foreground declaration",
+    "bootable/recovery/gui/objects.hpp",
+    '\tImageResource *mBackgroundImage;\n\tImageResource *mHandleImage;',
+    '\tImageResource *mBackgroundImage;\n\tImageResource *mForegroundImage;\n\tImageResource *mHandleImage;')
+patch("slidervalue foreground init",
+    "bootable/recovery/gui/slidervalue.cpp",
+    '\tmBackgroundImage = NULL;\n\tmHandleImage = NULL;',
+    '\tmBackgroundImage = NULL;\n\tmForegroundImage = NULL;\n\tmHandleImage = NULL;')
+patch("slidervalue foreground parse",
+    "bootable/recovery/gui/slidervalue.cpp",
+    '\t\tmBackgroundImage = LoadAttrImage(child, "background");\n\t\tmHandleImage = LoadAttrImage(child, "handle");',
+    '\t\tmBackgroundImage = LoadAttrImage(child, "background");\n\t\tmForegroundImage = LoadAttrImage(child, "foreground");\n\t\tmHandleImage = LoadAttrImage(child, "handle");')
+patch("slidervalue foreground render",
+    "bootable/recovery/gui/slidervalue.cpp",
+    '\t// slider\n\tuint32_t sliderX = mLineX + (mValuePct*(mLineW - mSliderW))/100;',
+    '\tif (mForegroundImage && mForegroundImage->GetResource()) {\n'
+    '\t\tint fillW = (mValuePct * (mLineW - mSliderW)) / 100 + mSliderW / 2;\n'
+    '\t\tgr_clip(mLineX, mLineY, fillW, mLineH);\n'
+    '\t\tgr_blit(mForegroundImage->GetResource(), 0, 0, mLineW, mLineH, mLineX, mLineY);\n'
+    '\t\tgr_noclip();\n'
+    '\t}\n\n'
+    '\t// slider\n\tuint32_t sliderX = mLineX + (mValuePct*(mLineW - mSliderW))/100;')
+
 patch("listbox explicit default selection",
     "bootable/recovery/gui/listbox.cpp",
     '\t\titem.selected = (child->value() == currentValue);',

@@ -22,6 +22,9 @@ DANGER_CONTAINER = "#FDECEB"
 CHEVRON = "#B2B2B2"
 OUTLINE = "#E5E5E5"
 DIVIDER = "#E5E5EA"
+KEYBOARD_PANEL = "#E0E2E7"
+KEYBOARD_KEY = "#FFFFFF"
+KEYBOARD_SIDE = "#C1C6CF"
 DARK = False
 ICON_NAMES = (
     "install", "backup", "restore", "mount", "wipe", "gear", "power", "globe",
@@ -37,6 +40,7 @@ ALIASES = {"settings": "gear", "advanced": "more", "reboot": "power"}
 def configure_palette(dark):
     global BG, CARD, TEXT, SUBTITLE, VALUE, ACCENT, BUTTON, BUTTON_TEXT
     global TRACK, SEARCH, DANGER, DANGER_CONTAINER, CHEVRON, OUTLINE, DIVIDER, DARK
+    global KEYBOARD_PANEL, KEYBOARD_KEY, KEYBOARD_SIDE
     DARK = dark
     if dark:
         BG, CARD, TEXT = "#000000", "#1C1C1C", "#EDEDED"
@@ -45,6 +49,7 @@ def configure_palette(dark):
         TRACK, SEARCH = "#2E2E2E", "#1C1C1C"
         DANGER, DANGER_CONTAINER = "#FF5C54", "#341818"
         CHEVRON, OUTLINE, DIVIDER = "#4D4D4D", "#3A3A3A", "#2C2C2C"
+        KEYBOARD_PANEL, KEYBOARD_KEY, KEYBOARD_SIDE = "#121212", "#3A3A3A", "#262626"
 
 
 def rgba(value):
@@ -117,6 +122,7 @@ def radio_icon(selected):
 def replace_variables(xml):
     values = {
         "background_color": BG,
+        "search_color": SEARCH,
         "accent_color": ACCENT,
         "accent_color_semitransparent": f"{ACCENT}4D",
         "text_color": TEXT,
@@ -173,6 +179,7 @@ def replace_variables(xml):
     return xml.replace(
         '\t\t<variable name="background_color"',
         f'\t\t<variable name="card_color" value="{CARD}"/>\n'
+        f'\t\t<variable name="search_color" value="{SEARCH}"/>\n'
         f'\t\t<variable name="subtitle_color" value="{SUBTITLE}"/>\n'
         f'\t\t<variable name="value_color" value="{VALUE}"/>\n'
         '\t\t<variable name="background_color"',
@@ -209,11 +216,11 @@ def make_ui_xml(source, root):
         '<placement x="%tw_cpu_pos_x%" y="%row1_header_y%" placement="5"/>',
     )
     assert not re.search(r"\{[a-z0-9_]+\}", xml), "ui.xml 仍有未替换的构建期占位符"
-    xml = xml.replace("<author>TeamWin</author>", "<author>kirklin / ruoqing501</author>")
+    xml = xml.replace("<author>TeamWin</author>", "<author>情若相惜 ღ</author>")
     xml = xml.replace("<title>Backup Naowz</title>", "<title>Skyward</title>")
     xml = xml.replace(
         "<description>Default basic theme</description>",
-        "<description>Skyward layout with Miuix HyperOS components</description>",
+        "<description>Skyward Recovery layout for TWRP</description>",
     )
     xml = re.sub(
         r'<font name="(font_l|font_m|font_s|keylabel|keylabel-small|keylabel-longpress)" filename="RobotoCondensed-Regular.ttf" size="\d+"/>',
@@ -238,11 +245,18 @@ def make_ui_xml(source, root):
                  '\t\t<image name="skyward_compact_console_card" filename="skyward_compact_console_card"/>',
                  '\t\t<image name="skyward_tab_card" filename="skyward_tab_card"/>',
                  '\t\t<image name="skyward_value_track" filename="skyward_value_track"/>',
+                 '\t\t<image name="skyward_value_fill" filename="skyward_value_fill"/>',
                  '\t\t<image name="skyward_search_card" filename="skyward_search_card"/>',
+                 '\t\t<image name="skyward_search_field" filename="skyward_search_field"/>',
+                 '\t\t<image name="skyward_search_cancel" filename="skyward_search_cancel" retainaspect="1"/>',
+                 '\t\t<image name="skyward_search_clear" filename="skyward_search_clear" retainaspect="1"/>',
                  '\t\t<image name="skyward_search_icon" filename="skyward_search_icon" retainaspect="1"/>',
+                 '\t\t<image name="skyward_device_avatar" filename="skyward_device_avatar" retainaspect="1"/>',
                  '\t\t<image name="skyward_theme_light" filename="skyward_theme_light"/>',
                  '\t\t<image name="skyward_theme_dark" filename="skyward_theme_dark"/>',
                  '\t\t<image name="skyward_theme_selected" filename="skyward_theme_selected"/>',
+                 '\t\t<image name="skyward_about_bg" filename="skyward_about_bg"/>',
+                 '\t\t<image name="skyward_signature" filename="skyward_signature" retainaspect="1"/>',
                  '\t\t<image name="skyward_status_lock" filename="skyward_status_lock" retainaspect="1"/>',
                  '\t\t<image name="skyward_status_unlock" filename="skyward_status_unlock" retainaspect="1"/>',
                  '\t\t<image name="skyward_status_battery" filename="skyward_status_battery"/>',
@@ -259,9 +273,14 @@ def make_ui_xml(source, root):
                  '\t\t<image name="miuix_button_offset" filename="miuix_button_offset"/>',
                  '\t\t<image name="miuix_switch_true" filename="miuix_switch_true" retainaspect="1"/>',
                  '\t\t<image name="miuix_switch_false" filename="miuix_switch_false" retainaspect="1"/>',
+                 '\t\t<image name="skyward_mount_switch_true" filename="skyward_mount_switch_true" retainaspect="1"/>',
+                 '\t\t<image name="skyward_mount_switch_false" filename="skyward_mount_switch_false" retainaspect="1"/>',
                  '\t\t<image name="slider_danger" filename="slider_danger"/>',
                  '\t\t<image name="slider_danger_used" filename="slider_danger_used"/>',
-                 '\t\t<image name="slider_danger_touch" filename="slider_danger_touch"/>']
+                 '\t\t<image name="slider_danger_touch" filename="slider_danger_touch"/>',
+                 '\t\t<image name="skyward_confirm" filename="skyward_confirm"/>',
+                 '\t\t<image name="skyward_confirm_used" filename="skyward_confirm_used"/>',
+                 '\t\t<image name="skyward_confirm_touch" filename="skyward_confirm_touch"/>']
     resources.append('\t\t<image name="skyward_battery_charging" filename="skyward_battery_charging" retainaspect="1"/>')
     resources += [
         f'\t\t<image name="skyward_battery_{level}" filename="skyward_battery_{level}" retainaspect="1"/>'
@@ -270,6 +289,10 @@ def make_ui_xml(source, root):
     resources += [
         f'\t\t<image name="skyward_{name}" filename="skyward_{name}" retainaspect="1"/>'
         for name in (*ICON_NAMES, *ALIASES)
+    ]
+    resources += [
+        f'\t\t<image name="skyward_spec_{name}" filename="skyward_spec_{name}" retainaspect="1"/>'
+        for name in ("phone", "chip", "ram", "resolution", "storage", "codename", "slot", "data")
     ]
     xml = xml.replace(
         '\t\t<image name="main_button" filename="main_button"/>',
@@ -397,7 +420,19 @@ def make_ui_xml(source, root):
 
     page = replace_status(page)
     home = replace_status(home, True)
-    xml = xml[:page_match.start()] + home + "\n" + page + xml[page_match.end():]
+    about_page = page.replace('name="page"', 'name="about_page"', 1).replace(
+        '\t\t\t<background color="%background_color%"/>',
+        '\t\t\t<image>\n'
+        '\t\t\t\t<image resource="skyward_about_bg"/>\n'
+        '\t\t\t\t<placement x="0" y="0" w="%screen_width%" h="%screen_height%"/>\n'
+        '\t\t\t</image>',
+        1,
+    ).replace(
+        '\t\t\t\t<fill color="%background_color%"/>',
+        '\t\t\t\t<fill color="%transparent%"/>',
+        1,
+    )
+    xml = xml[:page_match.start()] + home + "\n" + about_page + "\n" + page + xml[page_match.end():]
 
     def console_template(name, card_resource, height):
         return f'''\t\t<template name="{name}">
@@ -449,7 +484,15 @@ def make_ui_xml(source, root):
     xml = xml.replace('color="#0090CA80"', f'color="{ACCENT}80"')
     xml = xml.replace('textcolor="#EEEEEE"', f'textcolor="{TEXT}"')
     xml = xml.replace('textcolor="#5b5b5bff"', f'textcolor="{SUBTITLE}FF"')
-    return xml
+
+    def style_keyboard(match):
+        block = match.group(0)
+        block = block.replace(f'<background color="{BG}"/>', f'<background color="{KEYBOARD_PANEL}"/>')
+        block = block.replace(f'<key-alphanumeric color="{CARD}"', f'<key-alphanumeric color="{KEYBOARD_KEY}"')
+        block = block.replace(f'<key-other color="{BUTTON}"', f'<key-other color="{KEYBOARD_SIDE}"')
+        return block.replace(f'textcolor="{SUBTITLE}FF"', f'textcolor="{TEXT}"')
+
+    return re.sub(r'\s*<keyboard>.*?</keyboard>', style_keyboard, xml, flags=re.S)
 
 
 def style_card_backgrounds(xml):
@@ -461,6 +504,7 @@ def style_card_backgrounds(xml):
         start = xml.index(f'<style name="{style}">')
         end = xml.index("</style>", start)
         block = xml[start:end].replace("%background_color%", "%card_color%")
+        block = block.replace('<font resource="fixed"', '<font resource="font_compact"')
         xml = xml[:start] + block + xml[end:]
     for style in (
         "fileselector", "listbox", "scrolllist", "partitionlist", "partitionlist_storage",
@@ -482,7 +526,7 @@ def style_card_backgrounds(xml):
     end = xml.index("</style>", start)
     block = xml[start:end].replace(
         '<resource handle="handle"/>',
-        '<resource handle="handle" background="skyward_value_track"/>',
+        '<resource handle="handle" background="skyward_value_track" foreground="skyward_value_fill"/>',
     ).replace('<colors line="%fileselector_linecolor%"/>', f'<colors line="{TRACK}" slider="%accent_color%"/>')
     block = block.replace('<font resource="font_m"', '<font resource="font_s"')
     xml = xml[:start] + block + xml[end:]
@@ -524,6 +568,17 @@ def style_card_backgrounds(xml):
 \t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
 \t\t</style>
 
+\t\t<style name="mount_list">
+\t\t\t<highlight color="%fileselector_highlight_color%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<dimensions lineh="%slidervalue_lineh%" linepadding="%slidervalue_padding%" sliderw="%slidervalue_sliderw%" sliderh="%slidervalue_sliderh%"/>
+\t\t\t<icon selected="skyward_mount_switch_true" unselected="skyward_mount_switch_false" placement="right"/>
+\t\t\t<separator color="%transparent%" height="0"/>
+\t\t\t<background color="%transparent%"/>
+\t\t\t<font resource="font_m" spacing="40" color="%text_color%" highlightcolor="%fileselector_highlight_font_color%"/>
+\t\t\t<subfont resource="font_compact" color="%value_color%"/>
+\t\t</style>
+
 \t\t<style name="skyward_choice_clean">
 \t\t\t<highlight color="%fileselector_highlight_color%"/>
 \t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
@@ -550,6 +605,21 @@ def style_card_backgrounds(xml):
 \t\t\t<font resource="font_m" spacing="32" color="%text_color%" highlightcolor="%accent_color%"/>
 \t\t</style>
 
+\t\t<style name="skyward_search_input">
+\t\t\t<background color="%search_color%"/>
+\t\t\t<cursor color="%accent_color%" hasfocus="1" width="4"/>
+\t\t\t<font resource="font_m" color="%text_color%"/>
+\t\t</style>
+
+\t\t<style name="skyward_search_results">
+\t\t\t<highlight color="%fileselector_highlight_color%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<separator color="%transparent%" height="0"/>
+\t\t\t<background color="%transparent%"/>
+\t\t\t<font resource="font_m" spacing="70" color="%text_color%" highlightcolor="%accent_color%"/>
+\t\t\t<subfont resource="font_value" color="%value_color%"/>
+\t\t</style>
+
 \t\t<style name="text_value">
 \t\t\t<font resource="font_value" color="%value_color%"/>
 \t\t</style>
@@ -561,6 +631,12 @@ def style_card_backgrounds(xml):
 \t\t<style name="skyward_hit">
 \t\t\t<highlight color="%highlight_color%"/>
 \t\t\t<fill color="#00000000"/>
+\t\t</style>
+
+\t\t<style name="slider_skyward">
+\t\t\t<placement x="%center_x%" y="%row23_y%"/>
+\t\t\t<font resource="font_s" color="%accent_color%"/>
+\t\t\t<resource base="skyward_confirm" used="skyward_confirm_used" touch="skyward_confirm_touch"/>
 \t\t</style>
 
 \t\t<style name="slider_danger">
@@ -672,7 +748,7 @@ def make_main_page(xml):
         text("搜索功能与分区", 140, 373, "text_value"),
         image("skyward_list_card", 36, 480, 1008, 160),
         hit(36, 480, 1008, 160, '\t\t\t\t<action function="page">skyward_about</action>'),
-        image("skyward_phone", 84, 518),
+        image("skyward_device_avatar", 75, 509),
         text("%tw_device_model%", 230, 505),
         text("%tw_device_codename% · %tw_version%", 230, 565, "text_value"),
         image("skyward_chevron", 964, 536),
@@ -681,7 +757,7 @@ def make_main_page(xml):
         image("skyward_wlan", 84, 683),
         row_text("{@wlan=WLAN}", 230, 725),
         row_text("已连接", 920, 725, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="1"/>\n'),
-        row_text("未连接", 920, 725, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="0"/>\n'),
+        row_text("已关闭", 920, 725, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="0"/>\n'),
         image("skyward_chevron", 964, 701),
         image("skyward_list_card", 36, 810, 1008, 550),
     ]
@@ -693,7 +769,7 @@ def make_main_page(xml):
     parts.append(card_row("lock", "解密", 1250, '\t\t\t\t<action function="page">skyward_decrypted</action>', h=110, conditions=decrypted))
     parts.append(card_row("lock", "解密", 1250, '\t\t\t\t<action function="page">decrypt</action>', h=110, conditions=locked))
     parts.append(row_text("已解密", 920, 1305, "text_value", 1, decrypted))
-    parts.append(row_text("未解密", 920, 1305, "text_value", 1, locked))
+    parts.append(row_text("未挂载", 920, 1305, "text_value", 1, locked))
     parts.append(image("skyward_list_card", 36, 1390, 1008, 440))
     for index, key in enumerate(("wipe", "advanced", "settings", "reboot")):
         label, actions = by_key[key]
@@ -701,49 +777,58 @@ def make_main_page(xml):
             actions = actions.replace('<action function="page">reboot</action>',
                 '<action function="set">tw_skyward_reboot_target=rb_system_btn</action>\n\t\t\t\t\t<action function="page">reboot</action>')
         parts.append(card_row(key, label, 1390 + index * 110, actions, h=110))
+        if key == "reboot":
+            parts.append(row_text("系统", 920, 1445 + index * 110, "text_value", 1))
     xml = xml[:start] + "\n\n".join(parts) + "\n" + xml[end:]
     return make_search_page(xml)
 
 
 def make_search_page(xml):
     entries = (
-        ("install", "安装", '<actions><action function="queueclear"/><action function="page">install</action></actions>'),
-        ("backup", "备份", '<action function="page">backup</action>'),
-        ("restore", "恢复", '<action function="page">restore</action>'),
-        ("mount", "挂载", '<action function="page">mount</action>'),
-        ("decrypt", "解密", '<action function="page">decrypt</action>'),
-        ("wipe", "清除数据", '<action function="page">wipe</action>'),
-        ("advanced", "高级", '<action function="page">advanced</action>'),
-        ("settings", "设置", '<action function="page">settings</action>'),
-        ("reboot", "重启", '<action function="page">reboot</action>'),
-        ("wlan", "WLAN 与网络", '<action function="page">wlan</action>'),
-        ("terminal", "终端", '<action function="page">terminalcommand</action>'),
-        ("files", "文件管理", '<action function="page">filemanagerlist</action>'),
-        ("theme", "主题中心", '<action function="page">theme_center</action>'),
-        ("extension", "扩展功能", '<action function="page">extension</action>'),
-        ("display", "显示与交互", '<action function="page">settings</action>'),
-        ("language", "语言", '<action function="page">settings_language</action>'),
-        ("timezone", "时区", '<action function="page">settings_timezone</action>'),
+        ("wlan", "WLAN", "主页", '<action function="page">wlan</action>'),
+        ("install", "安装", "主页", '<actions><action function="queueclear"/><action function="page">install</action></actions>'),
+        ("sideload", "ADB Sideload", "安装", '<action function="page">sideload</action>'),
+        ("backup", "备份", "主页", '<action function="page">backup</action>'),
+        ("restore", "恢复", "主页", '<action function="page">restore</action>'),
+        ("mount", "挂载", "主页", '<action function="page">mount</action>'),
+        ("decrypt", "解密", "主页", '<action function="page">decrypt</action>'),
+        ("wipe", "清除数据", "主页", '<action function="page">wipe</action>'),
+        ("advanced", "高级", "主页", '<action function="page">advanced</action>'),
+        ("settings", "设置", "主页", '<action function="page">settings</action>'),
+        ("reboot", "重启", "主页", '<action function="page">reboot</action>'),
+        ("files", "文件管理", "高级", '<action function="page">filemanagerlist</action>'),
+        ("terminal", "终端", "高级", '<action function="page">terminalcommand</action>'),
+        ("filesystem", "文件系统", "高级", '<action function="page">selectfilesystem</action>'),
+        ("logs", "日志", "高级", '<action function="page">copylog</action>'),
+        ("theme", "主题中心", "高级", '<action function="page">theme_center</action>'),
+        ("extension", "扩展功能", "高级", '<action function="page">extension</action>'),
+        ("display", "显示与交互", "设置", '<action function="page">settings</action>'),
+        ("brightness", "屏幕亮度", "设置", '<action function="page">settings</action>'),
+        ("timeout", "息屏时间", "设置", '<action function="page">settings_timeout</action>'),
+        ("language", "语言", "设置", '<action function="page">settings_language</action>'),
+        ("timezone", "时区", "设置", '<action function="page">settings_timezone</action>'),
+        ("specs", "全部参数与信息", "设置 > 关于本机", '<action function="page">skyward_specs</action>'),
     )
     items = []
-    for key, label, action in entries:
-        items.append(f'''\t\t\t\t<listitem name="{label}">
+    for key, label, place, action in entries:
+        items.append(f'''\t\t\t\t<listitem name="{label}" subtitle="{place}">
 \t\t\t\t\t<condition var1="tw_skyward_search_done" var2="1"/>
 \t\t\t\t\t<condition var1="tw_search_{key}" var2="1"/>
 \t\t\t\t\t{action}
 \t\t\t\t</listitem>''')
-    quick_buttons = []
-    for index, (keyword, query) in enumerate((("备份", "备份"), ("刷机", "刷机"), ("时区", "时区"), ("设置", "设置"))):
-        quick_buttons.append(f'''\t\t\t<button style="miuix_offset_button">
-\t\t\t\t<placement x="{36 + index * 252}" y="520" w="234" h="80"/>
-\t\t\t\t<text>{keyword}</text>
-\t\t\t\t<actions>
-\t\t\t\t\t<action function="set">tw_skyward_search={query}</action>
-\t\t\t\t\t<action function="skywardsearch"/>
-\t\t\t\t</actions>
-\t\t\t</button>''')
+    items.append('''\t\t\t\t<listitem name="未找到匹配功能" subtitle="换个关键词试试">
+\t\t\t\t\t<condition var1="tw_skyward_search_done" var2="1"/>
+\t\t\t\t\t<condition var1="tw_skyward_search_count" var2="0"/>
+\t\t\t\t</listitem>''')
+    empty = '\t\t\t\t<condition var1="tw_skyward_search" op="!=" var2=""/>\n'
+    typed = '\t\t\t\t<condition var1="tw_skyward_search"/>\n'
+    clear_actions = (
+        '\t\t\t\t<action function="set">tw_skyward_search=</action>\n'
+        '\t\t\t\t<action function="set">tw_skyward_search_done=0</action>\n'
+        '\t\t\t\t<action function="set">tw_skyward_search_count=0</action>'
+    )
     page = f'''\t\t<page name="skyward_search">
-\t\t\t<template name="page"/>
+\t\t\t<template name="home"/>
 \t\t\t<action>
 \t\t\t\t<actions>
 \t\t\t\t\t<action function="set">tw_skyward_search=</action>
@@ -751,34 +836,33 @@ def make_search_page(xml):
 \t\t\t\t\t<action function="set">tw_skyward_search_count=0</action>
 \t\t\t\t</actions>
 \t\t\t</action>
-{text("搜索", 78, 200, "text_l")}
-{image("skyward_search_card", 36, 320, 1008, 110)}
-\t\t\t<input>
-\t\t\t\t<placement x="72" y="335" w="936" h="80"/>
+{image("skyward_search_field", 36, 150)}
+{image("skyward_search_icon", 79, 174)}
+\t\t\t<input style="skyward_search_input">
+\t\t\t\t<placement x="160" y="158" w="650" h="80"/>
 \t\t\t\t<text>%tw_skyward_search%</text>
 \t\t\t\t<data name="tw_skyward_search"/>
 \t\t\t\t<action function="skywardsearch"/>
 \t\t\t</input>
-{text("输入拼音或英文按回车，也可点击中文快捷词", 86, 470, "text_value")}
-{chr(10).join(quick_buttons)}
-\t\t\t<listbox style="options_listbox">
-\t\t\t\t<placement x="36" y="660" w="1008" h="430"/>
+{text("搜索功能与分区", 160, 173, "text_value", conditions=empty)}
+{hit(824, 158, 80, 80, clear_actions, typed)}
+{image("skyward_search_clear", 840, 174, conditions=typed)}
+{image("skyward_search_cancel", 942, 150)}
+{hit(942, 150, 96, 96, chr(9) * 4 + '<action function="page">main2</action>')}
+{text("输入功能或分区名称，支持拼音全拼和首字母。", 86, 310, "text_value", conditions=empty)}
+{text("例如输入 bf 可找到「备份」。", 86, 372, "text_value", conditions=empty)}
+\t\t\t<listbox style="skyward_search_results">
+\t\t\t\t<placement x="36" y="282" w="1008" h="994"/>
 {chr(10).join(items)}
 \t\t\t</listbox>
-\t\t\t<text style="text_m">
-\t\t\t\t<condition var1="tw_skyward_search_done" var2="1"/>
-\t\t\t\t<condition var1="tw_skyward_search_count" var2="0"/>
-\t\t\t\t<placement x="86" y="690"/>
-\t\t\t\t<text>没有找到匹配功能</text>
-\t\t\t</text>
 \t\t\t<template name="keyboardtemplate"/>
 \t\t\t<action>
 \t\t\t\t<touch key="home"/>
-\t\t\t\t<action function="page">main</action>
+\t\t\t\t<action function="page">main2</action>
 \t\t\t</action>
 \t\t\t<action>
 \t\t\t\t<touch key="back"/>
-\t\t\t\t<action function="page">main</action>
+\t\t\t\t<action function="page">main2</action>
 \t\t\t</action>
 \t\t</page>
 
@@ -926,37 +1010,50 @@ def make_display_pages(xml):
 
 '''
     root_brightness = brightness.replace('x="72" y="440"', 'x="72" y="720"')
-    root_strength = strength.replace('x="72" y="960"', 'x="72" y="1090"')
-    root_timeouts = [item.replace('y="684"', 'y="934"') for item in timeout_values]
+    root_strength = strength.replace('x="72" y="960"', 'x="72" y="1130"')
+    root_timeouts = [item.replace('y="684"', 'y="922"') for item in timeout_values]
     light_selected = "" if DARK else image("skyward_theme_selected", 36, 330, 492, 220)
     dark_selected = image("skyward_theme_selected", 552, 330, 492, 220) if DARK else ""
+    light_caption = "text_m" if DARK else "text_m_accent"
+    dark_caption = "text_m_accent" if DARK else "text_m"
+    zones = (
+        ("中国标准时间", "北京、上海", "TAIST-8;CN", 0),
+        ("香港时间", "香港", "TAIST-8;HK", 0),
+        ("台北时间", "台北", "TAIST-8;TW", 0),
+        ("日本标准时间", "东京", "JST-9;JST", 0),
+        ("协调世界时", "UTC", "UTC0;UTC", 0),
+        ("英国时间", "伦敦", "GMT0;BST,M3.5.0,M10.5.0", 1),
+        ("中欧时间", "柏林、巴黎", "CET-1;CEST,M3.5.0,M10.5.0", 1),
+        ("美国东部时间", "纽约", "EST5;EDT,M3.2.0,M11.1.0", 1),
+        ("美国太平洋时间", "洛杉矶", "PST8;PDT,M3.2.0,M11.1.0", 1),
+    )
     settings = f'''\t\t<page name="settings">
 \t\t\t<template name="page"/>
-{text("设置", 78, 240, "text_l")}
+{text("设置", 78, 200, "text_l")}
 {image("skyward_theme_light", 36, 330, 492, 220)}
 {image("skyward_theme_dark", 552, 330, 492, 220)}
 {light_selected}
 {dark_selected}
 {hit(36, 330, 492, 270, chr(9) * 4 + '<action function="themectl">skyward.zip</action>')}
 {hit(552, 330, 492, 270, chr(9) * 4 + '<action function="themectl">skyward_dark.zip</action>')}
-{text("浅色模式", 282, 575, "text_m", 4)}
-{text("深色模式", 798, 575, "text_m", 4)}
+{text("浅色模式", 282, 575, light_caption, 4)}
+{text("深色模式", 798, 575, dark_caption, 4)}
 {text("亮度", 86, 640, "text_section")}
-{image("skyward_list_card", 36, 690, 1008, 280)}
+{image("skyward_list_card", 36, 690, 1008, 310)}
 {root_brightness}
-{hit(36, 850, 1008, 120, chr(9) * 4 + '<action function="page">settings_timeout</action>')}
-{row_text("息屏时间", 96, 962)}
+{hit(36, 900, 1008, 100, chr(9) * 4 + '<action function="page">settings_timeout</action>')}
+{row_text("息屏时间", 96, 950)}
 {chr(10).join(root_timeouts)}
-{image("skyward_chevron", 964, 938)}
-{text("振动", 86, 1010, "text_section")}
-{image("skyward_list_card", 36, 1060, 1008, 280)}
+{image("skyward_chevron", 964, 926)}
+{text("振动", 86, 1050, "text_section")}
+{image("skyward_list_card", 36, 1100, 1008, 280)}
 {root_strength}
-{switch_row("触摸振动", 1220, "tw_button_vibrate", 0, 60)}
-{text("通用", 86, 1380, "text_section")}
-{image("skyward_list_card", 36, 1430, 1008, 375)}
-{card_row("globe", "语言", 1430, chr(9) * 4 + '<action function="page">settings_language</action>')}
-{card_row("clock", "时区", 1555, chr(9) * 4 + '<action function="page">settings_timezone</action>')}
-{card_row("gear", "常规", 1680, chr(9) * 4 + '<action function="page">settings_more</action>')}
+{switch_row("触摸振动", 1260, "tw_button_vibrate", 0, 60)}
+{text("通用", 86, 1440, "text_section")}
+{image("skyward_list_card", 36, 1490, 1008, 375)}
+{card_row("globe", "语言", 1490, chr(9) * 4 + '<action function="page">settings_language</action>')}
+{card_row("clock", "时区", 1615, chr(9) * 4 + '<action function="page">settings_timezone</action>')}
+{card_row("gear", "常规", 1740, chr(9) * 4 + '<action function="page">settings_more</action>')}
 \t\t\t<action>
 \t\t\t\t<touch key="home"/>
 \t\t\t\t<action function="page">main</action>
@@ -968,17 +1065,6 @@ def make_display_pages(xml):
 \t\t</page>
 
 '''
-    import xml.etree.ElementTree as ET
-    settings_root = ET.fromstring(settings)
-    for node in settings_root:
-        p = node.find("placement")
-        if p is None:
-            continue
-        if node.tag == "image" and p.get("y") == "690":
-            p.set("h", "310")
-        if p.get("y", "").isdigit() and int(p.get("y")) >= 330:
-            p.set("y", str(int(p.get("y")) + 40))
-    settings = ET.tostring(settings_root, encoding="unicode").replace(" />", "/>")
     timeout_choices = []
     for seconds, label in ((15, "15 秒"), (30, "30 秒"), (60, "1 分钟"),
                            (120, "2 分钟"), (300, "5 分钟"), (600, "10 分钟"), (0, "永不")):
@@ -1011,26 +1097,22 @@ def make_display_pages(xml):
     xml = xml.replace('\t\t<page name="settings">', display + timeout_page + '\t\t<page name="settings">', 1)
     xml = replace_page(xml, "settings", settings)
 
-    zones = (
-        ("中国标准时间", "北京、上海", "TAIST-8;CN", 0),
-        ("香港时间", "香港", "TAIST-8;HK", 0),
-        ("台北时间", "台北", "TAIST-8;TW", 0),
-        ("日本标准时间", "东京", "JST-9;JST", 0),
-        ("协调世界时", "UTC", "UTC0;UTC", 0),
-        ("英国时间", "伦敦", "GMT0;BST,M3.5.0,M10.5.0", 1),
-        ("中欧时间", "柏林、巴黎", "CET-1;CEST,M3.5.0,M10.5.0", 1),
-        ("美国东部时间", "纽约", "EST5;EDT,M3.2.0,M11.1.0", 1),
-        ("美国太平洋时间", "洛杉矶", "PST8;PDT,M3.2.0,M11.1.0", 1),
-    )
-    zone_rows = []
-    for label, cities, zone, dst in zones:
-        zone_rows.append(f'''\t\t\t\t<listitem name="{label} · {cities}">{zone}
-\t\t\t\t\t<actions>
-\t\t\t\t\t\t<action function="set">tw_time_zone_guioffset=0</action>
-\t\t\t\t\t\t<action function="set">tw_time_zone_guidst={dst}</action>
-\t\t\t\t\t\t<action function="setguitimezone"/>
-\t\t\t\t\t</actions>
-\t\t\t\t</listitem>''')
+    zone_rows = [image("skyward_list_card", 36, 400, 1008, 1080)]
+    for index, (label, cities, zone, dst) in enumerate(zones):
+        selected = f'\t\t\t\t<condition var1="tw_time_zone_guisel" var2="{zone}"/>\n'
+        unselected = f'\t\t\t\t<condition var1="tw_time_zone_guisel" op="!=" var2="{zone}"/>\n'
+        actions = (
+            f'\t\t\t\t<action function="set">tw_time_zone_guisel={zone}</action>\n'
+            '\t\t\t\t<action function="set">tw_time_zone_guioffset=0</action>\n'
+            f'\t\t\t\t<action function="set">tw_time_zone_guidst={dst}</action>\n'
+            '\t\t\t\t<action function="setguitimezone"/>'
+        )
+        y = 400 + index * 120
+        zone_rows.append(hit(36, y, 1008, 120, actions))
+        zone_rows.append(text(label, 86, y + 20))
+        zone_rows.append(text(cities, 86, y + 72, "text_value"))
+        zone_rows.append(image("skyward_choice_true", 964, y + 36, conditions=selected))
+        zone_rows.append(image("skyward_choice_false", 964, y + 36, conditions=unselected))
     timezone_page = f'''\t\t<page name="settings_timezone">
 \t\t\t<template name="page"/>
 \t\t\t<action>
@@ -1038,22 +1120,88 @@ def make_display_pages(xml):
 \t\t\t\t<action function="set">tw_time_zone_guisel=TAIST-8;CN</action>
 \t\t\t</action>
 {text("时区", 78, 240, "text_l")}
-\t\t\t<listbox style="choice_listbox">
-\t\t\t\t<placement x="36" y="400" w="1008" h="850"/>
-\t\t\t\t<data name="tw_time_zone_guisel"/>
 {chr(10).join(zone_rows)}
-\t\t\t</listbox>
-{text("状态栏和各页面中的时间按所选时区显示。", 86, 1310, "text_value")}
+{text("状态栏和各页面中的时间按所选时区显示。", 86, 1520, "text_value")}
 \t\t\t<action>
 \t\t\t\t<touch key="home"/>
 \t\t\t\t<action function="page">main</action>
 \t\t\t</action>
 \t\t\t<action>
 \t\t\t\t<touch key="back"/>
-\t\t\t\t<action function="page">settings_display</action>
+\t\t\t\t<action function="page">settings</action>
 \t\t\t</action>
 \t\t</page>'''
     return replace_page(xml, "settings_timezone", timezone_page)
+
+
+def make_mount_page(xml):
+    _, _, page = page_block(xml, "mount")
+    page = re.sub(
+        r'\t\t\t<text style="text_value">\n'
+        r'\t\t\t\t<placement x="86" y="345"/>\n'
+        r'\t\t\t\t<text>\{@storage_hdr=.*?\}</text>\n'
+        r'\t\t\t</text>',
+        text("分区", 86, 340, "text_section"),
+        page,
+        count=1,
+    )
+    match = re.search(r'\t\t\t<partitionlist>.*?\t\t\t</partitionlist>', page, re.S)
+    assert match
+    partitionlist = match.group(0).replace('<partitionlist>', '<partitionlist style="mount_list">', 1)
+    partitionlist = re.sub(r'h="720"', 'h="840"', partitionlist)
+    partitionlist = re.sub(r'\n\t\t\t\t<text>\{@mount_sel_part=.*?\}</text>', '', partitionlist)
+    page = page[:match.start()] + partitionlist + page[match.end():]
+    page = re.sub(r'\t\t\t<button(?! style="checkbox")[^>]*>.*?\t\t\t</button>\n?', '', page, flags=re.S)
+
+    def toggle(label, subtitle, y, variable, on_actions, off_actions, extra=""):
+        enabled = extra + f'\t\t\t\t<condition var1="{variable}" op="!=" var2="0"/>\n'
+        disabled = extra + f'\t\t\t\t<condition var1="{variable}" var2="0"/>\n'
+        return "\n\n".join((
+            hit(36, y, 1008, 110, off_actions, enabled),
+            hit(36, y, 1008, 110, on_actions, disabled),
+            text(label, 96, y + 15),
+            text(subtitle, 96, y + 67, "text_value"),
+            image("skyward_mount_switch_true", 908, y + 23, conditions=enabled),
+            image("skyward_mount_switch_false", 908, y + 23, conditions=disabled),
+        ))
+
+    usb_available = '\t\t\t\t<condition var1="tw_has_usb_storage" var2="1"/>\n'
+    mtp_available = '\t\t\t\t<condition var1="tw_has_mtp" var2="1"/>\n'
+    operations = [text("存储与连接", 86, 1290, "text_section"),
+                  image("skyward_list_card", 36, 1340, 1008, 330)]
+    operations.append(toggle(
+        "USB 存储空间", "挂载到电脑", 1340, "tw_skyward_usb_storage",
+        '\t\t\t\t<action function="page">usb_mount</action>',
+        '\t\t\t\t<action function="page">usb_umount</action>', usb_available))
+    storage_actions = ('\t\t\t\t<action function="set">tw_back=mount</action>\n'
+                       '\t\t\t\t<action function="overlay">select_storage</action>')
+    operations.extend((
+        hit(36, 1450, 1008, 110, storage_actions),
+        text("存储位置", 96, 1465),
+        text("%tw_storage_display_name%", 96, 1517, "text_value"),
+        image("skyward_chevron", 964, 1481),
+    ))
+    operations.append(toggle(
+        "MTP 模式", "通过 MTP 访问内部存储", 1560, "tw_mtp_enabled",
+        '\t\t\t\t<action function="startmtp"/>',
+        '\t\t\t\t<action function="stopmtp"/>', mtp_available))
+    anchor = '\t\t\t<button style="checkbox">'
+    page = page.replace(anchor, "\n\n".join(operations) + "\n\n" + anchor, 1)
+    page = page.replace('y="1160"', 'y="1700"')
+    xml = replace_page(xml, "mount", page)
+
+    _, _, usb_mount = page_block(xml, "usb_mount")
+    usb_mount = usb_mount.replace(
+        '<action function="mount">usb</action>',
+        '<action function="mount">usb</action>\n\t\t\t\t<action function="set">tw_skyward_usb_storage=1</action>',
+    )
+    xml = replace_page(xml, "usb_mount", usb_mount)
+    _, _, usb_umount = page_block(xml, "usb_umount")
+    usb_umount = usb_umount.replace(
+        '<action function="unmount">usb</action>',
+        '<action function="unmount">usb</action>\n\t\t\t\t<action function="set">tw_skyward_usb_storage=0</action>',
+    )
+    return replace_page(xml, "usb_umount", usb_umount)
 
 
 def make_wlan_pages(xml):
@@ -1183,36 +1331,51 @@ def make_reboot_pages(xml):
 \t\t\t\t<action function="page">main</action>
 \t\t\t</action>'''
     order = ("rb_system_btn", "rb_recovery_btn", "fastboot_button", "rb_bootloader_btn",
-             "rb_download_btn", "rb_edl_btn", "rb_poweroff_btn")
+             "rb_edl_btn", "rb_poweroff_btn")
     targets = [key for key in order if key in by_key]
-    rows = []
+    subtitles = {"fastboot_button": "用户空间 fastbootd", "rb_edl_btn": "高通紧急下载模式"}
+    card_height = sum(150 if key in subtitles else 110 for key in targets)
+    slot_y = 500 + card_height
+    slider_y = slot_y + 270
+    rows = [image("skyward_list_card", 36, 400, 1008, card_height)]
     sliders = []
+    y = 400
     for key in targets:
         item = by_key[key]
         actions = re.search(r'\t\t\t\t\t<actions>.*?\t\t\t\t\t</actions>', item, re.S).group(0)
         condition = re.search(r'\t\t\t\t\t<condition[^>]+/>\n', item)
         conditions = condition.group(0) if condition else ""
-        select = f'\t\t\t\t\t<action function="set">tw_skyward_reboot_target={key}</action>'
+        label = re.search(r'<listitem name="([^"]+)"', item).group(1)
+        if key == "rb_recovery_btn":
+            label = "恢复模式"
+        subtitle = subtitles.get(key)
+        row_height = 150 if subtitle else 110
+        select = f'\t\t\t\t<action function="set">tw_skyward_reboot_target={key}</action>'
         selected = conditions + f'\t\t\t\t<condition var1="tw_skyward_reboot_target" var2="{key}"/>\n'
-        confirm_actions = re.sub(r'(<action function="page">)[^<]+(</action>)', r'\1action_page\2', actions)
-        slider_label = "滑动以关机" if key == "rb_poweroff_btn" else "滑动以重启"
-        sliders.append(f'''\t\t\t<slider>
-{selected}\t\t\t\t<placement x="72" y="1640" w="936" placement="0"/>
-\t\t\t\t<text>{slider_label}</text>
-{confirm_actions}
+        unselected = conditions + f'\t\t\t\t<condition var1="tw_skyward_reboot_target" op="!=" var2="{key}"/>\n'
+        rows.append(hit(36, y, 1008, row_height, select, conditions))
+        if subtitle:
+            rows.append(row_text(label, 96, y + 50))
+            rows.append(row_text(subtitle, 96, y + 105, "text_value"))
+        else:
+            rows.append(row_text(label, 96, y + row_height // 2))
+        check_y = y + (row_height - 48) // 2
+        rows.append(image("skyward_choice_true", 964, check_y, conditions=selected))
+        rows.append(image("skyward_choice_false", 964, check_y, conditions=unselected))
+        sliders.append(f'''\t\t\t<slider style="slider_skyward">
+{selected}\t\t\t\t<placement x="72" y="{slider_y}" w="936" placement="0"/>
+\t\t\t\t<text>滑动以重启</text>
+{actions}
 \t\t\t</slider>''')
-        item = item.replace(actions, select, 1).replace(">", f">{key}", 1)
-        if key == "rb_system_btn":
-            item = item.replace("<listitem ", '<listitem selected="1" ', 1)
-        rows.append(item)
-    rows = [f'''\t\t\t<listbox style="choice_listbox">
-\t\t\t\t<placement x="36" y="400" w="1008" h="550"/>
-\t\t\t\t<data name="tw_skyward_reboot_target" default="rb_system_btn"/>
-{chr(10).join(rows)}
-\t\t\t</listbox>''']
-    rows.append(text("当前槽位：%tw_active_slot%", 540, 1000, "text_m", 5))
-    slot_y = 1120
-    rows.extend(button.replace('y="500"', f'y="{slot_y}"') for button in slot_buttons)
+        y += row_height
+    rows.extend((
+        text("槽位", 86, slot_y - 55, "text_section"),
+        image("skyward_list_card", 36, slot_y, 1008, 110),
+        hit(36, slot_y, 1008, 110, '\t\t\t\t<action function="page">reboot_slots</action>'),
+        row_text("下次启动", 96, slot_y + 55),
+        row_text("%tw_active_slot%（当前）", 920, slot_y + 55, "text_value", 1),
+        image("skyward_chevron", 964, slot_y + 31),
+    ))
     reboot_page = f'''\t\t<page name="reboot">
 \t\t\t<template name="page"/>
 \t\t\t<action>
@@ -1344,21 +1507,121 @@ def make_confirm_page(xml):
 def add_about_page(xml):
     if '<page name="skyward_about">' in xml:
         return xml
+
+    title_color = "#E2C6F0" if DARK else "#A05AA8"
+    version_color = "#C5A9D0" if DARK else "#A987AE"
+
+    def about_text(value, x, y, font="font_s", color="%text_color%", placement=None, conditions=""):
+        align = f' placement="{placement}"' if placement is not None else ""
+        return f'''\t\t\t<text color="{color}">
+{conditions}\t\t\t\t<font resource="{font}"/>
+\t\t\t\t<placement x="{x}" y="{y}"{align}/>
+\t\t\t\t<text>{value}</text>
+\t\t\t</text>'''
+
+    def fact(label, value, y, target=None, h=110):
+        parts = []
+        if target:
+            parts.append(hit(36, y, 1008, h, f'\t\t\t\t<action function="page">{target}</action>'))
+        text_y = y + (h - 60) // 2
+        parts.extend((
+            about_text(label, 96, text_y),
+            about_text(value, 920, text_y, "font_value", "%value_color%", 1),
+        ))
+        if target:
+            parts.append(image("skyward_chevron", 964, y + (h - 48) // 2))
+        return "\n\n".join(parts)
+
+    def link(label, y, target):
+        return "\n\n".join((
+            hit(36, y, 1008, 90, f'\t\t\t\t<action function="page">{target}</action>'),
+            about_text(label, 96, y + 15),
+            image("skyward_chevron", 964, y + 21),
+        ))
+
+    def spec(value, label, y):
+        return "\n\n".join((
+            about_text(value, 96, y),
+            about_text(label, 96, y + 45, "font_value", "%subtitle_color%"),
+        ))
+
     page = f'''\t\t<page name="skyward_about">
-\t\t\t<template name="page"/>
-{text("Skyward", 78, 240, "text_l")}
-{image("skyward_list_card", 36, 400, 1008, 360)}
-{text("%tw_device_model%", 96, 490)}
-{text("设备代号", 96, 590, "text_value")}
-{text("%tw_device_codename%", 980, 590, "text_value", 1)}
-{text("TWRP 版本", 96, 680, "text_value")}
-{text("%tw_version%", 980, 680, "text_value", 1)}
-{text("界面与图标", 96, 850, "text_value")}
-{text("kirklin / Skyward", 96, 920)}
-{text("TWRP 功能由 TeamWin 与设备树补丁提供", 96, 990, "text_value")}
+\t\t\t<template name="about_page"/>
+{about_text("Skyward", 540, 400, "font_m", title_color, 5)}
+{about_text("1.0.0", 540, 470, "font_value", version_color, 5)}
+{image("skyward_signature", 330, 505, 420, 70)}
+{image("skyward_list_card", 36, 760, 1008, 360)}
+{fact("设备型号", "%tw_device_model%", 760, h=90)}
+{fact("存储空间", "512GB", 850, h=90)}
+{fact("OS 版本", "%tw_device_os_version%", 940, h=90)}
+{fact("Android 版本", "%tw_device_android%", 1030, h=90)}
+{image("skyward_list_card", 36, 1140, 1008, 460)}
+{about_text("%tw_device_model%", 96, 1170, "font_m")}
+{spec("%tw_device_processor%", "处理器", 1250)}
+{spec("%tw_device_ram%", "运行内存", 1370)}
+{spec("%tw_device_resolution%", "分辨率", 1490)}
+{image("skyward_list_card", 36, 1620, 1008, 180)}
+{link("全部参数与信息", 1620, "skyward_specs")}
+{link("日志", 1710, "copylog")}
+{about_text("TWRP 功能由 TeamWin 与设备树补丁提供", 96, 1840, "font_value", "%subtitle_color%")}
 \t\t\t<action>
 \t\t\t\t<touch key="back"/>
 \t\t\t\t<action function="page">main2</action>
+\t\t\t</action>
+\t\t</page>
+
+'''
+    def spec_item(icon, label, value, x, y, conditions=""):
+        return "\n\n".join((
+            image(f"skyward_spec_{icon}", x, y, 64, 64),
+            about_text(label, x + 86, y + 2, "font_value", "%subtitle_color%"),
+            about_text(value, x + 86, y + 52, conditions=conditions),
+        ))
+
+    grid_items = []
+    grid_rows = (
+        (("phone", "设备型号", "%tw_device_model%"), ("ram", "运行内存", "%tw_device_ram%")),
+        (("chip", "处理器", "%tw_device_processor%"), ("codename", "设备代号", "%tw_device_codename%")),
+        (("resolution", "分辨率", "%tw_device_resolution%"), ("storage", "存储容量", "512GB")),
+        (("slot", "当前槽位", "%tw_active_slot%"), ("data", "data 分区", "已解密")),
+    )
+    for row, (left, right) in enumerate(grid_rows):
+        y = 390 + row * 150
+        grid_items.append(spec_item(*left, 84, y))
+        conditions = ""
+        if right[0] == "data":
+            conditions = '\t\t\t\t<condition var1="tw_is_decrypted" var2="1"/>\n'
+            grid_items.append(spec_item("data", "data 分区", "未解密", 580, y,
+                                        '\t\t\t\t<condition var1="tw_is_decrypted" op="!=" var2="1"/>\n'))
+        grid_items.append(spec_item(*right, 580, y, conditions))
+
+    def version_card(label, value, y):
+        return "\n\n".join((
+            image("skyward_list_card", 36, y, 1008, 120),
+            about_text(label, 84, y + 18),
+            about_text(value, 84, y + 65, "font_value", "%value_color%"),
+        ))
+
+    specs = f'''\t\t<page name="skyward_specs">
+\t\t\t<template name="about_page"/>
+{about_text("全部参数与信息", 78, 240, "font_m", "%text_color%")}
+{image("skyward_list_card", 36, 360, 1008, 640)}
+{chr(10).join(grid_items)}
+{version_card("OS 版本", "%tw_device_os_version%", 1020)}
+{version_card("Android 版本", "%tw_device_android% | Android 安全更新：%tw_device_security_patch%", 1160)}
+{image("skyward_list_card", 36, 1300, 1008, 270)}
+{about_text("Recovery 版本", 84, 1318)}
+{about_text("Skyward 1.0.0", 84, 1365, "font_value", "%value_color%")}
+{about_text("内核版本", 84, 1418)}
+{about_text("%tw_device_kernel_short%", 84, 1458, "font_s", "%value_color%")}
+{about_text("%tw_device_kernel_build%", 84, 1505, "font_compact", "%value_color%")}
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">skyward_about</action>
 \t\t\t</action>
 \t\t</page>
 
@@ -1383,7 +1646,44 @@ def add_about_page(xml):
 '''
     anchor = '\t\t<page name="advanced">'
     assert anchor in xml
-    return xml.replace(anchor, page + decrypted + anchor, 1)
+    return xml.replace(anchor, page + specs + decrypted + anchor, 1)
+
+
+def polish_folder_input_page(xml):
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(xml)
+    page = next(page for page in root.findall(".//page") if page.get("name") == "changeTwrpFolder")
+    page.insert(1, ET.fromstring(image("skyward_about_bg", 0, 110, 1080, 1810)))
+    page.insert(2, ET.fromstring(hit(0, 110, 180, 150, '\t\t\t\t<action function="page">advanced</action>')))
+    page.insert(3, ET.fromstring(image("skyward_back", 66, 156)))
+    heading_color = "#FFFFFF" if DARK else "%text_color%"
+    subheading_color = "#FFFFFFCC" if DARK else "%subtitle_color%"
+    for node in page.findall("text"):
+        value = node.findtext("text") or ""
+        if "advanced_hdr" in value:
+            node.set("color", heading_color)
+        elif "change_twrp_folder_btn" in value:
+            node.set("color", subheading_color)
+        elif "{@name=" in value:
+            node.find("placement").attrib.update({"x": "96", "y": "440"})
+        elif "tw_folder_exists" in value:
+            node.find("placement").attrib.update({"x": "96", "y": "650"})
+    for node in page.findall("image"):
+        resource = node.find("image")
+        if resource is not None and resource.get("resource") == "skyward_list_card":
+            node.find("placement").attrib.update({"x": "36", "y": "400", "w": "1008", "h": "300"})
+    for node in page.findall("input"):
+        node.find("placement").attrib.update({"x": "96", "y": "520", "w": "888", "h": "100"})
+    for node in page.findall("fill"):
+        node.find("placement").attrib.update({"x": "96", "y": "620", "w": "888", "h": "2", "placement": "1"})
+    buttons = page.findall("button")
+    if buttons:
+        buttons[0].find("placement").attrib.update({"x": "36", "y": "760", "w": "1008", "h": "120"})
+    if len(buttons) > 1:
+        buttons[1].find("placement").attrib.update({"x": "36", "y": "900", "w": "1008", "h": "120"})
+    ET.indent(root, space="\t")
+    return ET.tostring(root, encoding="unicode").replace(" />", "/>")
 
 
 def add_card_backgrounds(xml):
@@ -1395,7 +1695,9 @@ def add_card_backgrounds(xml):
     def add(match):
         indent = match.group("indent")
         placement = match.group("placement")
-        return (f'{indent}<image>\n{indent}\t<image resource="skyward_list_card"/>\n'
+        condition = (f'{indent}\t<condition var1="tw_skyward_search_done" var2="1"/>\n'
+                     if 'style="skyward_search_results"' in match.group("attrs") else "")
+        return (f'{indent}<image>\n{condition}{indent}\t<image resource="skyward_list_card"/>\n'
                 f'{placement}\n{indent}</image>\n{match.group(0)}')
 
     return pattern.sub(add, xml)
@@ -1529,7 +1831,7 @@ def refine_remaining_pages(xml):
     for page in pages.values():
         titles = [node for node in direct(page, "text") if node.attrib.get("style") == "text_l"]
         for title in titles:
-            place(title, 78, 200 if page.attrib["name"] == "skyward_search" else 240)
+            place(title, 78, 200 if page.attrib["name"] in ("skyward_search", "settings") else 240)
             headers.add(title)
         for node in direct(page, "text"):
             p = node.find("placement")
@@ -2203,7 +2505,9 @@ def make_portrait_xml(source):
     ):
         xml = make_action_list_page(xml, name, start_y)
     xml = refine_remaining_pages(xml)
+    xml = make_mount_page(xml)
     xml = redesign_backup_page(xml)
+    xml = polish_folder_input_page(xml)
     xml = add_card_backgrounds(xml)
     xml = re.sub(
         r'<fill color="%background_color%">(\s*<placement x="%indent%" y="row5_y" w="%content_width%" h="%dialog_height%"/>)',
@@ -2549,6 +2853,31 @@ def generate_theme_previews(tmp):
     selected.save(tmp / "images" / "skyward_theme_selected.png")
 
 
+def generate_about_background(tmp):
+    from PIL import ImageFilter
+
+    width, height = 1080, 1920
+    top = (25, 20, 45) if DARK else (232, 222, 250)
+    bottom = (0, 0, 0) if DARK else (243, 243, 243)
+    background = Image.new("RGBA", (width, height))
+    draw = ImageDraw.Draw(background)
+    for y in range(height):
+        amount = min(1.0, y / (height * 0.82))
+        color = tuple(round(top[i] * (1 - amount) + bottom[i] * amount) for i in range(3)) + (255,)
+        draw.line((0, y, width, y), fill=color)
+    glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    glow_draw = ImageDraw.Draw(glow)
+    if DARK:
+        glow_draw.ellipse((-360, 100, 760, 1250), fill=(134, 73, 160, 80))
+        glow_draw.ellipse((480, -220, 1420, 900), fill=(77, 85, 160, 65))
+    else:
+        glow_draw.ellipse((-360, 180, 780, 1320), fill=(255, 174, 207, 115))
+        glow_draw.ellipse((500, -240, 1420, 920), fill=(157, 184, 255, 85))
+        glow_draw.ellipse((80, 480, 1120, 1420), fill=(255, 214, 226, 65))
+    background = Image.alpha_composite(background, glow.filter(ImageFilter.GaussianBlur(220)))
+    background.save(tmp / "images" / "skyward_about_bg.png")
+
+
 def generate_battery_assets(tmp):
     for level in (0, 10, 20, 30, 50, 70, 90, 100):
         color = "#1DCD3A" if level == 100 else DANGER if level <= 20 else "#FF6900" if level == 30 else TEXT
@@ -2570,8 +2899,104 @@ def generate_battery_assets(tmp):
     bolt.save(tmp / "images/skyward_status_bolt.png")
 
 
+def generate_mount_switches(tmp):
+    for name, selected in (("true", True), ("false", False)):
+        track = rounded((112, 64), ACCENT if selected else TRACK, 32)
+        draw = ImageDraw.Draw(track)
+        x = 54 if selected else 6
+        draw.ellipse((x, 6, x + 52, 58), fill="#FFFFFF")
+        track.save(tmp / "images" / f"skyward_mount_switch_{name}.png")
+
+
+def generate_signature(tmp, repo):
+    image = Image.new("RGBA", (420, 70), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    main_font = ImageFont.truetype(str(repo / "themes/skyward/fonts/MiSansVF.ttf"), 42)
+    heart_font = ImageFont.truetype(str(repo / "themes/skyward/fonts/NotoSansGeorgian-Regular.ttf"), 42)
+    main = "© 2026 情若相惜"
+    heart = " ღ"
+    width = draw.textlength(main, font=main_font) + draw.textlength(heart, font=heart_font)
+    x = (420 - width) / 2
+    color = rgba("#C5A9D0" if DARK else "#A987AE")
+    draw.text((x, 5), main, font=main_font, fill=color)
+    draw.text((x + draw.textlength(main, font=main_font), 5), heart, font=heart_font, fill=color)
+    image.save(tmp / "images/skyward_signature.png")
+
+
+def generate_spec_icons(tmp):
+    scale = 4
+    for name in ("phone", "chip", "ram", "resolution", "storage", "codename", "slot", "data"):
+        symbol = Image.new("RGBA", (64 * scale, 64 * scale), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(symbol)
+        ink = rgba("#D6BDE6" if DARK else "#8B6FA2")
+
+        def box(values):
+            return tuple(round(value * scale) for value in values)
+
+        def line(points, width=3):
+            draw.line([box(point) for point in points], fill=ink, width=width * scale, joint="curve")
+
+        def rectangle(values, radius=0, width=3):
+            if radius:
+                draw.rounded_rectangle(box(values), radius=radius * scale, outline=ink, width=width * scale)
+            else:
+                draw.rectangle(box(values), outline=ink, width=width * scale)
+
+        def ellipse(values, width=3):
+            draw.ellipse(box(values), outline=ink, width=width * scale)
+
+        if name == "phone":
+            rectangle((18, 7, 46, 57), 6, 4)
+            line(((26, 48), (38, 48)), 3)
+        elif name == "chip":
+            rectangle((14, 14, 50, 50), 3, 4)
+            rectangle((24, 24, 40, 40), 2, 3)
+            for offset in (21, 32, 43):
+                line(((offset, 7), (offset, 13)), 3)
+                line(((offset, 51), (offset, 57)), 3)
+                line(((7, offset), (13, offset)), 3)
+                line(((51, offset), (57, offset)), 3)
+        elif name == "ram":
+            rectangle((6, 17, 58, 46), 5, 4)
+            for x in (17, 32, 47):
+                rectangle((x - 5, 25, x + 5, 38), 1, 2)
+                line(((x, 47), (x, 56)), 3)
+        elif name == "resolution":
+            line(((9, 24), (9, 9), (24, 9)), 4)
+            line(((40, 9), (55, 9), (55, 24)), 4)
+            line(((9, 40), (9, 55), (24, 55)), 4)
+            line(((40, 55), (55, 55), (55, 40)), 4)
+            line(((22, 42), (42, 22)), 3)
+        elif name == "storage":
+            line(((18, 7), (38, 7), (48, 17), (48, 56), (16, 56), (16, 7), (18, 7)), 4)
+            line(((23, 8), (23, 22), (41, 22), (41, 12)), 3)
+            rectangle((25, 36, 39, 49), 2, 3)
+        elif name == "codename":
+            line(((7, 17), (34, 17), (56, 32), (34, 47), (7, 47), (7, 17)), 4)
+            ellipse((14, 27, 23, 36), 3)
+        elif name == "slot":
+            line(((11, 23), (51, 23), (42, 14)), 4)
+            line(((51, 23), (42, 32)), 4)
+            line(((53, 43), (13, 43), (22, 34)), 4)
+            line(((13, 43), (22, 52)), 4)
+        else:
+            ellipse((9, 7, 55, 23), 4)
+            line(((9, 15), (9, 49)), 4)
+            line(((55, 15), (55, 49)), 4)
+            draw.arc(box((9, 23, 55, 39)), 0, 180, fill=ink, width=3 * scale)
+            draw.arc(box((9, 39, 55, 57)), 0, 180, fill=ink, width=4 * scale)
+        symbol = symbol.resize((64, 64), Image.Resampling.LANCZOS)
+        icon = squircle((64, 64), "#302838" if DARK else "#EEEAF6", 18)
+        icon.alpha_composite(symbol)
+        icon.save(tmp / "images" / f"skyward_spec_{name}.png")
+
+
 def generate_assets(repo, theme, tmp, card_sizes):
     generate_theme_previews(tmp)
+    generate_about_background(tmp)
+    generate_mount_switches(tmp)
+    generate_signature(tmp, repo)
+    generate_spec_icons(tmp)
     generate_battery_assets(tmp)
     for source in (theme / "portrait_hdpi/images").glob("*.png"):
         shutil.copyfile(source, tmp / "images" / source.name)
@@ -2603,6 +3028,30 @@ def generate_assets(repo, theme, tmp, card_sizes):
     search_draw.ellipse((4, 4, 32, 32), outline=rgba(SUBTITLE), width=3)
     search_draw.line((30, 30, 43, 43), fill=rgba(SUBTITLE), width=3)
     search_icon.save(tmp / "images/skyward_search_icon.png")
+    rounded((876, 96), SEARCH, 48).save(tmp / "images/skyward_search_field.png")
+    cancel = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+    cancel_draw = ImageDraw.Draw(cancel)
+    cancel_draw.ellipse((0, 0, 95, 95), fill=rgba(SEARCH))
+    cancel_draw.line((30, 30, 66, 66), fill=rgba(TEXT), width=5)
+    cancel_draw.line((30, 66, 66, 30), fill=rgba(TEXT), width=5)
+    cancel.save(tmp / "images/skyward_search_cancel.png")
+    clear = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+    clear_draw = ImageDraw.Draw(clear)
+    clear_draw.ellipse((0, 0, 47, 47), fill=rgba(TRACK))
+    clear_draw.line((16, 16, 32, 32), fill=rgba(SUBTITLE), width=3)
+    clear_draw.line((16, 32, 32, 16), fill=rgba(SUBTITLE), width=3)
+    clear.save(tmp / "images/skyward_search_clear.png")
+    avatar = Image.open(repo / "themes/skyward/icons/device_avatar.png").convert("RGBA")
+    if DARK:
+        pixels = avatar.load()
+        for y in range(avatar.height):
+            for x in range(avatar.width):
+                red, green, blue, alpha = pixels[x, y]
+                if alpha:
+                    amount = min(1.0, max(0.0, (red - 221) / 34))
+                    ink = round(51 + 89 * amount)
+                    pixels[x, y] = (ink, ink, ink, alpha)
+    avatar.save(tmp / "images/skyward_device_avatar.png")
     for width, height in card_sizes:
         squircle((width, height), CARD, min(48, height // 2)).save(
             tmp / "images" / f"skyward_card_{width}x{height}.png"
@@ -2610,6 +3059,7 @@ def generate_assets(repo, theme, tmp, card_sizes):
     rounded((1008, 64), TRACK, 30).save(tmp / "images/progress_empty.png")
     rounded((1008, 64), ACCENT, 30).save(tmp / "images/progress_fill.png")
     rounded((936, 42), TRACK, 21).save(tmp / "images/skyward_value_track.png")
+    rounded((936, 42), ACCENT, 21).save(tmp / "images/skyward_value_fill.png")
     rounded((62, 36), "#1DCD3A", 10).save(tmp / "images/skyward_status_battery.png")
     status_lock = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
     lock_draw = ImageDraw.Draw(status_lock)
@@ -2626,6 +3076,8 @@ def generate_assets(repo, theme, tmp, card_sizes):
     for name, color in (
         ("slider", BUTTON), ("slider_used", ACCENT),
         ("slider_danger", DANGER_CONTAINER), ("slider_danger_used", DANGER),
+        ("skyward_confirm", "#1D2840" if DARK else "#EBF2FE"),
+        ("skyward_confirm_used", f"{ACCENT}99"),
     ):
         track = rounded((936, 112), color, 56)
         if name in ("slider", "slider_danger"):
@@ -2636,6 +3088,7 @@ def generate_assets(repo, theme, tmp, card_sizes):
     for name, color, arrow in (
         ("slider_touch", "#FFFFFF", ACCENT),
         ("slider_danger_touch", DANGER, "#FFFFFF"),
+        ("skyward_confirm_touch", ACCENT, "#FFFFFF"),
     ):
         touch = rounded((112, 112), color, 56)
         draw = ImageDraw.Draw(touch)
@@ -2673,9 +3126,10 @@ def generate_assets(repo, theme, tmp, card_sizes):
     handle.save(tmp / "images/handle.png")
 
     for name in ICON_NAMES:
-        icon = draw_app_icon(name, ICON_COLORS[name])
-        icon.save(repo / f"themes/skyward/icons/{name}.png")
-        icon.save(tmp / "images" / f"skyward_{name}.png")
+        shutil.copyfile(
+            repo / f"themes/skyward/icons/{name}.png",
+            tmp / "images" / f"skyward_{name}.png",
+        )
     for alias, name in ALIASES.items():
         shutil.copyfile(tmp / "images" / f"skyward_{name}.png", tmp / "images" / f"skyward_{alias}.png")
 

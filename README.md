@@ -64,9 +64,8 @@ fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_sy
   `rom.7z.zst` 链式）
 - 刷机脚本环境自动修正（补丁#13，见下文）
 - 默认简体中文、Asia/Shanghai 时区
-- 主题中心：默认主题、刻晴主题，以及结合
-  [Skyward](https://github.com/kirklin/skyward) 布局与
-  [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN/) HyperOS 组件规范的 Skyward 主题；
+- 主题中心：默认主题、刻晴主题，以及按
+  [Skyward](https://github.com/kirklin/skyward) 原版布局、图标与 HyperOS 组件制作的 Skyward 主题；
   Skyward 设置页可直接切换浅色/深色模式，保留全部 TWRP 功能页，启动画面会跟随当前主题切换
 
 ### 未完全验证
@@ -133,7 +132,10 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 | 14 | lz4/brotli recovery 变体 | external bp 补丁，不改动上游仓库 |
 | 15 | otarip/otaripstop 动作 | GUI 调 otaripper，可取消 |
 | 18 | 设置开关右侧布局 | 列表支持 `icon placement="right"`，不影响默认列表 |
-| 19 | Skyward 功能搜索 | 中英文关键词过滤，回车显示真实功能入口 |
+| 19 | Skyward 功能搜索 | 顶部搜索框、双行结果列表，中英文关键词过滤并进入真实功能页 |
+| 20 | 搜索结果副标题 | 列表支持可选 `subtitle`/`subfont`，仅搜索页显示功能所在位置 |
+| 21 | Skyward 滑块填充 | `slidervalue` 支持可选 `foreground` 资源，按当前值绘制蓝色轨道 |
+| 22 | 关于本机系统信息 | 显示系统属性中的 OS 版本和 Android 版本 |
 
 ## 实现要点（坑与对策）
 
