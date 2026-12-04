@@ -110,7 +110,8 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 - 保存前校验配置里确有 `network=` 块，防止空模板覆盖已保存的配置
 - `init_wlan.sh` 开机恢复配置并启动 `wpa_supplicant_recovery` 自动重连；
   旧版 `/data/media/0/TWRP/wpa_supplicant.conf` 会由后台看守自动迁移
-- 配置以明文保存，但持久化文件和运行时文件均为 `0600`；SSID 使用十六进制
+- 配置以明文保存，但持久化文件为 root 所有的 `0600`，运行时副本为
+  `wifi:wifi` 的 `0600`（supplicant 启动后切换 UID 再读取）；SSID 使用十六进制
   编码，密码特殊字符会转义，写入采用临时文件原子替换
 
 ## 内置命令行工具

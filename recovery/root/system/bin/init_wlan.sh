@@ -127,6 +127,8 @@ ap_scan=1
 EOF
 fi
 chmod 0600 "$WPA_CONF"
+# supplicant 启动后切到 wifi(1010) 再读配置,运行副本须归 wifi
+chown 1010:1010 "$WPA_CONF"
 [ ! -f "$PERSIST_CONF" ] || chmod 0600 "$PERSIST_CONF"
 
 # 后台看守:wpa_supplicant 自动连上保存的 Wi-Fi 后再跑 DHCP。
@@ -155,6 +157,7 @@ chmod 0600 "$WPA_CONF"
                 cp "$OLD_CONF" "$WPA_CONF"
                 cp "$OLD_CONF" "$PERSIST_CONF"
                 chmod 0600 "$WPA_CONF" "$PERSIST_CONF"
+                chown 1010:1010 "$WPA_CONF"
                 if [ -x /system/bin/wpa_cli_recovery ]; then
                     /system/bin/wpa_cli_recovery -i wlan0 -p "$CTRL_DIR" reconfigure >/dev/null 2>&1 || true
                 fi

@@ -64,6 +64,8 @@ ap_scan=1
 EOF
     fi
     chmod 0600 "$WPA_CONF"
+    # supplicant 会切到 wifi(1010) 后再读取配置
+    chown 1010:1010 "$WPA_CONF"
     "$WPA_SUPP" -B -i"$IFACE" -Dnl80211 -c"$WPA_CONF" -O"$CTRL_DIR" >/dev/null 2>&1
     wait_for_ctrl
 }
