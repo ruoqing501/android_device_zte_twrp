@@ -145,6 +145,7 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 | 21 | Skyward 滑块填充 | `slidervalue` 支持可选 `foreground` 资源，按当前值绘制蓝色轨道 |
 | 22 | 关于本机系统信息 | 显示系统属性中的 OS 版本和 Android 版本 |
 | 23 | 下载与 OTA 安全 | CA/主机名验证、临时文件、包外摘要或 payload 验签、写后读回校验 |
+| 24 | TrueType 字形边界 | 按实际字形边界分配文本位图并逐行裁剪，修复 j 键杂点和越界写 |
 
 ## 实现要点（坑与对策）
 

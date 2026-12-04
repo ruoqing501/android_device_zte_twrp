@@ -1950,6 +1950,92 @@ static void Sanitize_Updater_Binary() {
 
 updater_env_fixup()
 
+# 24 修复 j 等越界字形的杂点和逐行 memcpy 越界写
+patch("truetype glyph copy clipping",
+    "bootable/recovery/minuitwrp/truetype.cpp",
+    '''	dest_itr += (offY + base - glyph->top)*dest->stride + (offX + glyph->left);
+
+	// FIXME: if glyph->left is negative and everything else is 0 (e.g. letter 'j' in Roboto-Regular),
+	// the result might end up being before the buffer - I'm not sure how to properly handle this.
+	if(dest_itr < dest->data)
+		dest_itr = dest->data;
+
+	for(y = 0; y < glyph->bitmap.rows; ++y)
+	{
+		memcpy(dest_itr, src_itr, glyph->bitmap.width);
+		src_itr += glyph->bitmap.pitch;
+		dest_itr += dest->stride;
+	}
+	return 0;''',
+    '''	int dest_x = offX + glyph->left;
+	int dest_y = offY + base - glyph->top;
+	for(y = 0; y < glyph->bitmap.rows; ++y)
+	{
+		int dy = dest_y + y;
+		if (dy < 0 || dy >= (int)dest->height)
+			continue;
+		int src_x = 0;
+		int dx = dest_x;
+		int copy_width = glyph->bitmap.width;
+		if (dx < 0) {
+			src_x = -dx;
+			copy_width -= src_x;
+			dx = 0;
+		}
+		copy_width = std::min(copy_width, (int)dest->width - dx);
+		if (copy_width > 0)
+			memcpy(dest->data + dy * dest->stride + dx,
+				glyph->bitmap.buffer + y * glyph->bitmap.pitch + src_x, copy_width);
+	}
+	return 0;''')
+patch("truetype remove unused glyph iterators",
+    "bootable/recovery/minuitwrp/truetype.cpp",
+    '''	unsigned y;
+	uint8_t *src_itr = glyph->bitmap.buffer;
+	uint8_t *dest_itr = dest->data;''',
+    '''	unsigned y;''')
+patch("truetype glyph overhang bounds",
+    "bootable/recovery/minuitwrp/truetype.cpp",
+    '''	int i, x, diff, char_idx, prev_idx = 0;
+	int height;''',
+    '''	int i, x, diff, char_idx, prev_idx = 0;
+	int min_left = 0, max_right = 0;
+	int height;''')
+patch("truetype measure glyph bounds",
+    "bootable/recovery/minuitwrp/truetype.cpp",
+    '''			if(max_width != -1 && total_w + diff > max_width)
+				break;
+
+			total_w += diff;''',
+    '''			if(max_width != -1 && total_w + diff > max_width)
+				break;
+
+			int glyph_left = total_w + ent->glyph->left;
+			min_left = std::min(min_left, glyph_left);
+			max_right = std::max(max_right, glyph_left + (int)ent->glyph->bitmap.width);
+			total_w += diff;
+			max_right = std::max(max_right, total_w);''')
+patch("truetype allocate full glyph bounds",
+    "bootable/recovery/minuitwrp/truetype.cpp",
+    '''	data = (uint8_t *)malloc(total_w*height);
+    memset(data, 0, total_w*height);	x = 0;
+	prev_idx = 0;
+
+	surface->version = sizeof(*surface);
+	surface->width = total_w;
+	surface->height = height;
+	surface->stride = total_w;''',
+    '''	int left_shift = std::max(0, -min_left);
+	int surface_width = max_right + left_shift;
+	data = (uint8_t *)malloc(surface_width*height);
+    memset(data, 0, surface_width*height);	x = left_shift;
+	prev_idx = 0;
+
+	surface->version = sizeof(*surface);
+	surface->width = surface_width;
+	surface->height = height;
+	surface->stride = surface_width;''')
+
 # 14 brotli/lz4 recovery 变体(上游只读,幂等打补丁)
 patch("brotli recovery variant",
     "external/brotli/Android.bp",
@@ -2038,6 +2124,15 @@ if [ $rc -ne 0 ]; then
 	echo "构建连续 $RETRIES 次失败,请检查日志;若日志里有 SIGSEGV/panic 且位置随机,先排查宿主机内存/散热"
 	exit 1
 fi
+
+echo "==> [5.5/5] 同步 recovery 动态库"
+# 增量构建的 relink 依赖可能不会刷新 recovery/root 中的 libminuitwrp。
+# 统一用本次构建出的系统库覆盖后再打包，避免热更新正常、重启后回退旧代码。
+MINUI_SYSTEM="out/target/product/sm88XX/system/lib64/libminuitwrp.so"
+MINUI_RECOVERY="out/target/product/sm88XX/recovery/root/system/lib64/libminuitwrp.so"
+cp -f "$MINUI_SYSTEM" "$MINUI_RECOVERY"
+mka -j"$JOBS" recoveryimage
+cmp -s "$MINUI_SYSTEM" "$MINUI_RECOVERY" || { echo "错误:libminuitwrp.so 同步失败" >&2; exit 1; }
 
 IMG="out/target/product/sm88XX/recovery.img"
 DATED="out/target/product/sm88XX/TWRP-3.7.1-16-sm88XX-$(date +%Y%m%d-%H%M%S).img"

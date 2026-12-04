@@ -839,16 +839,15 @@ def make_search_page(xml):
 {image("skyward_search_field", 36, 150)}
 {image("skyward_search_icon", 79, 174)}
 \t\t\t<input style="skyward_search_input">
-\t\t\t\t<placement x="160" y="158" w="650" h="80"/>
+\t\t\t\t<placement x="160" y="158" w="750" h="80"/>
 \t\t\t\t<text>%tw_skyward_search%</text>
 \t\t\t\t<data name="tw_skyward_search"/>
 \t\t\t\t<action function="skywardsearch"/>
 \t\t\t</input>
 {text("搜索功能与分区", 160, 173, "text_value", conditions=empty)}
-{hit(824, 158, 80, 80, clear_actions, typed)}
-{image("skyward_search_clear", 840, 174, conditions=typed)}
-{image("skyward_search_cancel", 942, 150)}
-{hit(942, 150, 96, 96, chr(9) * 4 + '<action function="page">main2</action>')}
+{image("skyward_search_cancel", 954, 168)}
+{hit(942, 150, 96, 96, clear_actions, typed)}
+{hit(942, 150, 96, 96, chr(9) * 4 + '<action function="page">main2</action>', empty)}
 {text("输入功能或分区名称，支持拼音全拼和首字母。", 86, 310, "text_value", conditions=empty)}
 {text("例如输入 bf 可找到「备份」。", 86, 372, "text_value", conditions=empty)}
 \t\t\t<listbox style="skyward_search_results">
@@ -3028,12 +3027,11 @@ def generate_assets(repo, theme, tmp, card_sizes):
     search_draw.ellipse((4, 4, 32, 32), outline=rgba(SUBTITLE), width=3)
     search_draw.line((30, 30, 43, 43), fill=rgba(SUBTITLE), width=3)
     search_icon.save(tmp / "images/skyward_search_icon.png")
-    rounded((876, 96), SEARCH, 48).save(tmp / "images/skyward_search_field.png")
-    cancel = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+    rounded((1008, 96), SEARCH, 48).save(tmp / "images/skyward_search_field.png")
+    cancel = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
     cancel_draw = ImageDraw.Draw(cancel)
-    cancel_draw.ellipse((0, 0, 95, 95), fill=rgba(SEARCH))
-    cancel_draw.line((30, 30, 66, 66), fill=rgba(TEXT), width=5)
-    cancel_draw.line((30, 66, 66, 30), fill=rgba(TEXT), width=5)
+    cancel_draw.line((14, 14, 58, 58), fill=rgba(TEXT), width=5)
+    cancel_draw.line((58, 14, 14, 58), fill=rgba(TEXT), width=5)
     cancel.save(tmp / "images/skyward_search_cancel.png")
     clear = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
     clear_draw = ImageDraw.Draw(clear)
