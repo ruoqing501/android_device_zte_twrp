@@ -87,9 +87,10 @@ fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_sy
     可指定分区（逗号分隔，留空全部），可取消；提取后到安装页选
     Install Image 刷入，或进 fastbootd 刷
   - **OTA 增量刷入**：写入前必须通过包外 SHA-256 或受信厂商公钥验签。
-    在“OTA 增量刷入 → 包 SHA-256”输入发布方提供的完整包摘要；也可把厂商
-    payload PEM 公钥安装到 `/persist/twrp/ota_payload_pubkey.pem`。没有可信校验时
-    拒绝处理，包内 manifest 自声明的哈希不能替代这两项验证
+    在“OTA 增量刷入 → 包 SHA-256”输入发布方提供的完整包摘要。已内置从 NX809J
+    官方系统 `releasekey.x509.pem` 提取的 payload 公钥；若其他机型使用不同签名密钥，
+    可将对应 PEM 公钥安装到 `/persist/twrp/ota_payload_pubkey.pem` 覆盖默认公钥。
+    没有可信校验时拒绝处理，包内 manifest 自声明的哈希不能替代这两项验证
 
 两个下载/提取功能都基于编译进 recovery 的原生工具：`nxdl`（自研 HTTPS 下载器，
 使用 recovery 中的 OpenSSL）和 [otaripper](https://github.com/syedinsaf/otaripper)

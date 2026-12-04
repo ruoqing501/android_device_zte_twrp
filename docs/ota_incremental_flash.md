@@ -21,8 +21,9 @@
 ### 1.2 操作步骤
 
 1. 把增量包(`.up` / `.zip`)放入内部存储 `Download/` 目录，并取得发布方提供的
-   **完整包 SHA-256**。也可以把厂商 payload PEM 公钥保存为
-   `/persist/twrp/ota_payload_pubkey.pem`；支持同一文件放置多个公钥。
+   **完整包 SHA-256**。已内置从 NX809J 官方系统 `releasekey.x509.pem` 提取的
+   payload 公钥；其他机型若使用不同签名密钥，可把对应 PEM 公钥保存为
+   `/persist/twrp/ota_payload_pubkey.pem` 覆盖默认公钥；支持同一文件放置多个公钥。
 2. 进入 TWRP:**高级 → 扩展 → OTA 增量刷入 → 包 SHA-256**，输入完整包摘要。
    若包带受信 payload 签名且已安装公钥，可留空。两者都没有时会拒绝处理；
    `--skip-verify` 只跳过设备基线校验，不能绕过此身份验证。
@@ -97,8 +98,9 @@ ota_apply --payload <payload.bin> [--expected-sha256 "payload的SHA256"] \
 
 - `--expected-sha256`:包装脚本校验原始 OTA 包，核心工具校验完整 payload.bin。
   摘要必须来自可信发布渠道，不能从同一个待验证包内读取。
-- `--trusted-key`:指定 payload 受信 PEM 公钥；未指定时自动查找
-  `/persist/twrp/ota_payload_pubkey.pem` 和 `/twres/ota_payload_pubkey.pem`。
+- `--trusted-key`:指定 payload 受信 PEM 公钥；未指定时优先查找
+  `/persist/twrp/ota_payload_pubkey.pem`，随后使用内置的
+  `/twres/ota_payload_pubkey.pem`（来自 NX809J 官方 ZTE releasekey）。
   签名验证覆盖 manifest 和实际数据区；若存在元数据签名也会一并验证。
 - 摘要和公钥至少需要一种验证通过；配置公钥后，签名无效时直接拒绝，不能回退为
   “仅包内哈希正确”。未配置公钥时必须提供包外摘要。
