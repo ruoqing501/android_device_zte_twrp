@@ -25,6 +25,7 @@ PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
 
 PRODUCT_PACKAGES += \
     brotli \
+    cacerts \
     fastbootd \
     lz4_recovery \
     nxdl \

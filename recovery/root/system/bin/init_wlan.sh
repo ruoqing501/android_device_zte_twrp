@@ -126,7 +126,8 @@ update_config=1
 ap_scan=1
 EOF
 fi
-chmod 0644 "$WPA_CONF"
+chmod 0600 "$WPA_CONF"
+[ ! -f "$PERSIST_CONF" ] || chmod 0600 "$PERSIST_CONF"
 
 # 后台看守:wpa_supplicant 自动连上保存的 Wi-Fi 后再跑 DHCP。
 # dhcpcd 封装的是 toybox dhcp(-n 前台 -q 拿到租约即退),没有等待
@@ -153,6 +154,7 @@ chmod 0644 "$WPA_CONF"
             if ! grep -q "^network=" "$WPA_CONF" 2>/dev/null; then
                 cp "$OLD_CONF" "$WPA_CONF"
                 cp "$OLD_CONF" "$PERSIST_CONF"
+                chmod 0600 "$WPA_CONF" "$PERSIST_CONF"
                 if [ -x /system/bin/wpa_cli_recovery ]; then
                     /system/bin/wpa_cli_recovery -i wlan0 -p "$CTRL_DIR" reconfigure >/dev/null 2>&1 || true
                 fi

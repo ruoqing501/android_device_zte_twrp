@@ -20,9 +20,14 @@
 
 ### 1.2 操作步骤
 
-1. 把增量包(`.up` / `.zip`)放入内部存储 `Download/` 目录。
-2. 进入 TWRP:**高级 → 扩展 → OTA 增量刷入**。
-3. 选中包后点 **开始刷入**,日志实时滚动。刷入前会自动做基线校验:
+1. 把增量包(`.up` / `.zip`)放入内部存储 `Download/` 目录，并取得发布方提供的
+   **完整包 SHA-256**。也可以把厂商 payload PEM 公钥保存为
+   `/persist/twrp/ota_payload_pubkey.pem`；支持同一文件放置多个公钥。
+2. 进入 TWRP:**高级 → 扩展 → OTA 增量刷入 → 包 SHA-256**，输入完整包摘要。
+   若包带受信 payload 签名且已安装公钥，可留空。两者都没有时会拒绝处理；
+   `--skip-verify` 只跳过设备基线校验，不能绕过此身份验证。
+3. 选中包后点 **开始刷入**,日志实时滚动。刷入前会先校验原始包摘要或 payload
+   签名，再自动做基线校验:
    - 逐个验证 manifest 里所有源分区的 sha256 与设备当前槽位实际内容是否一致;
    - 不一致的分区会逐个列出(只列前 16 位哈希),什么都不写;
    - "跳过验证"列表勾选的分区不参与校验(分区提取同款的全部 58 个分区
@@ -74,19 +79,30 @@
 ### 1.4 命令行用法(recovery 终端 / adb shell)
 
 ```bash
-# 包装脚本:自动识别 .up/.zip(解出 payload.bin)、payload.bin 或 http(s) URL
-otaflash.sh [-d] [--skip-verify "a,b"] [--skip-flash "a,b"] \
+# 包装脚本:自动识别 .up/.zip(解出 payload.bin)、payload.bin 或 HTTPS URL
+otaflash.sh [-d] [--expected-sha256 "完整包SHA256"] \
+            [--trusted-key /persist/twrp/ota_payload_pubkey.pem] \
+            [--skip-verify "a,b"] [--skip-flash "a,b"] \
             [--target-slot inactive] <包路径或URL>
 
-# 直接使用核心工具
-ota_apply --payload <payload.bin> [--staging DIR] [--parts a,b] \
+# 直接使用核心工具(摘要对应 payload.bin 本身，不是外层 ZIP)
+ota_apply --payload <payload.bin> [--expected-sha256 "payload的SHA256"] \
+          [--trusted-key /persist/twrp/ota_payload_pubkey.pem] \
+          [--staging DIR] [--parts a,b] \
           [--skip a,b] [--skip-verify a,b] [--skip-flash a,b] \
           [--target-slot a|b|active|inactive] [--dry-run] [--no-flash]
 ```
 
 参数说明:
 
-- `--dry-run`:只做基线校验并打印每个分区 源→目标 的解析结果,不应用。
+- `--expected-sha256`:包装脚本校验原始 OTA 包，核心工具校验完整 payload.bin。
+  摘要必须来自可信发布渠道，不能从同一个待验证包内读取。
+- `--trusted-key`:指定 payload 受信 PEM 公钥；未指定时自动查找
+  `/persist/twrp/ota_payload_pubkey.pem` 和 `/twres/ota_payload_pubkey.pem`。
+  签名验证覆盖 manifest 和实际数据区；若存在元数据签名也会一并验证。
+- 摘要和公钥至少需要一种验证通过；配置公钥后，签名无效时直接拒绝，不能回退为
+  “仅包内哈希正确”。未配置公钥时必须提供包外摘要。
+- `--dry-run`:先做身份与基线校验并打印每个分区 源→目标 的解析结果,不应用。
 - `--no-flash`:应用到暂存文件并校验新分区哈希,但不写块设备(测试用)。
   配合环境变量 `OTA_APPLY_KEEP_STAGE=1` 可保留暂存镜像用于比对。
 - `--parts`:只处理指定分区(逗号分隔)。
@@ -156,20 +172,22 @@ bootctrl 切槽(可勾选关闭)。
 ### 2.3 应用流程(ota_apply)
 
 ```
-1. 解析 payload 头与 manifest(protobuf-lite)
-2. 确定槽位:活动槽由 ro.boot.slot_suffix 属性读取(回落 /proc/bootconfig、
+1. 确定槽位:活动槽由 ro.boot.slot_suffix 属性读取(回落 /proc/bootconfig、
    /proc/cmdline),并与 bootctrl HAL 报告的活动槽交叉校验——两者不一致
    (如切槽后未重启 recovery)直接拒绝刷入,可用 --active-slot 显式指定;
    目标默认为另一槽
-3. super 内两个槽位的逻辑分区都经 libfs_mgr/liblp 创建 dm 映射
+2. 解析 payload 头与 manifest(protobuf-lite),检查版本、长度和分区信息
+3. 验证包外 SHA-256 或受信 payload 签名;签名覆盖 manifest 与数据区,
+   元数据签名存在时也验证。此步骤在创建任何 dm 映射前完成
+4. super 内两个槽位的逻辑分区都经 libfs_mgr/liblp 创建 dm 映射
    (幂等,已存在则跳过)
-4. 分区解析:源取活动槽 by-name/mapper,目标取非活动槽
-5. 基线校验:对每个分区计算**活动槽**源设备前 old_size 字节的 sha256,
+5. 分区解析:源取活动槽 by-name/mapper,目标取非活动槽
+6. 基线校验:对每个分区计算**活动槽**源设备前 old_size 字节的 sha256,
    与 manifest 逐一比对。支持续刷:**目标槽**新哈希已匹配的分区标记
    "已是新版本"并跳过;源哈希不匹配判定基线不符
    ("跳过验证"列表的分区除外——这些分区改为在活动槽、目标槽中寻找
    与官方源版本哈希一致的副本充当增量源,都找不到才退回活动槽内容)
-6. 逐分区应用(目标槽):
+7. 逐分区应用(目标槽):
    a. 目标为逻辑分区且新镜像更大时,先用 liblp 改 super 元数据扩容
       (空间不足则清理残留 -cow 分区后重试),重建 dm 设备
    b. 新建暂存文件(/sdcard/ota_apply_stage/<分区>.img),ftruncate 到 new_size
@@ -180,8 +198,10 @@ bootctrl 切槽(可勾选关闭)。
    e. 对暂存文件计算 sha256,与 new_partition_info.hash 比对,
       不符则删除暂存并中止(不写块设备);"跳过验证"勾选的分区例外:
       改为跳过该分区写入并继续,最后统一汇报(退出码 3/4)
-   f. 校验通过才把暂存文件流式写入**目标槽**对应块设备,fsync,删暂存
-7. (GUI)全部成功后按勾选调 bootctrl 把活动槽位切到目标槽
+   f. 校验通过才把暂存文件流式写入**目标槽**对应块设备,检查 fsync/close,
+      再读回目标分区核对 SHA-256,全部成功后才删暂存
+8. (GUI)全部成功后按勾选调 bootctrl 把活动槽位切到目标槽并回读确认;
+   切槽失败会将整个操作标为失败
 ```
 
 为什么是"先暂存、校验、后写入"而不是边读边写:增量包的操作是
@@ -217,12 +237,14 @@ bootctrl 切槽(可勾选关闭)。
 
 ## 3. 安全机制
 
+- **可信来源验证**:HTTPS 验证 CA 和主机名；刷入前要求包外 SHA-256 或受信
+  payload 签名，包内 manifest 的哈希不能替代身份验证。
 - **槽位双源交叉校验**:内核传参与 bootctrl HAL 报告的活动槽不一致时
   拒绝刷入——槽位判反会把增量直接写进当前系统,这是最危险的一类错误。
 - **基线不符,零写入**:全部源分区哈希匹配才进入应用阶段
   ("跳过验证"勾选的分区除外,但仍有写入前新镜像哈希兜底)。
-- **写入前校验**:每个分区的新镜像先在暂存文件里整体生成并通过
-  sha256 校验,才触碰块设备。
+- **写入前后校验**:每个分区的新镜像先在暂存文件里整体生成并通过
+  sha256 校验,才触碰块设备;写入后检查 fsync/close 并读回目标分区再次校验。
 - **当前系统不动**:写入全部发生在非活动槽位,失败、断电、中止都不会
   影响正在使用的系统;切槽前随时可以当什么都没发生。
 - **失败即中止**:任何一步失败立即退出,已写入的目标槽分区是完整校验过
@@ -297,7 +319,9 @@ vbmeta 刷成对应版本官方镜像恢复。
 adb push ota_apply payload.bin /data/local/tmp/
 adb shell
 su
+PAYLOAD_SHA256=$(sha256sum /data/local/tmp/payload.bin | awk '{print $1}')
 /data/local/tmp/ota_apply --payload /data/local/tmp/payload.bin \
+    --expected-sha256 "$PAYLOAD_SHA256" \
     --staging /data/local/tmp/stage --no-flash
 ```
 

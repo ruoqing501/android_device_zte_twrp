@@ -228,7 +228,7 @@
 
 			<text style="text_m">
 				<placement x="%indent%" y="%row4_y%"/>
-				<text>输入 ROM 刷机包的 http(s) 直链:</text>
+				<text>输入 ROM 刷机包的 HTTPS 直链:</text>
 			</text>
 
 			<input>
@@ -374,7 +374,7 @@
 
 			<text style="text_m">
 				<placement x="%indent%" y="%row4_y%"/>
-				<text>OTA 包的 http(s) 直链或本地完整路径:</text>
+				<text>OTA 包的 HTTPS 直链或本地完整路径:</text>
 			</text>
 
 			<input>
@@ -538,10 +538,16 @@
 				<text>切槽后官方 recovery 会覆盖 TWRP,root 也会丢失,需重刷</text>
 			</text>
 
-			<button style="main_button_half_height_full_width">
+			<button style="main_button_half_height">
 				<placement x="%indent%" y="%row18_y%"/>
 				<text>跳过验证</text>
 				<action function="page">ota_flash_skipv</action>
+			</button>
+
+			<button style="main_button_half_height">
+				<placement x="%center_x%" y="%row18_y%"/>
+				<text>包 SHA-256</text>
+				<action function="page">ota_flash_hash</action>
 			</button>
 
 			<button style="main_button_half_height_full_width">
@@ -568,6 +574,48 @@
 			<action>
 				<touch key="back"/>
 				<action function="page">extension_menu</action>
+			</action>
+		</page>
+
+		<page name="ota_flash_hash">
+			<template name="page"/>
+
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>包 SHA-256</text>
+			</text>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row4_y%"/>
+				<text>输入发布方提供的完整 OTA 包 SHA-256:</text>
+			</text>
+
+			<input>
+				<placement x="%indent%" y="%row6_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_otaf_sha256%</text>
+				<data name="tw_otaf_sha256"/>
+				<action function="page">ota_flash</action>
+			</input>
+
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_line_width%"/>
+			</fill>
+
+			<text style="text_m">
+				<placement x="%indent%" y="%row8_y%"/>
+				<text>未安装受信厂商公钥时必填；留空则仅接受有效 payload 签名</text>
+			</text>
+
+			<template name="keyboardtemplate"/>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">ota_flash</action>
 			</action>
 		</page>
 

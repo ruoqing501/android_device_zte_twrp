@@ -14,9 +14,12 @@ case "$URL" in
 	nx741j|z80ultra)
 		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/Nubia%20Z80%20Ultra/HyperOS/NX741J_HyperOS_3.0.307.6_A16_7.28.zip?sign=tvsniJXAxWZrRhjfqJGkaV6rA76RimLwjQIrLBW9Br4=:0"
 		;;
-	http://*|https://*) ;;
+	https://*) ;;
+	http://*)
+		[ "${NXDL_ALLOW_INSECURE_HTTP:-}" = 1 ] || { echo "错误:默认仅允许 HTTPS 下载"; exit 1; }
+		;;
 	*)
-		echo "错误:地址必须以 http:// 或 https:// 开头"
+		echo "错误:地址必须是 HTTPS 链接"
 		exit 1
 		;;
 esac
@@ -36,18 +39,23 @@ echo "下载地址:$URL"
 echo "保存位置:$DEST_DIR/$FNAME"
 echo ""
 
-OK=0
-trap '[ "$OK" = 1 ] || rm -f "$DEST_DIR/$FNAME" 2>/dev/null' EXIT
+FINAL="$DEST_DIR/$FNAME"
+PART="$FINAL.part"
+rm -f "$PART"
+trap 'rm -f "$PART" 2>/dev/null' EXIT
 
-nxdl "$URL" "$DEST_DIR/$FNAME"
+nxdl "$URL" "$PART"
 RC=$?
 echo ""
 if [ $RC -ne 0 ]; then
 	echo "下载失败(rc=$RC)"
 	exit $RC
 fi
+if ! mv -f "$PART" "$FINAL"; then
+	echo "错误:无法保存完整下载文件"
+	exit 1
+fi
 
-OK=1
-echo "下载完成:$DEST_DIR/$FNAME"
+echo "下载完成:$FINAL"
 echo "ROMDL_FILE:$DEST_DIR/$FNAME"
 exit 0

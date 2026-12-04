@@ -1,3 +1,4 @@
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -34,10 +35,11 @@ static int parse_url(const char* url, struct url_parts* u) {
         u->tls = true;
         strcpy(u->port, "443");
         p += 8;
-    } else if (strncmp(p, "http://", 7) == 0) {
+    } else if (strncmp(p, "http://", 7) == 0 &&
+               getenv("NXDL_ALLOW_INSECURE_HTTP") && strcmp(getenv("NXDL_ALLOW_INSECURE_HTTP"), "1") == 0) {
         p += 7;
     } else {
-        fprintf(stderr, "nxdl: url must start with http:// or https://\n");
+        fprintf(stderr, "nxdl: HTTPS required (set NXDL_ALLOW_INSECURE_HTTP=1 only for debugging)\n");
         return -1;
     }
     const char* slash = strchr(p, '/');
@@ -57,8 +59,13 @@ static int parse_url(const char* url, struct url_parts* u) {
         }
         memcpy(u->port, colon + 1, portlen);
     }
-    if (slash)
+    if (slash) {
+        if (strlen(slash) >= sizeof(u->path)) {
+            fprintf(stderr, "nxdl: URL path too long\n");
+            return -1;
+        }
         snprintf(u->path, sizeof(u->path), "%s", slash);
+    }
     return 0;
 }
 
@@ -132,8 +139,6 @@ static int io_readline(struct io* io, char* buf, int maxlen) {
     return i;
 }
 
-static int fetch(const char* url, const char* outfile, int redirects_left);
-
 static int download_once(const char* url, const char* outfile, int redirects_left) {
     struct url_parts u;
     if (parse_url(url, &u) != 0)
@@ -143,7 +148,9 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
 
     int status = 0;
     long content_length = -1;
-    char location[1500] = "";
+    bool output_created = false;
+    bool unsupported_transfer = false;
+    char location[1600] = "";
     io.fd = tcp_connect(u.host, u.port);
     if (io.fd < 0)
         return 1;
@@ -151,21 +158,52 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
     SSL_CTX* ctx = NULL;
     if (u.tls) {
         ctx = SSL_CTX_new(TLS_client_method());
-        SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, NULL);
+        if (!ctx)
+            goto fail;
+        const char* ca_path = getenv("NXDL_CA_PATH");
+        if (!ca_path || !*ca_path)
+            ca_path = "/system/etc/security/cacerts";
+        struct stat ca_stat;
+        const char* ca_file = nullptr;
+        const char* ca_dir = nullptr;
+        if (stat(ca_path, &ca_stat) == 0) {
+            if (S_ISDIR(ca_stat.st_mode))
+                ca_dir = ca_path;
+            else
+                ca_file = ca_path;
+        } else {
+            fprintf(stderr, "nxdl: CA path not found: %s\n", ca_path);
+            goto fail;
+        }
+        if (SSL_CTX_load_verify_locations(ctx, ca_file, ca_dir) != 1) {
+            fprintf(stderr, "nxdl: cannot load CA certificates from %s\n", ca_path);
+            goto fail;
+        }
+        SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
         io.ssl = SSL_new(ctx);
-        SSL_set_fd(io.ssl, io.fd);
-        SSL_set_tlsext_host_name(io.ssl, u.host);
-        if (SSL_connect(io.ssl) != 1) {
-            fprintf(stderr, "nxdl: TLS handshake with %s failed\n", u.host);
+        if (!io.ssl || SSL_set_fd(io.ssl, io.fd) != 1)
+            goto fail;
+        struct in_addr ip4;
+        struct in6_addr ip6;
+        if (inet_pton(AF_INET, u.host, &ip4) == 1 || inet_pton(AF_INET6, u.host, &ip6) == 1) {
+            if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(io.ssl), u.host) != 1)
+                goto fail;
+        } else {
+            if (SSL_set1_host(io.ssl, u.host) != 1 || SSL_set_tlsext_host_name(io.ssl, u.host) != 1)
+                goto fail;
+        }
+        if (SSL_connect(io.ssl) != 1 || SSL_get_verify_result(io.ssl) != X509_V_OK) {
+            fprintf(stderr, "nxdl: TLS handshake/certificate verification with %s failed\n", u.host);
             goto fail;
         }
     }
 
     {
         char req[1600];
+        bool default_port = strcmp(u.port, u.tls ? "443" : "80") == 0;
         snprintf(req, sizeof(req),
-                 "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: nxdl/1.0\r\nAccept: */*\r\n\r\n",
-                 u.path, u.host);
+                 "GET %s HTTP/1.0\r\nHost: %s%s%s\r\nUser-Agent: nxdl/1.0\r\nAccept: */*\r\n\r\n",
+                 u.path, u.host, default_port ? "" : ":", default_port ? "" : u.port);
         if (io_write_all(&io, req, strlen(req)) != 0)
             goto fail;
     }
@@ -179,13 +217,33 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
     printf("nxdl: %s -> HTTP %d\n", url, status);
 
     while (io_readline(&io, line, sizeof(line)) > 0) {
-        if (strncasecmp(line, "Content-Length:", 15) == 0)
-            content_length = atol(line + 15);
-        else if (strncasecmp(line, "Location:", 9) == 0) {
+        if (strncasecmp(line, "Content-Length:", 15) == 0) {
+            const char* v = line + 15;
+            while (*v == ' ' || *v == '\t') v++;
+            char* end = nullptr;
+            errno = 0;
+            long value = strtol(v, &end, 10);
+            while (end && (*end == ' ' || *end == '\t')) end++;
+            if (errno || end == v || !end || *end || value < 0 ||
+                (content_length >= 0 && content_length != value)) {
+                fprintf(stderr, "nxdl: invalid or conflicting Content-Length\n");
+                goto fail;
+            }
+            content_length = value;
+        } else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0) {
+            const char* v = line + 18;
+            while (*v == ' ' || *v == '\t') v++;
+            if (strcasecmp(v, "identity") != 0)
+                unsupported_transfer = true;
+        } else if (strncasecmp(line, "Location:", 9) == 0) {
             const char* v = line + 9;
             while (*v == ' ') v++;
             snprintf(location, sizeof(location), "%s", v);
         }
+    }
+    if (unsupported_transfer) {
+        fprintf(stderr, "nxdl: Transfer-Encoding is not supported; require Content-Length or EOF response\n");
+        goto fail;
     }
 
     if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
@@ -225,6 +283,7 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
             fprintf(stderr, "nxdl: cannot write %s: %s\n", outfile, strerror(errno));
             goto fail;
         }
+        output_created = true;
         char buf[BUF_SIZE];
         long total = 0;
         int last_pct = -1;
@@ -237,10 +296,17 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
             }
             if (n == 0)
                 break;
-            if (write(out, buf, n) != n) {
-                fprintf(stderr, "nxdl: write error: %s\n", strerror(errno));
-                close(out);
-                goto fail;
+            int written = 0;
+            while (written < n) {
+                ssize_t w = write(out, buf + written, n - written);
+                if (w < 0 && errno == EINTR)
+                    continue;
+                if (w <= 0) {
+                    fprintf(stderr, "nxdl: write error: %s\n", strerror(errno));
+                    close(out);
+                    goto fail;
+                }
+                written += w;
             }
             total += n;
             if (content_length > 0) {
@@ -255,9 +321,19 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
                 fflush(stdout);
             }
         }
-        close(out);
-        if (content_length > 0 && total != content_length)
-            fprintf(stderr, "nxdl: WARNING size mismatch: got %ld, expected %ld\n", total, content_length);
+        if (fsync(out) != 0) {
+            fprintf(stderr, "nxdl: fsync error: %s\n", strerror(errno));
+            close(out);
+            goto fail;
+        }
+        if (close(out) != 0) {
+            fprintf(stderr, "nxdl: close error: %s\n", strerror(errno));
+            goto fail;
+        }
+        if (content_length >= 0 && total != content_length) {
+            fprintf(stderr, "nxdl: incomplete download: got %ld, expected %ld\n", total, content_length);
+            goto fail;
+        }
         printf("nxdl: done, %ld bytes saved to %s\n", total, outfile);
     }
 
@@ -267,6 +343,7 @@ static int download_once(const char* url, const char* outfile, int redirects_lef
     return 0;
 
 fail:
+    if (output_created) unlink(outfile);
     if (io.ssl) SSL_free(io.ssl);
     if (ctx) SSL_CTX_free(ctx);
     if (io.fd >= 0) close(io.fd);

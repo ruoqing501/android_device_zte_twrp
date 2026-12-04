@@ -11,7 +11,7 @@
 
 ### 本地构建
 
-把本仓库放到 TWRP 源码树的 `device/zte/sm88XX`，把 `build_twrp.sh` 复制到源码树根目录运行。脚本会幂等地打完全部补丁（见下文"补丁清单"），然后编译并在偶发失败时自动重试：
+把本仓库放到 TWRP 源码树的 `device/zte/sm88XX`，把 `build_twrp.sh` 复制到源码树根目录运行。脚本会幂等地打完全部补丁（见下文"补丁清单"），然后编译并在偶发失败时自动重试。`--sync` 和 CI 使用固定 manifest 提交，wpa_supplicant、p7zip 也固定到明确提交；如需更新构建基线，应审查后更新这些提交值：
 
 ```shell
 ./build_twrp.sh          # 增量构建（默认 -j10，JOBS=16 可改并行度）
@@ -29,6 +29,7 @@
 - 镜像 / Release 标题：`TWRP-3.7.1-16-ZTE-g<设备树提交短哈希7位>.img`
 - Tag：`<日期>-g<短哈希>-<run_id>`
 - Release 说明：上一个 release 到本次提交之间的全部 commit message
+- 每个镜像附带 `.sha256`；构建任务只有只读权限，独立 Release 任务核验摘要后才发布
 
 ## 刷入
 
@@ -77,17 +78,21 @@ fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_sy
 高级 → 扩展：
 
 - 未连接 Wi-Fi：只显示提示和"去连接 Wi-Fi"按钮
-- 已连接 Wi-Fi：自动进入功能菜单，两个入口：
-  - **ROM 下载**：http(s) 直链下载刷机包到 `内部存储/Download`，内置
+- 已连接 Wi-Fi：自动进入功能菜单，三个入口：
+  - **ROM 下载**：HTTPS 直链下载刷机包到 `内部存储/Download`，内置
     HyperOS（NX809J）/ HyperOS（NX741J）两个预设，可取消（不完整文件
     自动清理）；下载完到安装页刷入
   - **分区提取**：从官方 OTA 包提取 boot/init_boot 等分区镜像到
-    `内部存储/Download/extracted_*`，支持本地包和 http 直链流式解包，
+    `内部存储/Download/extracted_*`，支持本地包和 HTTPS 直链流式解包，
     可指定分区（逗号分隔，留空全部），可取消；提取后到安装页选
     Install Image 刷入，或进 fastbootd 刷
+  - **OTA 增量刷入**：写入前必须通过包外 SHA-256 或受信厂商公钥验签。
+    在“OTA 增量刷入 → 包 SHA-256”输入发布方提供的完整包摘要；也可把厂商
+    payload PEM 公钥安装到 `/persist/twrp/ota_payload_pubkey.pem`。没有可信校验时
+    拒绝处理，包内 manifest 自声明的哈希不能替代这两项验证
 
-两个功能都基于编译进 recovery 的原生工具：`nxdl`（自研 HTTPS 下载器，
-静态链 OpenSSL）和 [otaripper](https://github.com/syedinsaf/otaripper)
+两个下载/提取功能都基于编译进 recovery 的原生工具：`nxdl`（自研 HTTPS 下载器，
+使用 recovery 中的 OpenSSL）和 [otaripper](https://github.com/syedinsaf/otaripper)
 v3.3.0（官方预编译 android-arm64，sha256 已校验）。命令行同样可用，
 例如：
 
@@ -104,7 +109,8 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 - 保存前校验配置里确有 `network=` 块，防止空模板覆盖已保存的配置
 - `init_wlan.sh` 开机恢复配置并启动 `wpa_supplicant_recovery` 自动重连；
   旧版 `/data/media/0/TWRP/wpa_supplicant.conf` 会由后台看守自动迁移
-- 明文存储，与 Android 系统自己的 wpa_supplicant.conf 相同
+- 配置以明文保存，但持久化文件和运行时文件均为 `0600`；SSID 使用十六进制
+  编码，密码特殊字符会转义，写入采用临时文件原子替换
 
 ## 内置命令行工具
 
@@ -136,6 +142,7 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 | 20 | 搜索结果副标题 | 列表支持可选 `subtitle`/`subfont`，仅搜索页显示功能所在位置 |
 | 21 | Skyward 滑块填充 | `slidervalue` 支持可选 `foreground` 资源，按当前值绘制蓝色轨道 |
 | 22 | 关于本机系统信息 | 显示系统属性中的 OS 版本和 Android 版本 |
+| 23 | 下载与 OTA 安全 | CA/主机名验证、临时文件、包外摘要或 payload 验签、写后读回校验 |
 
 ## 实现要点（坑与对策）
 
@@ -151,8 +158,10 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 - **fstab 摘掉了 vendor/vendor_dlkm 的 `avb=vbmeta_vendor`**：本机没有
   vbmeta_vendor 分区，first-stage init 每次开机白等 10 秒超时
   （"Wait for partitions returned after 10004ms"）。
-- **ROM 下载器 TLS 证书校验已关**（recovery 没有 CA 库）——刷入前请自行
-  核对包完整性。
+- **下载器启用完整 TLS 验证**：使用 recovery 内的系统 CA，验证证书链和
+  主机名；调试时可用 `NXDL_CA_PATH` 指定其他 CA 文件或目录。默认拒绝 HTTP，
+  仅调试时可用 `NXDL_ALLOW_INSECURE_HTTP=1` 显式放行。下载先写入 `.part`，
+  长度、写入或落盘失败均清理，完整成功后才替换目标文件。
 - **Disable AVB2.0**（高级页，上游 TWRP 自带）：把 vbmeta_a/vbmeta_b 镜像
   第 123 字节 flags 的 verity 位置位，等效 `fastboot --disable-verity`；
   设置页可勾选"刷机后自动执行"。

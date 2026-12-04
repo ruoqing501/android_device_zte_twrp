@@ -16,6 +16,10 @@ cd "$(dirname "$0")"
 JOBS="${JOBS:-10}"
 LUNCH_COMBO="twrp_sm88XX-bp2a-eng"   # 统一使用 bp2a(对应 BUILD_ID BP2A.250605.031.A2)
 DEVICE_DIR="device/zte/sm88XX"
+MANIFEST_URL="${TWRP_MANIFEST_URL:-https://github.com/TWRP-Test/platform_manifest_twrp_aosp}"
+MANIFEST_REVISION="${TWRP_MANIFEST_REVISION:-814b553116ceedde197f70389cff9661d81d8337}"
+WPA_REVISION="aef6ca77326c453b3c0884fdd5a710039bd21194"
+P7ZIP_REVISION="6819e2dc1917e1267babddc6391cea56ead7123d"
 RETRIES=3
 
 DO_SYNC=false
@@ -30,6 +34,9 @@ done
 
 echo "==> [1/5] 同步源码"
 if $DO_SYNC; then
+	repo init -u "$MANIFEST_URL" -b twrp-16.0 --depth=1
+	git -C .repo/manifests fetch --depth=1 origin "$MANIFEST_REVISION"
+	git -C .repo/manifests checkout --detach "$MANIFEST_REVISION"
 	repo sync -j"$JOBS" --no-tags
 	git -C "$DEVICE_DIR" pull --rebase
 else
@@ -46,19 +53,25 @@ fi
 
 echo "==> [3/5] 应用补丁(幂等)"
 
-# wpa_supplicant 源码不在 manifest 里,缺了就克隆
-if [ ! -d external/wpa_supplicant_8 ]; then
-	echo "    克隆 wpa_supplicant 源码..."
-	git clone --depth=1 --branch android-16.0.0_r1 \
-		https://android.googlesource.com/platform/external/wpa_supplicant_8 \
-		external/wpa_supplicant_8
-fi
+checkout_pinned_repo() {
+	local url="$1" revision="$2" path="$3"
+	if [ ! -d "$path" ]; then
+		git clone --depth=1 "$url" "$path"
+	fi
+	if ! git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
+		echo "错误:$path 已存在但不是 Git 仓库" >&2
+		return 1
+	fi
+	if ! git -C "$path" cat-file -e "$revision^{commit}" 2>/dev/null; then
+		git -C "$path" fetch --depth=1 origin "$revision"
+	fi
+	git -C "$path" checkout --detach "$revision"
+}
 
-# p7zip(7zr 解压,安装页直接刷 7z 包)
-if [ ! -d external/p7zip ]; then
-	echo "    克隆 p7zip 源码..."
-	git clone --depth=1 https://github.com/p7zip-project/p7zip external/p7zip
-fi
+checkout_pinned_repo https://android.googlesource.com/platform/external/wpa_supplicant_8 \
+	"$WPA_REVISION" external/wpa_supplicant_8
+checkout_pinned_repo https://github.com/p7zip-project/p7zip \
+	"$P7ZIP_REVISION" external/p7zip
 cp -f "$DEVICE_DIR/patches/p7zip_Android.bp" external/p7zip/Android.bp
 
 # zstd 用 manifest 里 external/zstd 官方 CLI,无需额外克隆
@@ -83,6 +96,12 @@ def patch(name, path, old, new, append=False, skip_if=None):
     assert old in text, f"{name}: 锚点未找到,源码可能已变更,需要更新补丁"
     p.write_text(text.replace(old, new))
     print(f"[done] {name}")
+
+# HTTPS 使用系统 CA 的 recovery 变体
+patch("CA certificates recovery variant",
+    "system/ca-certificates/Android.bp",
+    '    name: "cacerts",\n    srcs: ["files/*"],',
+    '    name: "cacerts",\n    recovery_available: true,\n    srcs: ["files/*"],')
 
 # 1 wpa_supplicant recovery 编译目标
 patch("wpa_supplicant recovery targets",
@@ -236,7 +255,7 @@ def romdl_impl():
 		operation_end(op_status);
 		return 0;
 	}
-	std::string command = "romdl.sh \\"" + arg + "\\" 2>&1";
+	std::string command = "romdl.sh " + RecoveryShellQuote(arg) + " 2>&1";
 	LOGINFO("romdl command: '%s'\\n", command.c_str());
 	FILE* fp = popen(command.c_str(), "r");
 	if (fp == NULL) {
@@ -264,6 +283,34 @@ def romdl_impl():
 
 """ + anchor, 1))
 
+def shell_quote_helper():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if "std::string RecoveryShellQuote(" in text:
+        print("[skip] recovery shell quote helper")
+        return
+    anchor = "int GUIAction::romdl(std::string arg)\n{"
+    if anchor not in text:
+        anchor = "int GUIAction::terminalcommand(std::string arg)\n{"
+    assert anchor in text, "shell_quote_helper: 锚点未找到"
+    helper = r'''static std::string RecoveryShellQuote(const std::string& value)
+{
+	std::string quoted = "'";
+	for (char c : value) {
+		if (c == '\'')
+			quoted += "'\\''";
+		else
+			quoted += c;
+	}
+	quoted += "'";
+	return quoted;
+}
+
+'''
+    p.write_text(text.replace(anchor, helper + anchor, 1))
+    print("[done] recovery shell quote helper")
+
+shell_quote_helper()
 romdl_impl()
 
 # 9b 停止下载(romdlstop)+ Wi-Fi 状态检查(wlancheck)动作
@@ -1072,7 +1119,7 @@ def nxdl_page():
     start = text.index('<page name="extension">')
     start = text.rindex('\n', 0, start) + 1
     # 删除本补丁会插入的所有页面(新旧版本都清理,防止重复插入)
-    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts", "ota_flash", "ota_flash_skip", "ota_flash_skipv", "ota_flash_skipf"):
+    for name in ("extension", "extension_menu", "romdl", "romdl_nx809j", "romdl_nx741j", "nxdl_url", "ota_menu", "ota_extract", "ota_url", "ota_parts", "ota_flash", "ota_flash_hash", "ota_flash_skip", "ota_flash_skipv", "ota_flash_skipf"):
         tag = f'<page name="{name}">'
         while tag in text:
             s = text.index(tag)
@@ -1141,8 +1188,8 @@ def otarip_impl():
 		DataManager::GetValue("tw_ota_parts", parts);
 	std::string command = "otaextract.sh -n";
 	if (!parts.empty())
-		command += " -p \\"" + parts + "\\"";
-	command += " -o /sdcard/Download \\"" + arg + "\\" 2>&1";
+		command += " -p " + RecoveryShellQuote(parts);
+	command += " -o /sdcard/Download " + RecoveryShellQuote(arg) + " 2>&1";
 	LOGINFO("otarip command: '%s'\\n", command.c_str());
 	FILE* fp = popen(command.c_str(), "r");
 	if (fp == NULL) {
@@ -1251,8 +1298,18 @@ def otaflash_impl():
 	if (dry)
 		command += "-d ";
 	if (!skipv.empty())
-		command += "--skip-verify \\"" + skipv + "\\" ";
-	command += "\\"" + arg + "\\" 2>&1";
+		command += "--skip-verify " + RecoveryShellQuote(skipv) + " ";
+	std::string expected_sha256 = DataManager::GetStrValue("tw_otaf_sha256");
+	if (!expected_sha256.empty() && (expected_sha256.size() != 64 ||
+		!std::all_of(expected_sha256.begin(), expected_sha256.end(),
+			[](unsigned char c) { return std::isxdigit(c); }))) {
+		gui_print("包 SHA-256 格式错误\\n");
+		operation_end(1);
+		return 0;
+	}
+	if (!expected_sha256.empty())
+		command += "--expected-sha256 " + RecoveryShellQuote(expected_sha256) + " ";
+	command += RecoveryShellQuote(arg) + " 2>&1";
 	LOGINFO("otaflash command: '%s'\\n", command.c_str());
 	FILE* fp = popen(command.c_str(), "r");
 	if (fp == NULL) {
@@ -1296,6 +1353,150 @@ int GUIAction::otaflashcheck(std::string arg)
 """ + anchor, 1))
 
 otaflash_impl()
+def otaflash_hash_migration():
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    if 'std::string expected_sha256 = DataManager::GetStrValue("tw_otaf_sha256");' in text:
+        print("[skip] OTA GUI package SHA256 migration")
+        return
+    old = '\tcommand += "\\"" + arg + "\\" 2>&1";'
+    new = ('\tstd::string expected_sha256 = DataManager::GetStrValue("tw_otaf_sha256");\n'
+        '\tif (!expected_sha256.empty() && (expected_sha256.size() != 64 ||\n'
+        '\t\t!std::all_of(expected_sha256.begin(), expected_sha256.end(),\n'
+        '\t\t\t[](unsigned char c) { return std::isxdigit(c); }))) {\n'
+        '\t\tgui_print("包 SHA-256 格式错误\\n");\n'
+        '\t\toperation_end(1);\n'
+        '\t\treturn 0;\n'
+        '\t}\n'
+        '\tif (!expected_sha256.empty())\n'
+        '\t\tcommand += "--expected-sha256 " + RecoveryShellQuote(expected_sha256) + " ";\n'
+        '\tcommand += RecoveryShellQuote(arg) + " 2>&1";')
+    assert old in text, "OTA GUI package SHA256 migration: 锚点未找到"
+    p.write_text(text.replace(old, new, 1))
+    print("[done] OTA GUI package SHA256 migration")
+
+otaflash_hash_migration()
+patch("ROM download shell quoting migration",
+    "bootable/recovery/gui/action.cpp",
+    '\tstd::string command = "romdl.sh \\"" + arg + "\\" 2>&1";',
+    '\tstd::string command = "romdl.sh " + RecoveryShellQuote(arg) + " 2>&1";')
+patch("OTA extract parts shell quoting migration",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tcommand += " -p \\"" + parts + "\\"";',
+    '\t\tcommand += " -p " + RecoveryShellQuote(parts);')
+patch("OTA extract source shell quoting migration",
+    "bootable/recovery/gui/action.cpp",
+    '\tcommand += " -o /sdcard/Download \\"" + arg + "\\" 2>&1";',
+    '\tcommand += " -o /sdcard/Download " + RecoveryShellQuote(arg) + " 2>&1";')
+patch("OTA skip list shell quoting migration",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tcommand += "--skip-verify \\"" + skipv + "\\" ";',
+    '\t\tcommand += "--skip-verify " + RecoveryShellQuote(skipv) + " ";')
+patch("OTA package hash shell quoting migration",
+    "bootable/recovery/gui/action.cpp",
+    '\t\tcommand += "--expected-sha256 \\"" + expected_sha256 + "\\" ";',
+    '\t\tcommand += "--expected-sha256 " + RecoveryShellQuote(expected_sha256) + " ";',
+    skip_if='RecoveryShellQuote(expected_sha256)')
+patch("OTA source shell quoting migration",
+    "bootable/recovery/gui/action.cpp",
+    '\tcommand += "\\"" + arg + "\\" 2>&1";',
+    '\tcommand += RecoveryShellQuote(arg) + " 2>&1";',
+    skip_if='command += RecoveryShellQuote(arg) + " 2>&1";')
+
+# 切槽必须返回并回读真实 bootctrl 状态,不能把失败当成成功
+patch("slot switch result declaration",
+    "bootable/recovery/partitions.hpp",
+    "void Set_Active_Slot(const string& Slot);",
+    "bool Set_Active_Slot(const string& Slot);")
+patch("slot switch result implementation",
+    "bootable/recovery/partitionmanager.cpp",
+    '''void TWPartitionManager::Set_Active_Slot(const string& Slot) {
+	if (Slot != "A" && Slot != "B") {
+		LOGERR("Set_Active_Slot invalid slot '%s'\\n", Slot.c_str());
+		return;
+	}
+	if (Active_Slot_Display == Slot)
+		return;
+	LOGINFO("Setting active slot %s\\n", Slot.c_str());
+#ifdef AB_OTA_UPDATER
+	if (!Active_Slot_Display.empty()) {
+		const auto module = BootControlClient::WaitForService();
+		if (module == nullptr) {
+			LOGERR("Error getting bootctrl module.\\n");
+		} else {
+			int32_t slot_number = 0;
+			if (Slot == "B")
+				slot_number = 1;
+			CommandResult result = module->SetActiveBootSlot(slot_number);
+			if (!result.success)
+				gui_msg(Msg(msg::kError, "unable_set_boot_slot=Error changing bootloader boot slot to {1}")(Slot));
+		}
+		DataManager::SetValue("tw_active_slot", Slot); // Doing this outside of this if block may result in a seg fault because the DataManager may not be ready yet
+	}
+#else
+	LOGERR("Boot slot feature not present\\n");
+#endif
+	Active_Slot_Display = Slot;
+	if (Fstab_Processed())
+		Update_System_Details();
+}''',
+    '''bool TWPartitionManager::Set_Active_Slot(const string& Slot) {
+	if (Slot != "A" && Slot != "B") {
+		LOGERR("Set_Active_Slot invalid slot '%s'\\n", Slot.c_str());
+		return false;
+	}
+	if (Active_Slot_Display == Slot)
+		return true;
+	LOGINFO("Setting active slot %s\\n", Slot.c_str());
+#ifdef AB_OTA_UPDATER
+	if (!Active_Slot_Display.empty()) {
+		const auto module = BootControlClient::WaitForService();
+		if (module == nullptr) {
+			LOGERR("Error getting bootctrl module.\\n");
+			return false;
+		}
+		int32_t slot_number = Slot == "B" ? 1 : 0;
+		CommandResult result = module->SetActiveBootSlot(slot_number);
+		if (!result.success) {
+			gui_msg(Msg(msg::kError, "unable_set_boot_slot=Error changing bootloader boot slot to {1}")(Slot));
+			return false;
+		}
+		if (module->GetCurrentSlot() != slot_number) {
+			LOGERR("Bootctrl readback did not switch to slot %s\\n", Slot.c_str());
+			return false;
+		}
+		DataManager::SetValue("tw_active_slot", Slot); // Doing this outside of this if block may result in a seg fault because the DataManager may not be ready yet
+	}
+#else
+	LOGERR("Boot slot feature not present\\n");
+	return false;
+#endif
+	Active_Slot_Display = Slot;
+	if (Fstab_Processed())
+		Update_System_Details();
+	return true;
+}''')
+def ota_slot_result_migration():
+    p = Path("bootable/recovery/gui/action.cpp")
+    original = p.read_text()
+    text = original
+    marker = 'if (!PartitionManager.Set_Active_Slot(other))'
+    if marker not in text:
+        old = '\t\t\t\tPartitionManager.Set_Active_Slot(other);'
+        new = ('\t\t\t\tif (!PartitionManager.Set_Active_Slot(other)) {\n'
+            '\t\t\t\t\tgui_print("切槽未获确认,请重启 recovery 核对槽位\\n");\n'
+            '\t\t\t\t\top_status = 1;\n'
+            '\t\t\t\t}')
+        assert old in text, "OTA GUI checks slot switch result: 锚点未找到"
+        text = text.replace(old, new, 1)
+    text = text.replace('切槽失败,请勿重启到新槽位\\n', '切槽未获确认,请重启 recovery 核对槽位\\n')
+    if text != original:
+        p.write_text(text)
+        print("[done] OTA GUI checks slot switch result")
+    else:
+        print("[skip] OTA GUI checks slot switch result")
+
+ota_slot_result_migration()
 
 # 16b 旧树迁移:已打过 otaflash 补丁的树补刷前切槽提示(新树由上面 impl 直接生成含提示版)
 patch("otaflash pre-flash slot hint",
@@ -1582,7 +1783,7 @@ wlan_button_guard()
 def wifi_save_persist():
     p = Path("bootable/recovery/gui/action.cpp")
     text = p.read_text()
-    if "Direct persist write by root GUI process" in text:
+    if "std::string ssid_hex;" in text:
         print("[skip] wifi save config on connect")
         return
     anchor = """    gui_forceRender();
@@ -1590,9 +1791,13 @@ def wifi_save_persist():
 }
 
 int GUIAction::wlangetstatus(std::string arg __unused) {"""
-    # 先清掉旧版补丁(save_config+cp 及更早的 /sdcard、/data/media/0 变体),回到原始锚点
+    old_start = text.find("    // Persist the configured network")
+    if old_start >= 0:
+        old_end = text.find(anchor, old_start)
+        assert old_end >= 0, "wifi_save_persist: 旧补丁结束位置未找到"
+        text = text[:old_start] + text[old_end:]
     import re
-    text2 = re.sub(
+    text = re.sub(
         r"    // Persist the configured network\(s\).*?"
         r"run_command_get_output\([^\n]*wpa_supplicant\.conf[^\n]*\);\n"
         r"\n",
@@ -1600,38 +1805,66 @@ int GUIAction::wlangetstatus(std::string arg __unused) {"""
         text,
         flags=re.S,
     )
-    # 旧版补丁是两行 run_command_get_output,上面的正则只吃掉一行,再兜底逐行删
-    # (只按 WiFi 配置相关 token 过滤,不能按 /sdcard/TWRP 路径——会误伤 themectl)
-    lines = [l for l in text2.split("\n")
+    lines = [l for l in text.split("\n")
              if "save_config" not in l and "wpa_supplicant.conf" not in l]
-    text2 = "\n".join(lines)
-    assert anchor in text2, "wifi_save_persist: 锚点未找到,源码可能已变更"
-    new_block = '''    // Persist the configured network so Wi-Fi reconnects automatically on the
-    // next boot. Direct persist write by root GUI process: the supplicant runs
-    // as uid wifi and SELinux denies it writing its own conf under /tmp, so
-    // wpa_cli save_config always fails (EACCES) in recovery. init_wlan.sh
-    // copies the persisted conf back to /tmp at boot.
+    text = "\n".join(lines)
+    assert anchor in text, "wifi_save_persist: 锚点未找到,源码可能已变更"
+    new_block = '''    // Write credentials atomically; keep the previous network on any failure.
     {
-        std::string wconf = "ctrl_interface=/tmp/recovery/sockets\\nupdate_config=1\\nap_scan=1\\n\\nnetwork={\\n";
-        wconf += "\\tssid=\\"" + selectedWlan + "\\"\\n";
-        wconf += "\\tkey_mgmt=" + key_mgmt + "\\n";
-        if (!password.empty() && encryption != "Open")
-            wconf += "\\tpsk=\\"" + password + "\\"\\n";
-        wconf += "}\\n";
-        TWFunc::Exec_Cmd("mkdir -p /persist/twrp");
-        std::ofstream wcf("/persist/twrp/wpa_supplicant.conf", std::ios::trunc);
-        if (wcf) {
-            wcf << wconf;
-            wcf.close();
-            chmod("/persist/twrp/wpa_supplicant.conf", 0644);
-            logBox->AddLogLine("[INFO] Wi-Fi config saved, auto-connect on next boot", "normal");
+        std::string ssid_hex;
+        static const char hex[] = "0123456789abcdef";
+        for (unsigned char c : selectedWlan) {
+            ssid_hex += hex[c >> 4];
+            ssid_hex += hex[c & 0x0f];
+        }
+        std::string psk_escaped;
+        bool psk_valid = true;
+        for (unsigned char c : password) {
+            if (c < 0x20 || c == 0x7f) {
+                psk_valid = false;
+                break;
+            }
+            if (c == '\\\\' || c == '"')
+                psk_escaped += '\\\\';
+            psk_escaped += c;
+        }
+        if (!psk_valid) {
+            logBox->AddLogLine("[ERROR] Wi-Fi password contains unsupported control characters", "error");
         } else {
-            logBox->AddLogLine("[ERROR] Failed to save Wi-Fi config to /persist", "error");
+            std::string wconf = "ctrl_interface=/tmp/recovery/sockets\\nupdate_config=1\\nap_scan=1\\n\\nnetwork={\\n";
+            wconf += "\\tssid=" + ssid_hex + "\\n";
+            wconf += "\\tkey_mgmt=" + key_mgmt + "\\n";
+            if (!password.empty() && encryption != "Open")
+                wconf += "\\tpsk=\\"" + psk_escaped + "\\"\\n";
+            wconf += "}\\n";
+            TWFunc::Exec_Cmd("mkdir -p /persist/twrp");
+            const std::string tmp_conf = "/persist/twrp/wpa_supplicant.conf.tmp";
+            const std::string saved_conf = "/persist/twrp/wpa_supplicant.conf";
+            int wcf = open(tmp_conf.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+            bool write_ok = wcf >= 0 && fchmod(wcf, 0600) == 0;
+            size_t written = 0;
+            while (write_ok && written < wconf.size()) {
+                ssize_t n = write(wcf, wconf.data() + written, wconf.size() - written);
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) {
+                    write_ok = false;
+                    break;
+                }
+                written += n;
+            }
+            if (write_ok && fsync(wcf) != 0) write_ok = false;
+            if (wcf >= 0 && close(wcf) != 0) write_ok = false;
+            if (write_ok && rename(tmp_conf.c_str(), saved_conf.c_str()) == 0) {
+                logBox->AddLogLine("[INFO] Wi-Fi config saved, auto-connect on next boot", "normal");
+            } else {
+                remove(tmp_conf.c_str());
+                logBox->AddLogLine("[ERROR] Failed to save Wi-Fi config to /persist", "error");
+            }
         }
     }
 
 ''' + anchor
-    p.write_text(text2.replace(anchor, new_block))
+    p.write_text(text.replace(anchor, new_block))
     print("[done] wifi save config on connect")
 
 wifi_save_persist()
@@ -1775,7 +2008,8 @@ if python3 -c "import PIL" 2>/dev/null; then
 	python3 "$DEVICE_DIR/tools/make_skyward_theme.py" "$PWD" "$DARK_THEME_SRC" \
 		&& cp -f "$DARK_THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/skyward_dark.zip"
 else
-	echo "    跳过主题重建(缺 PIL:pip install pillow)"
+	echo "错误:缺少 PIL，无法保证主题与当前补丁一致；请安装 pillow==10.2.0" >&2
+	exit 1
 fi
 
 echo "==> [4/5] 加载构建环境"

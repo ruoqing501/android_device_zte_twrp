@@ -17,7 +17,11 @@ if [ -z "$SRC" ]; then
 fi
 
 case "$SRC" in
-	http://*|https://*)
+	http://*)
+		[ "${NXDL_ALLOW_INSECURE_HTTP:-}" = 1 ] || { echo "错误:默认仅允许 HTTPS 下载"; exit 1; }
+		exec otaripper $PASSTHRU ${PARTS:+-p "$PARTS"} -o "$OUT" "$SRC"
+		;;
+	https://*)
 		exec otaripper $PASSTHRU ${PARTS:+-p "$PARTS"} -o "$OUT" "$SRC"
 		;;
 esac

@@ -1,3 +1,4 @@
+#include <cctype>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -23,7 +24,10 @@
 #include <android-base/properties.h>
 #include <BootControlClient.h>
 #include <liblp/builder.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/rsa.h>
 #include <verity/hash_tree_builder.h>
 #include <fs_mgr_dm_linear.h>
 #include <liblp/liblp.h>
@@ -176,6 +180,149 @@ static bool ReadPayloadBlob(int payload_fd, uint64_t data_base,
     if (r <= 0) return false;
     d += r;
   }
+  return true;
+}
+
+static bool ParseSha256Hex(std::string value, std::string* normalized) {
+  if (value.size() != SHA256_DIGEST_LENGTH * 2) return false;
+  for (char& c : value) {
+    if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
+    c = std::tolower(static_cast<unsigned char>(c));
+  }
+  *normalized = std::move(value);
+  return true;
+}
+
+static bool HashFdRanges(int fd, const std::vector<std::pair<uint64_t, uint64_t>>& ranges,
+                         uint8_t out[SHA256_DIGEST_LENGTH]) {
+  SHA256_CTX ctx;
+  SHA256_Init(&ctx);
+  std::vector<uint8_t> buf(kChunk);
+  for (const auto& range : ranges) {
+    uint64_t done = 0;
+    while (done < range.second) {
+      size_t want = std::min<uint64_t>(kChunk, range.second - done);
+      ssize_t r = pread(fd, buf.data(), want, range.first + done);
+      if (r <= 0) return false;
+      SHA256_Update(&ctx, buf.data(), r);
+      done += r;
+    }
+  }
+  SHA256_Final(out, &ctx);
+  return true;
+}
+
+using EvpKey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
+
+static bool LoadTrustedKeys(const std::string& path, std::vector<EvpKey>* keys) {
+  std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_file(path.c_str(), "r"), BIO_free);
+  if (!bio) {
+    ERR("无法读取受信 OTA 公钥 %s", path.c_str());
+    return false;
+  }
+  while (true) {
+    EVP_PKEY* raw = PEM_read_bio_PUBKEY(bio.get(), nullptr, nullptr, nullptr);
+    if (!raw) break;
+    keys->emplace_back(raw, EVP_PKEY_free);
+  }
+  ERR_clear_error();
+  if (keys->empty()) {
+    ERR("受信 OTA 公钥文件为空或格式错误: %s", path.c_str());
+    return false;
+  }
+  return true;
+}
+
+static bool VerifySignatureBlob(const std::vector<uint8_t>& blob,
+                                const uint8_t hash[SHA256_DIGEST_LENGTH],
+                                const std::vector<EvpKey>& keys) {
+  chromeos_update_engine::Signatures signatures;
+  if (!signatures.ParseFromArray(blob.data(), blob.size()) || signatures.signatures_size() == 0) {
+    ERR("payload 签名块为空或无法解析");
+    return false;
+  }
+  for (const auto& signature : signatures.signatures()) {
+    if (signature.has_unpadded_signature_size() &&
+        signature.unpadded_signature_size() > signature.data().size()) {
+      ERR("payload 签名长度字段异常");
+      return false;
+    }
+    size_t sig_size = signature.has_unpadded_signature_size()
+                          ? signature.unpadded_signature_size()
+                          : signature.data().size();
+    const auto* sig = reinterpret_cast<const uint8_t*>(signature.data().data());
+    for (const auto& key : keys) {
+      std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> ctx(
+          EVP_PKEY_CTX_new(key.get(), nullptr), EVP_PKEY_CTX_free);
+      if (!ctx || EVP_PKEY_verify_init(ctx.get()) <= 0 ||
+          EVP_PKEY_CTX_set_signature_md(ctx.get(), EVP_sha256()) <= 0) {
+        continue;
+      }
+      if (EVP_PKEY_base_id(key.get()) == EVP_PKEY_RSA &&
+          EVP_PKEY_CTX_set_rsa_padding(ctx.get(), RSA_PKCS1_PADDING) <= 0) {
+        continue;
+      }
+      int rc = EVP_PKEY_verify(ctx.get(), sig, sig_size, hash, SHA256_DIGEST_LENGTH);
+      if (rc == 1) return true;
+      ERR_clear_error();
+    }
+  }
+  return false;
+}
+
+static bool VerifyPayloadSignatures(int fd, uint64_t file_size, uint64_t metadata_size,
+                                    uint32_t metadata_sig_size, uint64_t data_base,
+                                    const DeltaArchiveManifest& manifest,
+                                    const std::string& key_path, bool* authenticated) {
+  *authenticated = false;
+  std::vector<EvpKey> keys;
+  if (!LoadTrustedKeys(key_path, &keys)) return false;
+  if (!manifest.has_signatures_offset() && !manifest.has_signatures_size()) {
+    LOG("ota_apply: payload 无内嵌签名，将要求包外 SHA-256 校验");
+    return true;
+  }
+  if (!manifest.has_signatures_offset() || !manifest.has_signatures_size() ||
+      manifest.signatures_size() == 0 || manifest.signatures_size() > 16 * 1024 * 1024 ||
+      metadata_sig_size > 16 * 1024 * 1024) {
+    ERR("payload 签名字段缺失或长度异常");
+    return false;
+  }
+  if (manifest.signatures_offset() > file_size || data_base > file_size ||
+      manifest.signatures_offset() > file_size - data_base) {
+    ERR("payload 签名偏移超出文件");
+    return false;
+  }
+  uint64_t signature_offset = data_base + manifest.signatures_offset();
+  if (manifest.signatures_size() != file_size - signature_offset) {
+    ERR("payload 签名偏移/长度与文件大小不符");
+    return false;
+  }
+  uint8_t payload_hash[SHA256_DIGEST_LENGTH];
+  if (!HashFdRanges(fd,
+                    {{0, metadata_size}, {data_base, signature_offset - data_base}},
+                    payload_hash)) {
+    ERR("计算 payload 签名哈希失败");
+    return false;
+  }
+  std::vector<uint8_t> signature_blob(manifest.signatures_size());
+  if (!ReadPayloadBlob(fd, 0, signature_offset, signature_blob.size(), signature_blob.data()) ||
+      !VerifySignatureBlob(signature_blob, payload_hash, keys)) {
+    ERR("payload 数据签名验证失败，拒绝处理该包");
+    return false;
+  }
+  if (metadata_sig_size > 0) {
+    uint8_t metadata_hash[SHA256_DIGEST_LENGTH];
+    std::vector<uint8_t> metadata_signature(metadata_sig_size);
+    if (!HashFdPrefix(fd, metadata_size, metadata_hash) ||
+        !ReadPayloadBlob(fd, 0, metadata_size, metadata_signature.size(),
+                         metadata_signature.data()) ||
+        !VerifySignatureBlob(metadata_signature, metadata_hash, keys)) {
+      ERR("payload 元数据签名验证失败，拒绝处理该包");
+      return false;
+    }
+  }
+  LOG("ota_apply: payload 签名验证通过（%s）", key_path.c_str());
+  *authenticated = true;
   return true;
 }
 
@@ -714,7 +861,11 @@ static void Usage(const char* argv0) {
           "  --skip-flash a,b   跳过写入(仍参与基线校验)\n"
           "  --target-slot S    目标槽位 a|b|active|inactive(默认 inactive,与官方一致)\n"
           "  --active-slot S    显式指定活动槽 a|b(跳过自动判定与交叉校验)\n"
-          "  --dry-run          只做基线校验,不应用\n",
+          "  --expected-sha256 H  校验完整 payload.bin 的 SHA-256(包外可信摘要)\n"
+          "  --trusted-key FILE  用于 payload 验签的受信 PEM 公钥\n"
+          "                      默认查找 /persist/twrp/ota_payload_pubkey.pem 和\n"
+          "                      /twres/ota_payload_pubkey.pem\n"
+          "  --dry-run          只做身份与基线校验,不应用\n",
           argv0);
 }
 
@@ -732,6 +883,7 @@ static void SplitCsv(const std::string& s, std::set<std::string>* out) {
 int main(int argc, char** argv) {
   std::string payload_path, staging = "/sdcard/ota_apply_stage";
   std::string target_req = "inactive", active_req;
+  std::string expected_sha256, trusted_key;
   std::set<std::string> parts_filter, skip_filter, skip_verify, skip_flash;
   bool dry_run = false, no_flash = false;
   for (int i = 1; i < argc; i++) {
@@ -752,6 +904,10 @@ int main(int argc, char** argv) {
       target_req = argv[++i];
     } else if (a == "--active-slot" && i + 1 < argc) {
       active_req = argv[++i];
+    } else if (a == "--expected-sha256" && i + 1 < argc) {
+      expected_sha256 = argv[++i];
+    } else if (a == "--trusted-key" && i + 1 < argc) {
+      trusted_key = argv[++i];
     } else if (a == "--dry-run") {
       dry_run = true;
     } else if (a == "--no-flash") {
@@ -764,6 +920,24 @@ int main(int argc, char** argv) {
   if (payload_path.empty()) {
     Usage(argv[0]);
     return 2;
+  }
+  if (!expected_sha256.empty() && !ParseSha256Hex(expected_sha256, &expected_sha256)) {
+    ERR("--expected-sha256 必须是 64 位十六进制 SHA-256");
+    return 2;
+  }
+  if (trusted_key.empty()) {
+    for (const char* path : {"/persist/twrp/ota_payload_pubkey.pem",
+                             "/twres/ota_payload_pubkey.pem"}) {
+      if (access(path, R_OK) == 0) {
+        trusted_key = path;
+        break;
+      }
+    }
+  }
+  if (expected_sha256.empty() && trusted_key.empty()) {
+    ERR("缺少可信校验：请提供 --expected-sha256，或安装受信 OTA 公钥");
+    ERR("公钥路径: /persist/twrp/ota_payload_pubkey.pem");
+    return 1;
   }
 
   // --skip 等价于同时跳过校验与写入
@@ -828,16 +1002,37 @@ int main(int argc, char** argv) {
     return 1;
   }
 
+  struct stat payload_stat;
+  if (fstat(fd, &payload_stat) != 0 || payload_stat.st_size < 24) {
+    ERR("无法取得 payload 大小或文件过短");
+    return 1;
+  }
+  uint64_t payload_size = payload_stat.st_size;
   uint8_t hdr[24];
   if (pread(fd, hdr, sizeof(hdr), 0) != (ssize_t)sizeof(hdr) || memcmp(hdr, "CrAU", 4)) {
     ERR("不是有效的 payload.bin");
+    return 1;
+  }
+  uint64_t major_version = 0;
+  for (int i = 0; i < 8; i++) major_version = (major_version << 8) | hdr[4 + i];
+  if (major_version != 2) {
+    ERR("不支持的 payload 主版本: %" PRIu64, major_version);
     return 1;
   }
   uint64_t manifest_size = 0;
   for (int i = 0; i < 8; i++) manifest_size = (manifest_size << 8) | hdr[12 + i];
   uint32_t sig_size = 0;
   for (int i = 0; i < 4; i++) sig_size = (sig_size << 8) | hdr[20 + i];
-  uint64_t data_base = 24 + manifest_size + sig_size;
+  if (manifest_size > 64 * 1024 * 1024 || manifest_size > payload_size - 24) {
+    ERR("manifest 长度超出文件或超过 64 MiB 安全上限");
+    return 1;
+  }
+  uint64_t metadata_size = 24 + manifest_size;
+  if (sig_size > payload_size - metadata_size) {
+    ERR("元数据签名长度超出文件");
+    return 1;
+  }
+  uint64_t data_base = metadata_size + sig_size;
 
   std::vector<uint8_t> mbuf(manifest_size);
   if (!ReadPayloadBlob(fd, 0, 24, manifest_size, mbuf.data())) {
@@ -848,6 +1043,45 @@ int main(int argc, char** argv) {
   if (!ma.ParseFromArray(mbuf.data(), mbuf.size())) {
     ERR("解析 manifest 失败");
     return 1;
+  }
+  bool authenticated = false;
+  if (!expected_sha256.empty()) {
+    uint8_t actual[SHA256_DIGEST_LENGTH];
+    std::string actual_hex;
+    if (HashFdPrefix(fd, payload_size, actual))
+      actual_hex = Hex(actual, sizeof(actual));
+    if (actual_hex != expected_sha256) {
+      ERR("完整 payload SHA-256 不匹配，拒绝处理该包");
+      return 1;
+    }
+    LOG("ota_apply: 包外 SHA-256 校验通过");
+    authenticated = true;
+  }
+  if (!trusted_key.empty()) {
+    bool signature_authenticated = false;
+    if (!VerifyPayloadSignatures(fd, payload_size, metadata_size, sig_size, data_base, ma,
+                                 trusted_key, &signature_authenticated)) {
+      return 1;
+    }
+    authenticated = authenticated || signature_authenticated;
+  }
+  if (!authenticated) {
+    ERR("payload 无可用受信签名；请提供正确的 --expected-sha256 后重试");
+    return 1;
+  }
+  for (const auto& p : ma.partitions()) {
+    const std::string& name = p.partition_name();
+    bool valid_name = !name.empty() && name != "." && name != "..";
+    for (unsigned char c : name) {
+      if (!std::isalnum(c) && c != '-' && c != '_' && c != '.') valid_name = false;
+    }
+    if (!valid_name || !p.has_new_partition_info() || p.new_partition_info().size() == 0 ||
+        p.new_partition_info().hash().size() != SHA256_DIGEST_LENGTH ||
+        (p.has_old_partition_info() &&
+         p.old_partition_info().hash().size() != SHA256_DIGEST_LENGTH)) {
+      ERR("manifest 分区信息不完整或不安全: %s", name.c_str());
+      return 1;
+    }
   }
   uint32_t bs = ma.block_size() ? ma.block_size() : 4096;
   LOG("ota_apply: 共 %d 个分区,块大小 %u", ma.partitions_size(), bs);
@@ -1056,7 +1290,7 @@ int main(int argc, char** argv) {
     }
     LOG("ota_apply: [%zu/%zu] 应用 %s ...", i + 1, parts.size(), name.c_str());
 
-    if (tgt_dev[i].find("/dev/block/mapper/") == 0) {
+    if (!no_flash && tgt_dev[i].find("/dev/block/mapper/") == 0) {
       std::string lname = tgt_dev[i].substr(strlen("/dev/block/mapper/"));
       if (!GrowLogicalPartition(tgt_dev[i], lname, new_size)) return 1;
     }
@@ -1112,7 +1346,12 @@ int main(int argc, char** argv) {
       unlink(stage.c_str());
       return 1;
     }
-    fsync(ofd);
+    if (fsync(ofd) != 0) {
+      ERR("暂存文件 %s 落盘失败: %s", stage.c_str(), strerror(errno));
+      close(ofd);
+      unlink(stage.c_str());
+      return 1;
+    }
 
     if (p.has_new_partition_info() && !p.new_partition_info().hash().empty()) {
       uint8_t h[SHA256_DIGEST_LENGTH];
@@ -1137,8 +1376,11 @@ int main(int argc, char** argv) {
     }
 
     if (no_flash) {
+      if (close(ofd) != 0) {
+        ERR("关闭暂存文件 %s 失败: %s", stage.c_str(), strerror(errno));
+        return 1;
+      }
       LOG("ota_apply: %s 应用并校验通过(--no-flash,未写块设备)", name.c_str());
-      close(ofd);
       if (getenv("OTA_APPLY_KEEP_STAGE"))
         LOG("ota_apply: 保留暂存文件 %s", stage.c_str());
       else
@@ -1157,28 +1399,66 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> buf(kChunk);
     uint64_t d = 0;
     ok = true;
+    int io_error = 0;
     while (d < new_size) {
       size_t want = std::min<uint64_t>(kChunk, new_size - d);
       ssize_t r = pread(ofd, buf.data(), want, d);
-      if (r <= 0) { ok = false; break; }
+      if (r <= 0) {
+        io_error = r == 0 ? EIO : errno;
+        ok = false;
+        break;
+      }
       uint64_t w = 0;
       while (w < (uint64_t)r) {
         ssize_t wr = write(tfd, buf.data() + w, r - w);
-        if (wr <= 0) { ok = false; break; }
+        if (wr < 0 && errno == EINTR) continue;
+        if (wr <= 0) {
+          io_error = wr == 0 ? EIO : errno;
+          ok = false;
+          break;
+        }
         w += wr;
       }
       if (!ok) break;
       d += r;
     }
-    fsync(tfd);
-    close(tfd);
-    close(ofd);
+    if (ok && fsync(tfd) != 0) {
+      io_error = errno;
+      ok = false;
+    }
+    if (close(tfd) != 0 && ok) {
+      io_error = errno;
+      ok = false;
+    }
+    if (close(ofd) != 0 && ok) {
+      io_error = errno;
+      ok = false;
+    }
     if (!ok) {
-      ERR("ota_apply: 写入分区 %s 失败(已写 %" PRIu64 "/%" PRIu64 " 字节): %s", name.c_str(),
-          d, new_size, strerror(errno));
+      ERR("ota_apply: 写入/落盘分区 %s 失败(已读 %" PRIu64 "/%" PRIu64 " 字节): %s",
+          name.c_str(), d, new_size, strerror(io_error));
       ERR("ota_apply: 已校验的完整镜像保留在 %s,可手动 dd 恢复", stage.c_str());
       return 1;
     }
+    errno = 0;
+    int verify_fd = open(tgt_dev[i].c_str(), O_RDONLY);
+    uint8_t target_hash[SHA256_DIGEST_LENGTH];
+    bool readback_ok = verify_fd >= 0 && HashFdPrefix(verify_fd, new_size, target_hash) &&
+        Hex(target_hash, sizeof(target_hash)) ==
+            Hex(reinterpret_cast<const uint8_t*>(p.new_partition_info().hash().data()),
+                p.new_partition_info().hash().size());
+    int readback_error = errno;
+    if (verify_fd >= 0 && close(verify_fd) != 0) {
+      readback_ok = false;
+      readback_error = errno;
+    }
+    if (!readback_ok) {
+      ERR("ota_apply: 分区 %s 写入后读回校验失败: %s", name.c_str(),
+          readback_error ? strerror(readback_error) : "SHA-256 不匹配");
+      ERR("ota_apply: 已校验的完整镜像保留在 %s,可手动 dd 恢复", stage.c_str());
+      return 1;
+    }
+    LOG("ota_apply: 分区 %s 写入及读回校验通过", name.c_str());
     unlink(stage.c_str());
 
     done_size += new_size;
