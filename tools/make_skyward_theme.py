@@ -570,7 +570,7 @@ def style_card_backgrounds(xml):
 
 \t\t<style name="mount_list">
 \t\t\t<highlight color="%fileselector_highlight_color%"/>
-\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%transparent%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
 \t\t\t<dimensions lineh="%slidervalue_lineh%" linepadding="%slidervalue_padding%" sliderw="%slidervalue_sliderw%" sliderh="%slidervalue_sliderh%"/>
 \t\t\t<icon selected="skyward_mount_switch_true" unselected="skyward_mount_switch_false" placement="right"/>
 \t\t\t<separator color="%transparent%" height="0"/>
@@ -1167,7 +1167,7 @@ def make_mount_page(xml):
     usb_available = '\t\t\t\t<condition var1="tw_has_usb_storage" var2="1"/>\n'
     mtp_available = '\t\t\t\t<condition var1="tw_has_mtp" var2="1"/>\n'
     operations = [text("存储与连接", 86, 1290, "text_section"),
-                  image("skyward_list_card", 36, 1340, 1008, 330)]
+                  image("skyward_list_card", 36, 1340, 1008, 370)]
     operations.append(toggle(
         "USB 存储空间", "挂载到电脑", 1340, "tw_skyward_usb_storage",
         '\t\t\t\t<action function="page">usb_mount</action>',
@@ -1508,7 +1508,6 @@ def add_about_page(xml):
         return xml
 
     title_color = "#E2C6F0" if DARK else "#A05AA8"
-    version_color = "#C5A9D0" if DARK else "#A987AE"
 
     def about_text(value, x, y, font="font_s", color="%text_color%", placement=None, conditions=""):
         align = f' placement="{placement}"' if placement is not None else ""
@@ -1525,7 +1524,7 @@ def add_about_page(xml):
         text_y = y + (h - 60) // 2
         parts.extend((
             about_text(label, 96, text_y),
-            about_text(value, 920, text_y, "font_value", "%value_color%", 1),
+            about_text(value, 950, text_y, "font_value", "%value_color%", 1),
         ))
         if target:
             parts.append(image("skyward_chevron", 964, y + (h - 48) // 2))
@@ -1546,9 +1545,7 @@ def add_about_page(xml):
 
     page = f'''\t\t<page name="skyward_about">
 \t\t\t<template name="about_page"/>
-{about_text("Skyward", 540, 400, "font_m", title_color, 5)}
-{about_text("1.0.0", 540, 470, "font_value", version_color, 5)}
-{image("skyward_signature", 330, 505, 420, 70)}
+{about_text("Skyward", 540, 400, "font_l", title_color, 5)}
 {image("skyward_list_card", 36, 760, 1008, 360)}
 {fact("设备型号", "%tw_device_model%", 760, h=90)}
 {fact("存储空间", "512GB", 850, h=90)}
@@ -1610,7 +1607,6 @@ def add_about_page(xml):
 {version_card("Android 版本", "%tw_device_android% | Android 安全更新：%tw_device_security_patch%", 1160)}
 {image("skyward_list_card", 36, 1300, 1008, 270)}
 {about_text("Recovery 版本", 84, 1318)}
-{about_text("Skyward 1.0.0", 84, 1365, "font_value", "%value_color%")}
 {about_text("内核版本", 84, 1418)}
 {about_text("%tw_device_kernel_short%", 84, 1458, "font_s", "%value_color%")}
 {about_text("%tw_device_kernel_build%", 84, 1505, "font_compact", "%value_color%")}

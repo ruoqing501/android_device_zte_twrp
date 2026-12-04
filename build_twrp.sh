@@ -906,9 +906,9 @@ patch("skyward mount list rendering",
 \t\t\tint textX = mRenderX + 24;
 \t\t\tint textW = mRenderW - maxIconWidth - 72;
 \t\t\tif (mSubtitleFont && mSubtitleFont->GetResource()) {
-\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight / 3, text.c_str(), mFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
+\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight / 4, text.c_str(), mFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
 \t\t\t\tgr_color(mSubtitleColor.red, mSubtitleColor.green, mSubtitleColor.blue, mSubtitleColor.alpha);
-\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight * 2 / 3, mList.at(itemindex).Mount_Point.c_str(), mSubtitleFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
+\t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight * 3 / 4, mList.at(itemindex).Mount_Point.c_str(), mSubtitleFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
 \t\t\t} else {
 \t\t\t\tgr_textEx_scaleW(textX, yPos + actualItemHeight / 2, text.c_str(), mFont->GetResource(), textW, TEXT_ONLY_RIGHT, 0);
 \t\t\t}
@@ -924,7 +924,16 @@ patch("skyward mount list rendering",
 \t}
 
 \tRenderStdItem(yPos, selected, icon, text.c_str());
-}''')
+}''', skip_if='if (ListType == "mount" && mIconRight) {')
+
+patch("skyward mount subtitle spacing",
+    "bootable/recovery/gui/partitionlist.cpp",
+    'yPos + actualItemHeight / 3, text.c_str()',
+    'yPos + actualItemHeight / 4, text.c_str()')
+patch("skyward mount path spacing",
+    "bootable/recovery/gui/partitionlist.cpp",
+    'yPos + actualItemHeight * 2 / 3, mList.at(itemindex).Mount_Point.c_str()',
+    'yPos + actualItemHeight * 3 / 4, mList.at(itemindex).Mount_Point.c_str()')
 
 # 9k 修复 zip 主题开机 CJK 不渲染:语言包的 fontoverride 在基础字体资源加载前
 #    被跳过(origFontSize 未初始化),页面加载完成后重放当前语言(splash 除外)
