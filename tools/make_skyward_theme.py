@@ -589,11 +589,11 @@ def style_card_backgrounds(xml):
 
 \t\t<style name="compact_listbox">
 \t\t\t<highlight color="%fileselector_highlight_color%"/>
-\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%transparent%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
 \t\t\t<separator color="%transparent%" height="0"/>
-\t\t\t<icon selected="skyward_radio_true" unselected="skyward_radio_false"/>
+\t\t\t<icon selected="skyward_radio_true" unselected="skyward_radio_false" placement="right"/>
 \t\t\t<background color="%transparent%"/>
-\t\t\t<font resource="font_compact" spacing="0" color="%text_color%" highlightcolor="%accent_color%"/>
+\t\t\t<font resource="font_compact" spacing="24" color="%text_color%" highlightcolor="%accent_color%"/>
 \t\t</style>
 
 \t\t<style name="choice_listbox">
@@ -1936,10 +1936,13 @@ def refine_remaining_pages(xml):
     if language_header is not None:
         language_list.remove(language_header)
     language_icon = language_list.find("icon")
-    if language_icon is not None:
-        language_list.remove(language_icon)
+    if language_icon is None:
+        language_icon = ET.SubElement(language_list, "icon")
+    language_icon.set("selected", "skyward_radio_true")
+    language_icon.set("unselected", "skyward_radio_false")
+    language_icon.set("placement", "right")
     button_grid(pages["settings"], 1100, full=True)
-    button_grid(pages["settings_language"], 1650, full=True)
+    button_grid(pages["settings_language"], 1660, full=True)
     button_grid(pages["romdl_nx809j"], 1350, full=True)
     button_grid(pages["romdl_nx741j"], 1350, full=True)
     button_grid(pages["advancedwipe"], 1450, full=True)
