@@ -2,11 +2,10 @@
 # All rights reserved.
 # Confidential and Proprietary - Qualcomm Technologies, Inc.
 
-on init
-    start vendor.keymint
-
+# Started by prepdecrypt.sh after OS version/patch props are fixed.
 service vendor.keymint /vendor/bin/hw/android.hardware.security.onekeymint-service-qti
     class early_hal
+    disabled
     user system
     group system drmrpc
     seclabel u:r:recovery:s0

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Pin TWRP-Test twrp-16.0 forks to revisions from just before commit
+  9f11eef7ee "recovery: Rename minuitwrp to twrpminui" (2026-08-23).
+  build_twrp.sh patches target the classic GUI, bootable/recovery/minuitwrp and
+  the pre-4e346236 TWRP app page (installapp), so the moving twrp-16.0
+  so the moving twrp-16.0 branches must not be used as-is.
+-->
+<manifest>
+  <remove-project name="android_bionic"/>
+  <project path="bionic" name="android_bionic" remote="twrp-16.0" revision="99926c766ef7f121950611f047dba4769a25226c"/>
+  <remove-project name="android_bootable_recovery"/>
+  <project path="bootable/recovery" name="android_bootable_recovery" remote="twrp-16.0" revision="3f10cca404d569152c962ad01a5cde4f806db0e1"/>
+  <remove-project name="android_build"/>
+  <project path="build/make" name="android_build" remote="twrp-16.0" revision="3b5b2b43b8e2200ef92b7b814a84c8dde8b74121"/>
+  <remove-project name="android_build_soong"/>
+  <project path="build/soong" name="android_build_soong" remote="twrp-16.0" revision="91bdc79cffb29d35b2d46a33204c061c3e7ed4f7"/>
+  <remove-project name="android_cts"/>
+  <project path="cts" name="android_cts" remote="twrp-16.0" revision="e70f92f52c9830ee8f93d89d032e2b14765c5941"/>
+  <remove-project name="android_external_exfatprogs"/>
+  <project path="external/exfatprogs" name="android_external_exfatprogs" remote="twrp-16.0" revision="a227032b66d1256eb912f6c443ae2a00799dbc27"/>
+  <remove-project name="android_external_freetype"/>
+  <project path="external/freetype" name="android_external_freetype" remote="twrp-16.0" revision="d968d2541f7158e18ab22680bfa08a538019bf6a"/>
+  <remove-project name="android_external_icu"/>
+  <project path="external/icu" name="android_external_icu" remote="twrp-16.0" revision="6fefff4e125c1b1a332fbce6d0d2da323b203865"/>
+  <remove-project name="android_external_libchrome"/>
+  <project path="external/libchrome" name="android_external_libchrome" remote="twrp-16.0" revision="ea5e82b2c1b9e741903be0dcdaf66af60b23c951"/>
+  <remove-project name="android_external_libmicrohttpd"/>
+  <project path="external/libmicrohttpd" name="android_external_libmicrohttpd" remote="twrp-16.0" revision="37408f6e22f1fe935129e11f1a5c9a5091b4b97a"/>
+  <remove-project name="android_external_libncurses"/>
+  <project path="external/libncurses" name="android_external_libncurses" remote="twrp-16.0" revision="cf8d1a3f3b0ab6f9385c3361e1aada7ecc635ad6"/>
+  <remove-project name="android_external_libvpx"/>
+  <project path="external/libvpx" name="android_external_libvpx" remote="twrp-16.0" revision="718dd469f67964d8f5fd4c8ebf09513bbfa50146"/>
+  <remove-project name="android_external_libwebm"/>
+  <project path="external/libwebm" name="android_external_libwebm" remote="twrp-16.0" revision="103e46e4cd4b6efcf6001f23fa8665fb110abf8d"/>
+  <remove-project name="android_external_libxml2"/>
+  <project path="external/libxml2" name="android_external_libxml2" remote="twrp-16.0" revision="97b8b0bcb00b062c418758d40db2208fe04ab0c7"/>
+  <remove-project name="android_external_lvgl"/>
+  <project path="external/lvgl" name="android_external_lvgl" remote="twrp-16.0" revision="28714550785a8bb620da697346eb6c8c5f61b7ec"/>
+  <remove-project name="external_magisk-prebuilt"/>
+  <project path="external/magisk-prebuilt" name="external_magisk-prebuilt" remote="twrp-16.0" revision="a1bc475a67dcd34a73d23eeb1c46f84f8a1236a5"/>
+  <remove-project name="android_external_scrypt"/>
+  <project path="external/scrypt" name="android_external_scrypt" remote="twrp-16.0" revision="19e0168446d3955ab17c56be1f1d1eb92616c44a"/>
+  <remove-project name="android_se_omapi"/>
+  <project path="external/se_omapi" name="android_se_omapi" remote="twrp-16.0" revision="637d1911a25ee1f9ee81fded6979a78074ba646f"/>
+  <remove-project name="android_external_sqlite"/>
+  <project path="external/sqlite" name="android_external_sqlite" remote="twrp-16.0" revision="0cffd67e0aeca8e7427c5398142ed8edf0e29ce1"/>
+  <remove-project name="android_external_wpa_supplicant_8"/>
+  <project path="external/wpa_supplicant_8" name="android_external_wpa_supplicant_8" remote="twrp-16.0" revision="19c8ab27b3d7dd00974e9e74c82dd1fe8ba80d9f"/>
+  <remove-project name="android_external_zstd"/>
+  <project path="external/zstd" name="android_external_zstd" remote="twrp-16.0" revision="7a8e6fea5ce69cdd3c7ed0d18d6480d7770503eb"/>
+  <remove-project name="android_frameworks_base"/>
+  <project path="frameworks/base" name="android_frameworks_base" remote="twrp-16.0" revision="99b01a65cc4c104933788b3143285ab6bae65827"/>
+  <remove-project name="android_frameworks_hardware_interfaces"/>
+  <project path="frameworks/hardware/interfaces" name="android_frameworks_hardware_interfaces" remote="twrp-16.0" revision="51d97a046f77b7dc3531cc6bb99407539d4e29b6"/>
+  <remove-project name="android_hardware_interfaces"/>
+  <project path="hardware/interfaces" name="android_hardware_interfaces" remote="twrp-16.0" revision="185265a4c2dccc7f6770ea08eddd36a15b2035b6"/>
+  <remove-project name="android_system_core"/>
+  <project path="system/core" name="android_system_core" remote="twrp-16.0" revision="ea939a2ec81a18190dfbd18b2642ddc22af4c0a0"/>
+  <remove-project name="android_system_extras"/>
+  <project path="system/extras" name="android_system_extras" remote="twrp-16.0" revision="e7a43388bdbb2774b955ed5c7fca1fa83fd61c64"/>
+  <remove-project name="android_system_hardware_interfaces"/>
+  <project path="system/hardware/interfaces" name="android_system_hardware_interfaces" remote="twrp-16.0" revision="f3d42be8ff32eb4ff00873bf2762d13c013d314a"/>
+  <remove-project name="android_system_keymaster"/>
+  <project path="system/keymaster" name="android_system_keymaster" remote="twrp-16.0" revision="1d26bd0ab27ccf3ed1af84e6514026ea4167bf3f"/>
+  <remove-project name="android_system_libhidl"/>
+  <project path="system/libhidl" name="android_system_libhidl" remote="twrp-16.0" revision="9bb79519173ff86773dfd144172bcd789fc88e01"/>
+  <remove-project name="android_system_libziparchive"/>
+  <project path="system/libziparchive" name="android_system_libziparchive" remote="twrp-16.0" revision="8c51527debf9394dfa515f7e6c7941d2720c6d01"/>
+  <remove-project name="android_system_security"/>
+  <project path="system/security" name="android_system_security" remote="twrp-16.0" revision="d614e274b585a67e80d3d3fbc3a6e9f695998f78"/>
+  <remove-project name="android_system_sepolicy"/>
+  <project path="system/sepolicy" name="android_system_sepolicy" remote="twrp-16.0" revision="bb100837941584a7d0f8c2969eeaebf9c56da8fc"/>
+  <remove-project name="android_system_update_engine"/>
+  <project path="system/update_engine" name="android_system_update_engine" remote="twrp-16.0" revision="b451120ede75393948160631f699c419f427a692"/>
+  <remove-project name="android_system_vold"/>
+  <project path="system/vold" name="android_system_vold" remote="twrp-16.0" revision="4c83041ec61f9b482085685f1e6aed5a62f103aa"/>
+  <remove-project name="android_vendor_twrp"/>
+  <project path="vendor/twrp" name="android_vendor_twrp" remote="twrp-16.0" revision="9633d05e4aa67faf8ed46bb775c77d6cad17fb42"/>
+</manifest>

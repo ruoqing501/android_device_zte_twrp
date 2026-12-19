@@ -2,17 +2,23 @@
     Input:
         vendor/qcom/opensource/core-utils/vendor_framework_compatibility_matrix.xml
         vendor/qcom/opensource/core-utils/vendor_framework_compatibility_matrix_ztedisp.xml
+        vendor/zte/common/configs/zte_framework_compatibility_matrix.xml
         vendor/zte/audio_ext/btaudio_intermediate/compatibility-matrix.xml
         vendor/zte/fingerprint/fingerprint_system/framework_comp_matrix/ifaaaidl_framework_comp_matrix.xml
         vendor/zte/fingerprint/fingerprint_system/framework_comp_matrix/gf95xx_framework_comp_matrix_aidl.xml
+        vendor/zte/fingerprint/fingerprint_system/framework_comp_matrix/ztecmd_tp_comp_matrix_aidl.xml
+        vendor/zte/interfaces/aimodelservice_aidl/vendor/zte/acousticservice/compatibility_matrix.xml
+        vendor/zte/nooks/nook-diag/vendor.zte.nook.diag-compatibility-matrix.xml
         vendor/zte/nooks/nook-modem/vendor.zte.nook.modem-compatibility-matrix-ds.xml
+        vendor/zte/nooks/nook-sns/vendor.zte.nook.sns-compatibility-matrix.xml
         vendor/zte/st-nfc/build/compatibility_matrix_se_aidl.xml
-        vendor/zte/subsys-components/modem/compatibility_matrix_dual_sim.xml
         vendor/zte/subsys-components/subsystem_daemon_vendor/compatibility_matrix.xml
         vendor/zte/vts/service/vendor.zte.hardware.radio-compatibility-matrix.xml
         vendor/zte/vts/service/vendor.zte.radio-compatibility-matrix.xml
+        vendor/zte/interfaces/aimodelservice_aidl/compatibility_matrix.xml
+        vendor/zte/board-engine/vendor.zte.board.engine-compatibility-matrix.xml
         vendor/zte/charger/zte_ldd_cmd/interfaces/default/compatibility_matrix_ldd.xml
-        vendor/zte/imagelib/interfaces/transfer/aidl/compatibility_matrix_vendor_zte_transfer.xml
+        vendor/zte/imagelib/transferclient/compatibility_matrix_vendor_zte_transfer.xml
 -->
 <compatibility-matrix version="9.0" type="framework">
     <hal format="aidl">
@@ -104,6 +110,9 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>android.hardware.secure_element</name>
+    </hal>
+    <hal format="aidl">
         <name>android.hardware.tetheroffload</name>
         <interface>
             <name>IOffload</name>
@@ -160,6 +169,13 @@
             <instance>com.qualcomm.qti.uceservice</instance>
         </interface>
     </hal>
+    <hal format="aidl">
+        <name>com.qualcomm.qti.voiceai.lifelogger.service.control</name>
+        <interface>
+            <name>IVoiceAILifeLoggerService</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <hal format="hidl">
         <name>com.quicinc.cne.api</name>
         <version>1.0-1</version>
@@ -181,6 +197,13 @@
         <version>1.0</version>
         <interface>
             <name>IGamepad</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.btaudio_intermediate.btaudiointeraidl</name>
+        <interface>
+            <name>IVendorBtAudioInter</name>
             <instance>default</instance>
         </interface>
     </hal>
@@ -223,6 +246,21 @@
             <instance>default</instance>
         </interface>
     </hal>
+    <hal format="aidl">
+        <name>vendor.goodix.hardware.biometrics.fingerprint</name>
+        <interface>
+            <name>IGoodixFingerprintDaemon</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl">
+        <name>vendor.hardware.zte.wifi</name>
+        <version>1.0</version>
+        <interface>
+            <name>IWifi</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <hal format="hidl">
         <name>vendor.nxp.hardware.nfc</name>
         <version>1.0-1</version>
@@ -248,6 +286,20 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.qti.AmbientDataControl</name>
+        <interface>
+            <name>IAmbientDataControl</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.qti.AmbientDataReporting</name>
+        <interface>
+            <name>IAmbientDataReporting</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.qti.AvfQcvmManager</name>
         <interface>
             <name>IAvfQcvmManager</name>
@@ -269,11 +321,25 @@
             <instance>default</instance>
         </interface>
     </hal>
+    <hal format="aidl">
+        <name>vendor.qti.SensorDataCollectionControl</name>
+        <interface>
+            <name>IAmbientDataRegisterService</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <hal format="hidl">
         <name>vendor.qti.automotive.qcarcam</name>
         <version>1.0</version>
         <interface>
             <name>IQcarCamera</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.qti.coreif</name>
+        <interface>
+            <name>ICoreInterfaceAdaptation</name>
             <instance>default</instance>
         </interface>
     </hal>
@@ -296,7 +362,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.data.factoryservice</name>
-        <version>1-2</version>
+        <version>1-3</version>
         <interface>
             <name>IFactory</name>
             <instance>default</instance>
@@ -311,7 +377,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.data.txpwrservice</name>
-        <version>1-7</version>
+        <version>1-8</version>
         <interface>
             <name>ITxPwrService</name>
             <instance>default</instance>
@@ -340,20 +406,16 @@
             <instance>default</instance>
         </interface>
     </hal>
-    <hal format="hidl">
-        <name>vendor.qti.gnss</name>
-        <version>1.0-2</version>
-        <version>2.0-1</version>
-        <version>3.0</version>
-        <version>4.0-3</version>
+    <hal format="aidl">
+        <name>vendor.qti.frameworks.utils</name>
         <interface>
-            <name>ILocHidlGnss</name>
-            <instance>gnss_vendor</instance>
+            <name>IFrameworksUtils</name>
+            <instance>default</instance>
         </interface>
     </hal>
     <hal format="aidl">
         <name>vendor.qti.gnss</name>
-        <version>1-8</version>
+        <version>1-10</version>
         <interface>
             <name>ILocAidlGnss</name>
             <instance>default</instance>
@@ -377,7 +439,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.ListenSoundModelAidl</name>
-        <version>1-2</version>
+        <version>1-3</version>
         <interface>
             <name>IListenSoundModel</name>
             <instance>default</instance>
@@ -409,6 +471,13 @@
         <name>vendor.qti.hardware.alarm</name>
         <interface>
             <name>IAlarm</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.qti.hardware.bhs</name>
+        <interface>
+            <name>Ibhs</name>
             <instance>default</instance>
         </interface>
     </hal>
@@ -475,8 +544,13 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.c2pa</name>
+        <version>1-2</version>
         <interface>
             <name>IC2PA</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>IC2PAv2</name>
             <instance>default</instance>
         </interface>
     </hal>
@@ -505,7 +579,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.camera.aon</name>
-        <version>1-3</version>
+        <version>1-4</version>
         <interface>
             <name>IAONService</name>
             <instance>default</instance>
@@ -513,7 +587,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.camera.offlinecamera</name>
-        <version>1-2</version>
+        <version>1-4</version>
         <interface>
             <name>IOfflineCameraService</name>
             <instance>default</instance>
@@ -529,6 +603,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.camera.postproc</name>
+        <version>1-2</version>
         <interface>
             <name>IPostProcService</name>
             <instance>camerapostprocservice</instance>
@@ -601,7 +676,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.data.iwlandata</name>
-        <version>1-3</version>
+        <version>1-4</version>
         <interface>
             <name>IIWlan</name>
             <instance>slot1</instance>
@@ -676,7 +751,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.display.config</name>
-        <version>1-13</version>
+        <version>1-18</version>
         <interface>
             <name>IDisplayConfig</name>
             <instance>default</instance>
@@ -716,7 +791,15 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.qti.hardware.display.snapallocext</name>
+        <interface>
+            <name>ISnapAllocExt</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.qti.hardware.display.ztedisp</name>
+        <version>1-2</version>
         <interface>
             <name>IZteDisplay</name>
             <instance>default</instance>
@@ -831,7 +914,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.hexlp</name>
-        <version>1-2</version>
+        <version>1-3</version>
         <interface>
             <name>IHexlpService</name>
             <instance>default</instance>
@@ -901,7 +984,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.paleventnotifier</name>
-        <version>1-2</version>
+        <version>1-3</version>
         <interface>
             <name>IPALEventNotifier</name>
             <instance>default</instance>
@@ -938,8 +1021,15 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.qti.hardware.qacs.ambientdatacapture</name>
+        <interface>
+            <name>IAmbientDataCapture</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.qti.hardware.qasr</name>
-        <version>1-3</version>
+        <version>1-4</version>
         <interface>
             <name>IQasr</name>
             <instance>default</instance>
@@ -973,6 +1063,14 @@
         <version>1.0</version>
         <interface>
             <name>IQdutilsDisp</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.qti.hardware.qrs.qrsprovider</name>
+        <version>1-3</version>
+        <interface>
+            <name>IQrsProvider</name>
             <instance>default</instance>
         </interface>
     </hal>
@@ -1091,7 +1189,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.radio.ims</name>
-        <version>1-20</version>
+        <version>1-23</version>
         <interface>
             <name>IImsRadio</name>
             <instance>imsradio0</instance>
@@ -1159,7 +1257,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.radio.qtiradio</name>
-        <version>1-16</version>
+        <version>1-18</version>
         <interface>
             <name>IQtiRadioStable</name>
             <instance>slot1</instance>
@@ -1168,7 +1266,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.radio.qtiradioconfig</name>
-        <version>1-6</version>
+        <version>1-10</version>
         <interface>
             <name>IQtiRadioConfig</name>
             <instance>default</instance>
@@ -1395,6 +1493,13 @@
             <instance>default</instance>
         </interface>
     </hal>
+    <hal format="aidl">
+        <name>vendor.qti.hardware.uwbtpi</name>
+        <interface>
+            <name>IUwbTpi</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <hal format="hidl">
         <name>vendor.qti.hardware.vpp</name>
         <version>1.1-3</version>
@@ -1445,6 +1550,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.wifi.wificfr</name>
+        <version>1-3</version>
         <interface>
             <name>IWificfr</name>
             <instance>default</instance>
@@ -1502,6 +1608,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.hardware.wifidisplaysession_aidl</name>
+        <version>1-2</version>
         <interface>
             <name>IWifiDisplaySession</name>
             <instance>default</instance>
@@ -1630,6 +1737,14 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.qti.qaior.screen_understanding</name>
+        <version>1-2</version>
+        <interface>
+            <name>IScreenUnderstandingService</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.qti.qccsyshal_aidl</name>
         <interface>
             <name>IQccsyshal</name>
@@ -1638,6 +1753,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.qccvndhal_aidl</name>
+        <version>1-2</version>
         <interface>
             <name>IQccvndhal</name>
             <instance>qccvndhal</instance>
@@ -1660,7 +1776,7 @@
     </hal>
     <hal format="aidl">
         <name>vendor.qti.qesdhalaidl</name>
-        <version>1-2</version>
+        <version>1-3</version>
         <interface>
             <name>IQesdhal</name>
             <instance>default</instance>
@@ -1705,6 +1821,18 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.qti.screen_understanding.display_capture</name>
+        <version>1-2</version>
+        <interface>
+            <name>IDisplayCaptureControl</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>IDisplayCaptureData</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.qti.snapdragonServices</name>
         <version>1-2</version>
         <interface>
@@ -1713,7 +1841,15 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.qti.snapdragonServices.mpamService</name>
+        <interface>
+            <name>IMpamService</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.qti.snapdragonServices.qape</name>
+        <version>1-2</version>
         <interface>
             <name>IQape</name>
             <instance>default</instance>
@@ -1733,10 +1869,63 @@
             <instance>default</instance>
         </interface>
     </hal>
+    <hal format="hidl">
+        <name>vendor.qti.spu</name>
+        <version>1.0-1</version>
+        <version>2.0</version>
+        <interface>
+            <name>ISPUManager</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.qti.sub</name>
+        <interface>
+            <name>ICoreInterfaceRegistration</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <hal format="aidl">
         <name>vendor.qti.syshealthmon</name>
         <interface>
             <name>ISysHealthMon</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.acousticservice</name>
+        <interface>
+            <name>IAcousticModel</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.aimodel</name>
+        <interface>
+            <name>IBertModel</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>IBgeModel</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>IKwsUvModel</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>ILLModel</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>IVoiceModel</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.board.engine</name>
+        <interface>
+            <name>IBoardEngine</name>
             <instance>default</instance>
         </interface>
     </hal>
@@ -1748,10 +1937,42 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.zte.fingerprint.ifaaaidl</name>
+        <version>1-2</version>
+        <interface>
+            <name>IIfaaAidlDaemon</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.zte.hardware.camera.transfer</name>
+        <version>3</version>
         <interface>
             <name>ITransfer</name>
             <instance>vendor_zte/0</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.hardware.camera.transfer</name>
+        <version>3-99</version>
+        <interface>
+            <name>ITransfer</name>
+            <instance>vendor_zte/0</instance>
+        </interface>
+    </hal>
+    <hal format="hidl">
+        <name>vendor.zte.hardware.laser</name>
+        <version>1.0</version>
+        <interface>
+            <name>ILaser</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.hardware.laser2</name>
+        <interface>
+            <name>ILaser</name>
+            <instance>default</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -1780,11 +2001,43 @@
         </interface>
     </hal>
     <hal format="aidl">
+        <name>vendor.zte.nook.diag</name>
+        <interface>
+            <name>IDiag</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
         <name>vendor.zte.nook.modem</name>
+        <version>1-2</version>
+        <interface>
+            <name>IModem</name>
+            <instance>instance0</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.nook.modem</name>
+        <version>1-6</version>
         <interface>
             <name>IModem</name>
             <instance>instance0</instance>
             <instance>instance1</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.nook.sns</name>
+        <version>1-2</version>
+        <interface>
+            <name>ISns</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.radio</name>
+        <interface>
+            <name>IVendorRadio</name>
+            <instance>slot1</instance>
+            <instance>slot2</instance>
         </interface>
     </hal>
     <hal format="aidl">
@@ -1802,16 +2055,29 @@
             <instance>subsys</instance>
         </interface>
     </hal>
+    <hal format="aidl">
+        <name>vendor.zte.subsys</name>
+        <interface>
+            <name>ISubsys</name>
+            <instance>subsys</instance>
+        </interface>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.zte.tpdautotest.touchhal</name>
+        <interface>
+            <name>IZteTouchHal</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <sepolicy>
         <kernel-sepolicy-version>30</kernel-sepolicy-version>
-        <sepolicy-version>29.0</sepolicy-version>
-        <sepolicy-version>30.0</sepolicy-version>
         <sepolicy-version>31.0</sepolicy-version>
         <sepolicy-version>32.0</sepolicy-version>
         <sepolicy-version>33.0</sepolicy-version>
         <sepolicy-version>34.0</sepolicy-version>
         <sepolicy-version>202404</sepolicy-version>
         <sepolicy-version>202504</sepolicy-version>
+        <sepolicy-version>202604</sepolicy-version>
     </sepolicy>
     <avb>
         <vbmeta-version>1.0</vbmeta-version>

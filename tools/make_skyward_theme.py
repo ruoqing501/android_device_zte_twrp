@@ -195,7 +195,7 @@ def template_block(xml, name):
 
 def make_ui_xml(source, root):
     xml = Path(source).read_text()
-    built = root / "out/target/product/sm88XX/recovery/root/twres/ui.xml"
+    built = root / "out/target/product/NX819J/recovery/root/twres/ui.xml"
     version = "6"
     if built.exists():
         match = re.search(r"<themeversion>(\d+)</themeversion>", built.read_text())
@@ -755,7 +755,7 @@ def make_main_page(xml):
         image("skyward_list_card", 36, 670, 1008, 110),
         hit(36, 670, 1008, 110, '\t\t\t\t<action function="page">wlan</action>'),
         image("skyward_wlan", 84, 683),
-        row_text("{@wlan=WLAN}", 230, 725),
+        row_text("{@wlan_btn=WLAN}", 230, 725),
         row_text("已连接", 920, 725, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="1"/>\n'),
         row_text("已关闭", 920, 725, "text_value", 1, '\t\t\t\t<condition var1="tw_wlan_connected" var2="0"/>\n'),
         image("skyward_chevron", 964, 701),
@@ -1548,7 +1548,7 @@ def add_about_page(xml):
 {about_text("Skyward", 540, 400, "font_l", title_color, 5)}
 {image("skyward_list_card", 36, 760, 1008, 360)}
 {fact("设备型号", "%tw_device_model%", 760, h=90)}
-{fact("存储空间", "512GB", 850, h=90)}
+{fact("存储空间", "%tw_device_storage%", 850, h=90)}
 {fact("OS 版本", "%tw_device_os_version%", 940, h=90)}
 {fact("Android 版本", "%tw_device_android%", 1030, h=90)}
 {image("skyward_list_card", 36, 1140, 1008, 460)}
@@ -1578,7 +1578,7 @@ def add_about_page(xml):
     grid_rows = (
         (("phone", "设备型号", "%tw_device_model%"), ("ram", "运行内存", "%tw_device_ram%")),
         (("chip", "处理器", "%tw_device_processor%"), ("codename", "设备代号", "%tw_device_codename%")),
-        (("resolution", "分辨率", "%tw_device_resolution%"), ("storage", "存储容量", "512GB")),
+        (("resolution", "分辨率", "%tw_device_resolution%"), ("storage", "存储容量", "%tw_device_storage%")),
         (("slot", "当前槽位", "%tw_active_slot%"), ("data", "data 分区", "已解密")),
     )
     for row, (left, right) in enumerate(grid_rows):
@@ -1607,6 +1607,7 @@ def add_about_page(xml):
 {version_card("Android 版本", "%tw_device_android% | Android 安全更新：%tw_device_security_patch%", 1160)}
 {image("skyward_list_card", 36, 1300, 1008, 270)}
 {about_text("Recovery 版本", 84, 1318)}
+{about_text("%tw_version%", 84, 1362, "font_compact", "%value_color%")}
 {about_text("内核版本", 84, 1418)}
 {about_text("%tw_device_kernel_short%", 84, 1458, "font_s", "%value_color%")}
 {about_text("%tw_device_kernel_build%", 84, 1505, "font_compact", "%value_color%")}
@@ -1923,8 +1924,6 @@ def refine_remaining_pages(xml):
         "decrypt_users": ("listbox", 400, 800),
         "ota_parts": ("listbox", 400, 1250),
         "ota_flash_skipv": ("listbox", 400, 1250),
-        "romdl_nx809j": ("listbox", 400, 900),
-        "romdl_nx741j": ("listbox", 400, 900),
         "advancedwipe": ("partitionlist", 400, 1000),
         "partsdcardsel": ("partitionlist", 400, 900),
     }
@@ -1943,8 +1942,6 @@ def refine_remaining_pages(xml):
     language_icon.set("placement", "right")
     button_grid(pages["settings"], 1100, full=True)
     button_grid(pages["settings_language"], 1660, full=True)
-    button_grid(pages["romdl_nx809j"], 1350, full=True)
-    button_grid(pages["romdl_nx741j"], 1350, full=True)
     button_grid(pages["advancedwipe"], 1450, full=True)
     button_grid(pages["partsdcardsel"], 1350, full=True)
 
@@ -2561,15 +2558,38 @@ def make_splash_assets(repo, theme):
     tint(teamwin_path, SUBTITLE)
 
 
-def write_zip(tmp, output):
+def twres_duplicate(rel, data, repo, theme):
+    """Return True if the zip entry is already provided by /twres at runtime."""
+    if rel.startswith("languages/"):
+        # Language XMLs are kept at the zip root only; TWRP patched to fall back.
+        return True
+    if rel.startswith("fonts/"):
+        name = rel[len("fonts/"):]
+        for base in (theme / "common/fonts", theme / "extra-languages/fonts",
+                     repo / "recovery/root/twres/fonts"):
+            cand = base / name
+            if cand.is_file() and cand.read_bytes() == data:
+                return True
+    if rel.startswith("images/"):
+        cand = theme / "portrait_hdpi/images" / rel[len("images/"):]
+        if cand.is_file() and cand.read_bytes() == data:
+            return True
+    return False
+
+
+def write_zip(tmp, output, repo, theme):
     output.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in sorted(tmp.rglob("*")):
             if path.is_file():
-                info = zipfile.ZipInfo(path.relative_to(tmp).as_posix(), (2026, 1, 1, 0, 0, 0))
+                rel = path.relative_to(tmp).as_posix()
+                data = path.read_bytes()
+                if twres_duplicate(rel, data, repo, theme):
+                    continue
+                info = zipfile.ZipInfo(rel, (2026, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o644 << 16
-                archive.writestr(info, path.read_bytes())
+                archive.writestr(info, data)
 
 
 def size_card_resources(portrait, ui):
@@ -3146,7 +3166,7 @@ def main():
     dark = output.parent.name == "skyward_dark"
     configure_palette(dark)
     theme = root / "bootable/recovery/gui/theme"
-    repo = root / "device/zte/sm88XX"
+    repo = root / "device/nubia/NX819J"
     tmp = Path("/tmp/skyward_theme")
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -3164,7 +3184,7 @@ def main():
         make_splash_assets(repo, theme)
     shutil.copyfile(repo / "themes/skyward/splashlogo.png", tmp / "images/skyward_splash.png")
     shutil.copyfile(repo / "themes/skyward/splashteamwin.png", tmp / "images/skyward_teamwin.png")
-    write_zip(tmp, output)
+    write_zip(tmp, output, repo, theme)
     print(f"已生成 {output} ({output.stat().st_size} 字节)")
 
 

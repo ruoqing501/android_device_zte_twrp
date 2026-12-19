@@ -1,127 +1,129 @@
-# TWRP 设备树：ZTE sm88XX（canoe 平台）
+# TWRP 设备树：REDMAGIC 12 Pro+（NX819J，art 平台）
 
 适用设备：
 
-- 红魔 11 Pro / REDMAGIC 11 Pro（NX809J）
-- 努比亚 Z80 Ultra / nubia Z80 Ultra（NX741J）
+- 红魔 12 Pro+ / REDMAGIC 12 Pro+（NX819J）
 
-平台：高通骁龙 8 Elite Gen5（sm8850 / canoe），Android 16（API 36），A/B 动态分区。
+平台：高通骁龙 SM8975（`ro.board.platform=art`），Android 17（API 37），A/B 动态分区。
+本机**没有 recovery 分区**，Recovery 位于 `vendor_boot`（boot header v4）的
+`RECOVERY` 类型 vendor ramdisk fragment 中。
+
+本设备树由红魔 11 Pro（NX809J，sm8850/canoe）设备树适配而来，复用同一套 TWRP
+补丁与主题，硬件相关配置、vendor 预编译文件、vendor_boot 组装方式均按 NX819J
+Android 17 原厂固件重新提取/修改。
 
 ## 构建
 
 ### 本地构建
 
-把本仓库放到 TWRP 源码树的 `device/zte/sm88XX`，把 `build_twrp.sh` 复制到源码树根目录运行。脚本会幂等地打完全部补丁（见下文"补丁清单"），然后编译并在偶发失败时自动重试。`--sync` 和 CI 使用固定 manifest 提交，wpa_supplicant、p7zip 也固定到明确提交；如需更新构建基线，应审查后更新这些提交值：
+把本仓库放到 TWRP 源码树的 `device/nubia/NX819J`，把 `build_twrp.sh` 复制到源码树
+根目录运行。脚本会幂等地打完全部补丁（与 NX809J 相同），执行
+`mka vendorbootimage` 编译 TWRP recovery ramdisk fragment，最后调用
+`tools/repack_vendor_boot.py` 将 stock vendor_boot 组件与本机 recovery fragment
+组装成完整 `vendor_boot.img`：
 
 ```shell
+# 本机已验证的构建命令（clang 20 在本树有优化器崩溃，必须用 clang-r536225）
+JOBS=10 LLVM_PREBUILTS_VERSION=clang-r536225 LLVM_RELEASE_VERSION=19 \
+    TW_SKIP_RELINK_MKA=1 ./build_twrp.sh
 ./build_twrp.sh          # 增量构建（默认 -j10，JOBS=16 可改并行度）
 ./build_twrp.sh --sync   # 先 repo sync + 拉设备树最新代码再构建
 ./build_twrp.sh --clean  # 清 out 全量构建
 ```
 
-产物：`out/target/product/sm88XX/recovery.img`，并备份为
-`TWRP-3.7.1-16-sm88XX-<日期>.img`。
+`TW_SKIP_RELINK_MKA=1` 可跳过 5.5 步之前的第二次 `mka vendorbootimage`
+（脚本仍会在同步 `libminuitwrp.so` 后重新打包 fragment 与 `vendor_boot.img`），
+构建时间约 3～4 分钟。
+
+产物：`out/target/product/NX819J/vendor_boot.img`，并备份为
+`TWRP-3.7.1-17-NX819J-<日期>.img`。
+
+### vendor_boot 组装方式
+
+`prebuilt/vendor_boot/` 保存了从本机 stock `vendor_boot`（当前槽位 `_b`）原样提取的
+组件，`tools/repack_vendor_boot.py` 会校验其 SHA-256 后重新打包：
+
+| 组件 | 用途 |
+| --- | --- |
+| `platform-4k.lz4` | stock 4K 内核模块 + `first_stage_ramdisk/fstab.qcom`（主 vendor ramdisk） |
+| `ramdisk-16k.lz4` | stock 16K 页内核模块 fragment（`board_id`/name 为 `16K`） |
+| `dtb/00_dtb.dtb` | stock vendor_boot DTB |
+| `bootconfig` | stock bootconfig |
+| TWRP recovery fragment | 由 `mka vendorbootimage` 生成的 `recovery.cpio.lz4` |
+
+最终镜像保持 stock 的 header v4 布局、cmdline、地址、平台/16K fragment 完全不变，
+仅替换 `RECOVERY` fragment。由于没有厂商签名私钥，末尾追加的是与 twrp-16 构建系统
+对 recovery.img 默认行为一致的**无签名 AVB hash footer（Algorithm: NONE）**。
 
 ### GitHub Actions（CI）
 
 推送即触发构建。产物命名规则：
 
-- 镜像 / Release 标题：`TWRP-3.7.1-16-ZTE-g<设备树提交短哈希7位>.img`
+- 镜像 / Release 标题：`TWRP-3.7.1-17-REDMAGIC-NX819J-g<设备树提交短哈希7位>-vendor_boot.img`
 - Tag：`<日期>-g<短哈希>-<run_id>`
-- Release 说明：上一个 release 到本次提交之间的全部 commit message
 - 每个镜像附带 `.sha256`；构建任务只有只读权限，独立 Release 任务核验摘要后才发布
 
 ## 刷入
 
-```shell
-fastboot flash recovery_a recovery.img
-fastboot flash recovery_b recovery.img
-```
-
-在测试机上只刷当前活动槽位即可。刷入第三方/GSI ROM 时如需关闭校验：
+先备份当前槽位的 `vendor_boot`。**必须已解锁 bootloader**，锁状态无法刷入未签名镜像：
 
 ```shell
-fastboot --disable-verity flash vbmeta_a vbmeta.img
-fastboot --disable-verity flash vbmeta_b vbmeta.img
-fastboot --disable-verity --disable-verification flash vbmeta_system_a vbmeta_system.img
-fastboot --disable-verity --disable-verification flash vbmeta_system_b vbmeta_system.img
+fastboot flash vendor_boot_a vendor_boot.img   # 若当前在 a 槽
+fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 ```
 
-刷机后若卡开机，打开 ZTE Toolbox 选 `19`。
+确认当前槽位：`adb shell getprop ro.boot.slot_suffix`。
+刷机后若卡开机，可刷回备份的 stock `vendor_boot` 镜像（或用 ZTE Toolbox 修复）。
 
-## 功能状态
+## 适配要点（相对 NX809J）
 
-### 已验证可用
+- 平台：`PRODUCT_PLATFORM/TARGET_BOARD_PLATFORM := art`，`QCOM_BOARD_PLATFORMS += art`，
+  GPU `qcom-adreno850`；boot header v4，`vendor_boot` 分区大小 100663296。
+- 屏幕 1216x2688、120Hz、`panel0-backlight` 最大亮度 16383；CPU 温度节点使用
+  `thermal_zone28`（`cpu-0-0`）。
+- 触控仍为 Synaptics TCM（`zte_tpd.ko`），`syna_firmware.img` 等固件从 NX819J
+  `/vendor/firmware` 提取（Android 17 版本）。
+- 解码相关 vendor HAL/库（gatekeeper、onekeymint V5、secretkeeper、qseecomd、
+  health、vibrator 及全部 `DT_NEEDED` 闭包）、TA 镜像（`firmware_mnt/image`）、
+  VINTF manifest 均从 NX819J 原厂 Android 17 系统提取；因 TWRP twrp-16.0 基于
+  Android 16（SDK 36），vendor compatibility matrix 的 `system-sdk` 降为 36，
+  设备 manifest target-level/sepolicy 保持 202404/202504。
+- `recovery.fstab`/`twrp.flags`：移除不存在的 `/recovery` 分区，metadata 使用
+  ext4，vendor/system_dlkm 等使用 `avb=vbmeta`（与 stock fstab.qcom 一致）。
+- OTA payload 验签公钥更新为 NX819J `releasekey.x509.pem` 对应公钥。
+- 扩展页 ROM 下载移除了 NX809J/NX741J 机型预设，仅保留手动输入 HTTPS 直链；
+  分区提取/OTA 增量刷入功能保留。
 
-- 显示与触屏（已修复 `synaptics_tcm_touch` 高分屏坐标映射；120Hz；全局关闭 SPR，避免面板输出与截图色差）
-- FBE 解密：无锁屏密码自动解密 `/data`；PIN/图案全链路验证通过
-  （Gatekeeper + KeyMint + Secretkeeper）
-- ADB、MTP、USB OTG、fastbootd
-- 刷机、ADB sideload 模式
-- 震动反馈（AWINIC，走 `zte_vibrator` 的 `duration_aw`/`activate_aw`）
-- Wi-Fi（扫描、WPA2-PSK、DHCP/DNS/联网），记住密码自动重连（见下文）
-- 扩展页：ROM 下载、官方 OTA 包分区提取（见下文）
-- 安装页直接刷 `.zst` / `.7z` 压缩包（按 magic 识别自动解压，支持
-  `rom.7z.zst` 链式）
-- 刷机脚本环境自动修正（补丁#13，见下文）
-- 默认简体中文、Asia/Shanghai 时区
-- 主题中心：默认主题、刻晴主题，以及按
-  [Skyward](https://github.com/kirklin/skyward) 原版布局、图标与 HyperOS 组件制作的 Skyward 主题；
-  Skyward 设置页可直接切换浅色/深色模式，保留全部 TWRP 功能页，启动画面会跟随当前主题切换
+## 实机验证状态（testH11，2026-12-20）
 
-### 未完全验证
+已解锁 bootloader 并用 dd 刷入 `vendor_boot_b` 实机验证（回读 sha256 一致）：
 
-- 完整 ZIP sideload 安装流程（模式本身能进，差一个无害测试包做全流程验证）
+- [x] 开机进入 TWRP、FBE 解密 data（`/sdcard` 显示真实目录）、ADB/MTP
+- [x] 触摸：`twrp_touch_resume` 启动后自动执行 `power_ctl 0→1` 复位触摸 IC，
+      无需手动操作；按键振动正常
+- [x] 电源键/锁屏：60s 超时息屏、电源键手动熄屏/亮屏，亮屏保留锁屏并滑动解锁
+- [x] Wi-Fi：按设备实际模块动态加载 `qca_cld3_*.ko`（本机 `fig_v2`），
+      `wlan0`/`wpa_supplicant_recovery` 开机就绪，扫描/连接/配置保存正常
+- [x] 电量：`TW_USE_LEGACY_BATTERY_SERVICES` 直接读 sysfs，状态栏电量恢复
+- [x] Skyward「关于本机」：动态读取存储（1 TB）、处理器（第六代骁龙8超级至尊版）、
+      RAM/分辨率、OS 版本（RedMagicOS 12.0.21）、Android 版本（17）、Recovery 版本
+- [x] 主题中心 / 启动图跟随 `/persist/TWRP/active_theme`；已移除会写满 `/persist`
+      的 `twrp_persistlog` 调试服务（这是 WiFi 配置保存失败、启动图丢失的根因）
+- [x] 触摸/锁屏/解密稳定性修复：blkid NULL 防护、CE 密钥校验、复用 ACTIVE dm 设备
 
-## 扩展页结构
+最新测试镜像（本地输出目录，验证通过后保留）：
 
-高级 → 扩展：
+- `/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-054447.img`
+  sha256 `3b0746583613b50edafb70f9413282a0d3afd2f98b4d5cd2ab7e269601e49b31`
 
-- 未连接 Wi-Fi：只显示提示和"去连接 Wi-Fi"按钮
-- 已连接 Wi-Fi：自动进入功能菜单，三个入口：
-  - **ROM 下载**：HTTPS 直链下载刷机包到 `内部存储/Download`，内置
-    HyperOS（NX809J）/ HyperOS（NX741J）两个预设，可取消（不完整文件
-    自动清理）；下载完到安装页刷入
-  - **分区提取**：从官方 OTA 包提取 boot/init_boot 等分区镜像到
-    `内部存储/Download/extracted_*`，支持本地包和 HTTPS 直链流式解包，
-    可指定分区（逗号分隔，留空全部），可取消；提取后到安装页选
-    Install Image 刷入，或进 fastbootd 刷
-  - **OTA 增量刷入**：写入前必须通过包外 SHA-256 或受信厂商公钥验签。
-    在“OTA 增量刷入 → 包 SHA-256”输入发布方提供的完整包摘要。已内置从 NX809J
-    官方系统 `releasekey.x509.pem` 提取的 payload 公钥；若其他机型使用不同签名密钥，
-    可将对应 PEM 公钥安装到 `/persist/twrp/ota_payload_pubkey.pem` 覆盖默认公钥。
-    没有可信校验时拒绝处理，包内 manifest 自声明的哈希不能替代这两项验证
+仍需按需实测/注意：
 
-两个下载/提取功能都基于编译进 recovery 的原生工具：`nxdl`（自研 HTTPS 下载器，
-使用 recovery 中的 OpenSSL）和 [otaripper](https://github.com/syedinsaf/otaripper)
-v3.3.0（官方预编译 android-arm64，sha256 已校验）。命令行同样可用，
-例如：
+- 备份/还原全流程、OTG/大文件传输、sideload、OTA 增量刷入可继续实机验收。
+- 崩溃处理器（`twrp_crash_handler`，写 `/tmp/twrp_crash.txt` 与 BACKTRACE）暂留用于
+  监控一次偶发启动 SIGABRT，正式发布前移除。
+- 刷入前仍需先备份原厂 `vendor_boot`；未解锁 bootloader 无法刷入未签名镜像。
 
-```shell
-otaripper /sdcard/Download/ota.zip -p boot,init_boot
-otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
-```
-
-## Wi-Fi 自动重连
-
-- 连接成功后把 `wpa_supplicant.conf` 持久化到 `/persist/twrp/`：
-  `/persist` 不参与 FBE 加密，进 recovery 即可读写，设不设锁屏密码
-  行为一致，双清/刷 ROM 也不受影响
-- 保存前校验配置里确有 `network=` 块，防止空模板覆盖已保存的配置
-- `init_wlan.sh` 开机恢复配置并启动 `wpa_supplicant_recovery` 自动重连；
-  旧版 `/data/media/0/TWRP/wpa_supplicant.conf` 会由后台看守自动迁移
-- 配置以明文保存，但持久化文件为 root 所有的 `0600`，运行时副本为
-  `wifi:wifi` 的 `0600`（supplicant 启动后切换 UID 再读取）；SSID 使用十六进制
-  编码，密码特殊字符会转义，写入采用临时文件原子替换
-
-## 内置命令行工具
-
-完整版 `xz`（压缩+解压，静态链 liblzma）、`lz4`、`brotli`、`zstd`、
-`7za`/`7zr`（p7zip）、`otaripper`、`nxdl`，以及 `unxz`/`unzstd`/
-`unlz4`/`lz4cat`/`zstdcat`/`unbrotli` 封装——刷机脚本里直接调用这些
-格式都能工作。
-
-## 补丁清单（build_twrp.sh 幂等应用）
+## 补丁清单（build_twrp.sh 幂等应用，沿用 NX809J）
 
 | # | 补丁 | 说明 |
 |---|------|------|
@@ -130,43 +132,42 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 | 4 | 震动 | ZTE 马达 sysfs 路径 |
 | 5 | Decrypt_DE 重试 | 3x2ms → 500x20ms，等 keymint/gatekeeper HAL 就绪 |
 | 6 | WLAN 页布局 | 日志框下缘收紧，不盖按钮 |
-| 7 | 默认时区 | Asia/Shanghai（Olson 名称，Android 兼容） |
-| 8 | 扩展页注入 | extension/extension_menu/romdl/ota_* 页面 |
-| 9 | romdl 动作 | 下载进度实时输出 + 进度条 + 可取消（独立 cancel 线程） |
+| 7 | 默认时区 | Asia/Shanghai（Olson 名称） |
+| 8 | 扩展页注入 | extension/ota_* 页面 |
+| 9 | romdl 动作 | 下载进度实时输出 + 进度条 + 可取消 |
 | 10 | 压缩包直刷 | 安装页按 magic 识别 zstd/7z 自动解压 |
-| 11 | 动作线程忙碌变量 | WLAN 页按钮忙碌时隐藏，防重复点击刷错 |
-| 12 | Wi-Fi 记住密码 | 连接后持久化到 /persist/twrp |
-| 13 | 刷机脚本环境修正 | update-binary 去 CRLF、补 shebang、注入 PATH/LD_LIBRARY_PATH、ENOEXEC 兜底 /sbin/sh |
-| 14 | lz4/brotli recovery 变体 | external bp 补丁，不改动上游仓库 |
+| 11 | 动作线程忙碌变量 | WLAN 页按钮忙碌时隐藏，防重复点击 |
+| 12 | Wi-Fi 记住密码 | 连接后持久化到 `/persist/twrp` |
+| 13 | 刷机脚本环境修正 | update-binary 去 CRLF、补 shebang、注入 PATH/LD_LIBRARY_PATH |
+| 14 | lz4/brotli recovery 变体 | external bp 补丁 |
 | 15 | otarip/otaripstop 动作 | GUI 调 otaripper，可取消 |
-| 18 | 设置开关右侧布局 | 列表支持 `icon placement="right"`，不影响默认列表 |
-| 19 | Skyward 功能搜索 | 顶部搜索框、双行结果列表，中英文关键词过滤并进入真实功能页 |
-| 20 | 搜索结果副标题 | 列表支持可选 `subtitle`/`subfont`，仅搜索页显示功能所在位置 |
-| 21 | Skyward 滑块填充 | `slidervalue` 支持可选 `foreground` 资源，按当前值绘制蓝色轨道 |
+| 18 | 设置开关右侧布局 | 列表支持 `icon placement="right"` |
+| 19 | Skyward 功能搜索 | 顶部搜索框、双行结果列表、中英文关键词过滤 |
+| 20 | 搜索结果副标题 | 列表支持可选 `subtitle`/`subfont` |
+| 21 | Skyward 滑块填充 | `slidervalue` 支持可选 `foreground` 资源 |
 | 22 | 关于本机系统信息 | 显示系统属性中的 OS 版本和 Android 版本 |
-| 23 | 下载与 OTA 安全 | CA/主机名验证、临时文件、包外摘要或 payload 验签、写后读回校验 |
-| 24 | TrueType 字形边界 | 按实际字形边界分配文本位图并逐行裁剪，修复 j 键杂点和越界写 |
+| 23 | 下载与 OTA 安全 | CA/主机名验证、临时文件、包外摘要或 payload 验签、写回读校验 |
+| 24 | TrueType 字形边界 | 按实际字形边界分配文本位图并逐行裁剪 |
+| 25 | 触摸控制器启动复位 | `twrp_touch_resume.sh` 等 `main2` 后写 `power_ctl 0→1` |
+| 26 | 锁屏/息屏输入保护 | 保留 TWRP 超时锁屏；黑屏期间仅放行 `KEY_POWER` |
+| 27 | 启动/解密加固 | blkid NULL 防护、CE 密钥校验、复用 ACTIVE userdata dm 设备 |
+| 28 | Wi-Fi 修复 | 动态加载 `qca_cld3_*.ko`、提前创建 `/tmp/recovery`、配置保存到 `/persist/twrp` |
+| 29 | Skyward 动态硬件信息 | 存储/处理器/RAM/分辨率/OS 版本/Android 版本/Recovery 版本动态读取 |
+| 30 | 电量显示 | `TW_USE_LEGACY_BATTERY_SERVICES` 直接读 `/sys/class/power_supply/battery` |
+| 31 | 版本号 | TWRP 主版本改为 `3.7.1_17`；移除写满 `/persist` 的 `twrp_persistlog` |
+| 32 | 崩溃诊断（临时） | 输出 `/tmp/twrp_crash.txt`（含寄存器与 BACKTRACE） |
 
-## 实现要点（坑与对策）
+## 实现要点
 
-- **FBE 解密**要求 persist 挂在 `/mnt/vendor/persist`（`on fs` 里完成），
-  否则 qseecomd 的 GPFS 文件服务失败，Gatekeeper 返回空 auth token。
-  persist 同时挂一份到 `/persist`，TWRP 看到已挂载就不会再 ro 重挂
-  （已 rw 挂载的设备上重挂会 EBUSY，报 "Failed to mount '/persist'"）。
-- **init_wlan.sh 直接挂分区，不用 `twrp mount` CLI**：ORS 命令走 GUI 主
-  循环，decrypt 页阶段 ORS 管道重建会丢命令，脚本会死锁。
-- **DHCP 等 `wpa_state=COMPLETED` 后才启动**：自带 dhcpcd 是 toybox 封装，
-  不能等 carrier；封装忽略 dhcpcd 风格参数，`dhcpcd -b -q wlan0` 能正确
-  解析出接口名。
-- **fstab 摘掉了 vendor/vendor_dlkm 的 `avb=vbmeta_vendor`**：本机没有
-  vbmeta_vendor 分区，first-stage init 每次开机白等 10 秒超时
-  （"Wait for partitions returned after 10004ms"）。
-- **下载器启用完整 TLS 验证**：使用 recovery 内的系统 CA，验证证书链和
-  主机名；调试时可用 `NXDL_CA_PATH` 指定其他 CA 文件或目录。默认拒绝 HTTP，
-  仅调试时可用 `NXDL_ALLOW_INSECURE_HTTP=1` 显式放行。下载先写入 `.part`，
-  长度、写入或落盘失败均清理，完整成功后才替换目标文件。
-- **Disable AVB2.0**（高级页，上游 TWRP 自带）：把 vbmeta_a/vbmeta_b 镜像
-  第 123 字节 flags 的 verity 位置位，等效 `fastboot --disable-verity`；
-  设置页可勾选"刷机后自动执行"。
-- p7zip 编译：`patches/p7zip_Android.bp` 加 `-Wno-non-virtual-dtor`，
-  绕开上游 7-Zip `CBaseHandle_WFMO` 非虚析构触发 `-Werror`。
+- **FBE 解密**要求 persist 挂在 `/mnt/vendor/persist`（`on fs` 里完成），并同时
+  挂一份到 `/persist`。
+- **init_wlan.sh 直接挂分区，不用 `twrp mount` CLI**，避免 ORS 阶段管道丢失死锁。
+- **DHCP 等 `wpa_state=COMPLETED` 后才启动**。
+- **fstab 不使用不存在的 vbmeta_vendor**：NX819J 没有 vbmeta_vendor 分区，统一用
+  `avb=vbmeta`。
+- **恢复分区不存在**：所有备份/刷写入口基于 `vendor_boot`，不再包含 `/recovery`。
+- **下载器启用完整 TLS 验证**，默认拒绝 HTTP（调试可用
+  `NXDL_ALLOW_INSECURE_HTTP=1`）。
+- **Disable AVB2.0**（高级页，上游 TWRP 自带）：置位 vbmeta_a/vbmeta_b 镜像第 123
+  字节 flags 的 verity 位，等效 `fastboot --disable-verity`。
+- p7zip 编译：`patches/p7zip_Android.bp` 加 `-Wno-non-virtual-dtor` 绕过 `-Werror`。

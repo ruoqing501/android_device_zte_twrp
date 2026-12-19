@@ -88,20 +88,37 @@
 			</text>
 
 			<text style="text_m">
-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
-				<text>选择机型</text>
+				<placement x="%indent%" y="%row5_y%"/>
+				<text>当前下载地址:</text>
+			</text>
+
+			<text style="text_m_accent">
+				<placement x="%indent%" y="%row6_y%"/>
+				<text>%tw_rom_url%</text>
 			</text>
 
 			<button style="main_button_half_height_full_width">
 				<placement x="%indent%" y="%row8_y%"/>
-				<text>NX809J</text>
-				<action function="page">romdl_nx809j</action>
+				<text>设置下载地址</text>
+				<action function="page">nxdl_url</action>
 			</button>
 
 			<button style="main_button_half_height_full_width">
 				<placement x="%indent%" y="%row11a_y%"/>
-				<text>NX741J</text>
-				<action function="page">romdl_nx741j</action>
+				<text>下载并安装</text>
+				<actions>
+					<action function="set">tw_back=romdl</action>
+					<action function="set">tw_action=romdl</action>
+					<action function="set">tw_action_param=%tw_rom_url%</action>
+					<action function="set">tw_has_action2=0</action>
+					<action function="set">tw_action_text1=ROM 下载</action>
+					<action function="set">tw_action_text2=%tw_rom_url%</action>
+					<action function="set">tw_complete_text1=下载完成</action>
+					<action function="set">tw_has_cancel=1</action>
+					<action function="set">tw_cancel_action=romdlstop</action>
+					<action function="set">tw_cancel_param=</action>
+					<action function="page">action_page</action>
+				</actions>
 			</button>
 
 			<action>
@@ -112,109 +129,6 @@
 			<action>
 				<touch key="back"/>
 				<action function="page">extension_menu</action>
-			</action>
-		</page>
-
-		<page name="romdl_nx809j">
-			<template name="page"/>
-
-			<text style="text_l">
-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
-				<text>NX809J 刷机包</text>
-			</text>
-
-			<action>
-				<condition var1="tw_rom_pkg_809" op="!=" var2=""/>
-				<action function="set">tw_rom_pkg_809=nx809j</action>
-			</action>
-
-			<listbox>
-				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="%listbox_settings_height%"/>
-				<text>选择刷机包:</text>
-				<icon selected="radio_true" unselected="radio_false"/>
-				<data name="tw_rom_pkg_809"/>
-				<listitem name="NX809J_HyperOS_3.0.307.6_A16_7.28.zip">nx809j</listitem>
-				<listitem name="EDL_NX809J_RedMagicOS11.0.11MR1.zip">https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/RedMagic%2011%20%E7%B3%BB%E5%88%97/RedMagic%20OS/EDL_NX809J_RedMagicOS11.0.11MR1.zip?sign=S41HO92P5Jz9elMRH20mCNQ-E8IL6GbE-idJ1fDJNt0=:0</listitem>
-				<listitem name="GEN_CN_NX809JV1.0.0B15MR3_SD_WO_ERA.zip">https://dl14.ztems.com/zxmdmp/download.do?doWhat=getUp&amp;filename=firmwarepackages/NJ/ZTE/NX809J/305907/UlTmkBsD_GEN_CN_NX809JV1.0.0B15MR3_SD_WO_ERA.zip</listitem>
-			</listbox>
-
-			<button style="main_button_half_height">
-				<placement x="%center_x%" y="%row21a_y%"/>
-				<text>下载并安装</text>
-				<actions>
-					<action function="set">tw_back=romdl_nx809j</action>
-					<action function="set">tw_action=romdl</action>
-					<action function="set">tw_action_param=%tw_rom_pkg_809%</action>
-					<action function="set">tw_has_action2=0</action>
-					<action function="set">tw_action_text1=ROM 下载</action>
-					<action function="set">tw_action_text2=%tw_rom_pkg_809%</action>
-					<action function="set">tw_complete_text1=下载完成</action>
-					<action function="set">tw_has_cancel=1</action>
-					<action function="set">tw_cancel_action=romdlstop</action>
-					<action function="set">tw_cancel_param=</action>
-					<action function="page">action_page</action>
-				</actions>
-			</button>
-
-			<action>
-				<touch key="home"/>
-				<action function="page">main</action>
-			</action>
-
-			<action>
-				<touch key="back"/>
-				<action function="page">romdl</action>
-			</action>
-		</page>
-
-		<page name="romdl_nx741j">
-			<template name="page"/>
-
-			<text style="text_l">
-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
-				<text>NX741J 刷机包</text>
-			</text>
-
-			<action>
-				<condition var1="tw_rom_pkg_741" op="!=" var2=""/>
-				<action function="set">tw_rom_pkg_741=nx741j</action>
-			</action>
-
-			<listbox>
-				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="%listbox_settings_height%"/>
-				<text>选择刷机包:</text>
-				<icon selected="radio_true" unselected="radio_false"/>
-				<data name="tw_rom_pkg_741"/>
-				<listitem name="NX741J_HyperOS_3.0.307.6_A16_7.28.zip">nx741j</listitem>
-				<listitem name="EDL_NX741J_NebulaAIOS2.0.15MR3.zip">https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/Nubia%20Z80%20Ultra/Nebula%20AIOS/EDL_NX741J_NebulaAIOS2.0.15MR3.zip?sign=aV-PSJ33-ZZtJIrmxdkfm6hsW0y-DmJNjBp3_P_WCu4=:0</listitem>
-			</listbox>
-
-			<button style="main_button_half_height">
-				<placement x="%center_x%" y="%row21a_y%"/>
-				<text>下载并安装</text>
-				<actions>
-					<action function="set">tw_back=romdl_nx741j</action>
-					<action function="set">tw_action=romdl</action>
-					<action function="set">tw_action_param=%tw_rom_pkg_741%</action>
-					<action function="set">tw_has_action2=0</action>
-					<action function="set">tw_action_text1=ROM 下载</action>
-					<action function="set">tw_action_text2=%tw_rom_pkg_741%</action>
-					<action function="set">tw_complete_text1=下载完成</action>
-					<action function="set">tw_has_cancel=1</action>
-					<action function="set">tw_cancel_action=romdlstop</action>
-					<action function="set">tw_cancel_param=</action>
-					<action function="page">action_page</action>
-				</actions>
-			</button>
-
-			<action>
-				<touch key="home"/>
-				<action function="page">main</action>
-			</action>
-
-			<action>
-				<touch key="back"/>
-				<action function="page">romdl</action>
 			</action>
 		</page>
 

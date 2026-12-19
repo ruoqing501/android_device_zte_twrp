@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 env:
-  DEVICE_PATH: zte/sm88XX
-  DEVICE_NAME: sm88XX
+  DEVICE_PATH: nubia/NX819J
+  DEVICE_NAME: NX819J
   TWRP_MANIFEST_URL: https://github.com/TWRP-Test/platform_manifest_twrp_aosp
   TWRP_MANIFEST_REVISION: 814b553116ceedde197f70389cff9661d81d8337
 
@@ -40,18 +40,20 @@ jobs:
           sudo sed -i 's/^#PRIORITY=100/PRIORITY=1000/' /etc/default/zramswap
           sudo systemctl restart zramswap
           python3 -m pip install --break-system-packages pillow==10.2.0
-      - name: Sync pinned source
-        run: |
-          set -e
-          repo init -u "$TWRP_MANIFEST_URL" -b twrp-16.0 --depth=1
-          git -C .repo/manifests fetch --depth=1 origin "$TWRP_MANIFEST_REVISION"
-          git -C .repo/manifests checkout --detach "$TWRP_MANIFEST_REVISION"
-          repo sync -c -j4 --no-tags
       - name: Check out device tree
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: device/${{ env.DEVICE_PATH }}
           fetch-depth: 0
+      - name: Sync pinned source
+        run: |
+          set -e
+          repo init -u "$TWRP_MANIFEST_URL" -b twrp-16.0 --depth=1
+          git -C .repo/manifests fetch --depth=1 origin "$TWRP_MANIFEST_REVISION"
+          git -C .repo/manifests checkout -B default "$TWRP_MANIFEST_REVISION"
+          mkdir -p .repo/local_manifests
+          cp "device/$DEVICE_PATH/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
+          repo sync -j4 --no-tags
       - name: Build TWRP
         run: |
           set -e
@@ -68,12 +70,12 @@ jobs:
           set -e
           DEVICE_SHA=$(git rev-parse --short=7 HEAD)
           BUILD_DATE=$(date +%F)
-          IMAGE_NAME="TWRP-3.7.1-16-ZTE-g${DEVICE_SHA}.img"
+          IMAGE_NAME="TWRP-3.7.1-17-REDMAGIC-NX819J-g${DEVICE_SHA}-vendor_boot.img"
           echo "device_sha=$DEVICE_SHA" >> "$GITHUB_OUTPUT"
           echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
           echo "image_name=$IMAGE_NAME" >> "$GITHUB_OUTPUT"
           {
-            echo "Build target: recovery.img"
+            echo "Build target: vendor_boot.img (vendor_boot recovery ramdisk)"
             echo "Build date: $(date)"
             echo "Manifest revision: $TWRP_MANIFEST_REVISION"
             echo "Device commit: g$DEVICE_SHA"
@@ -90,7 +92,7 @@ jobs:
           } > INFO.txt
           RELEASE_DIR="$GITHUB_WORKSPACE/release"
           mkdir -p "$RELEASE_DIR"
-          cp "$GITHUB_WORKSPACE/out/target/product/$DEVICE_NAME/recovery.img" "$RELEASE_DIR/$IMAGE_NAME"
+          cp "$GITHUB_WORKSPACE/out/target/product/$DEVICE_NAME/vendor_boot.img" "$RELEASE_DIR/$IMAGE_NAME"
           cp INFO.txt "$RELEASE_DIR/INFO.txt"
           cd "$RELEASE_DIR"
           sha256sum "$IMAGE_NAME" > "$IMAGE_NAME.sha256"
@@ -99,7 +101,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: twrp-sm88XX-${{ steps.meta.outputs.device_sha }}
+          name: twrp-NX819J-${{ steps.meta.outputs.device_sha }}
           path: release/*
           if-no-files-found: error
 
@@ -116,7 +118,7 @@ jobs:
       - name: Download build artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: twrp-sm88XX-${{ env.DEVICE_SHA }}
+          name: twrp-NX819J-${{ env.DEVICE_SHA }}
           path: release
       - name: Verify release checksum
         working-directory: release

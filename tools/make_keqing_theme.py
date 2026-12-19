@@ -11,6 +11,24 @@ def hex2rgba(h):
     if len(h) == 6: h += 'FF'
     return tuple(int(h[i:i+2], 16) for i in (0, 2, 4, 6))
 
+def twres_duplicate(rel, data, repo, theme):
+    """Return True if the zip entry is already provided by /twres at runtime."""
+    if rel.startswith("languages/"):
+        # Language XMLs are kept at the zip root only; TWRP patched to fall back.
+        return True
+    if rel.startswith("fonts/"):
+        name = rel[len("fonts/"):]
+        for base in (theme / "common/fonts", theme / "extra-languages/fonts",
+                     repo / "recovery/root/twres/fonts"):
+            cand = base / name
+            if cand.is_file() and cand.read_bytes() == data:
+                return True
+    if rel.startswith("images/"):
+        cand = theme / "portrait_hdpi/images" / rel[len("images/"):]
+        if cand.is_file() and cand.read_bytes() == data:
+            return True
+    return False
+
 def chamfer_button(w, h, cut=22, bw=3, stroke=STROKE, canvas_w=None):
     cw = canvas_w or w
     img = Image.new('RGBA', (cw, h), (0, 0, 0, 0))
@@ -67,7 +85,7 @@ def bolt(size=(72, 108)):
 
 def make_ui_xml(src_ui: str, root: Path) -> str:
     t = Path(src_ui).read_text()
-    built = root / "out/target/product/sm88XX/recovery/root/twres/ui.xml"
+    built = root / "out/target/product/NX819J/recovery/root/twres/ui.xml"
     ver = "6"
     if built.exists():
         m = re.search(r"<themeversion>(\d+)</themeversion>", built.read_text())
@@ -159,7 +177,7 @@ def make_ui_xml(src_ui: str, root: Path) -> str:
 def main():
     root = Path(sys.argv[1]); out_zip = Path(sys.argv[2])
     theme = root / "bootable/recovery/gui/theme"
-    repo = root / "device/zte/sm88XX"
+    repo = root / "device/nubia/NX819J"
     tmp = Path("/tmp/keqing_theme")
     if tmp.exists():
         import shutil; shutil.rmtree(tmp)
@@ -221,7 +239,9 @@ def main():
 
     img_dir = theme / "portrait_hdpi/images"
     for f in img_dir.glob("*.png"):
-        Image.open(f).save(tmp / "images" / f.name)
+        # Keep unmodified images byte-identical to /twres/images so they can be
+        # omitted from the zip (TWRP's LoadImage falls back to /twres/images).
+        (tmp / "images" / f.name).write_bytes(f.read_bytes())
     def tint(p, rgb):
         im = Image.open(p).convert("RGBA")
         px = im.load()
@@ -323,10 +343,15 @@ def main():
         (tmp / "languages" / f.name).write_bytes(f.read_bytes())
 
     out_zip.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f in sorted(tmp.rglob("*")):
-            if f.is_file():
-                z.write(f, f.relative_to(tmp))
+            if not f.is_file():
+                continue
+            rel = f.relative_to(tmp).as_posix()
+            data = f.read_bytes()
+            if twres_duplicate(rel, data, repo, theme):
+                continue
+            z.writestr(rel, data)
     print(f"已生成 {out_zip} ({out_zip.stat().st_size} 字节)")
 
 if __name__ == "__main__":

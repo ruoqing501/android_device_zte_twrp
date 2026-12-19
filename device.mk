@@ -1,14 +1,10 @@
 #
 # Copyright (C) 2026 The Android Open Source Project
-# Copyright (C) 2026 SebaUbuntu's TWRP device tree generator
 #
 # SPDX-License-Identifier: Apache-2.0
 #
-# Copyright (C) 2026 The OrangeFox Recovery Project
-# SPDX-License-Identifier: GPL-3.0-or-later
-#
 
-LOCAL_PATH := device/zte/sm88XX
+LOCAL_PATH := device/nubia/NX819J
 
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)

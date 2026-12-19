@@ -33,9 +33,30 @@ on init
     write /sys/fs/selinux/checkreqprot 0
 
 on early-init
-    start vendor.gatekeeper_default
+    # Stock vendor VINTF lives in /vendor/etc/vintf/manifest_${sku}.xml; the sku
+    # prop is normally set by vendor init.qti.qcv.rc (not run in recovery).
+    setprop ro.boot.product.vendor.sku art
+    # Ramdisk /odm/* -> /vendor/odm/* compat symlinks loop with the stock
+    # /vendor/odm -> /odm symlink while /odm is unmounted (ELOOP breaks VINTF
+    # manifest loading). Drop them so /odm lookups are plain ENOENT.
+    rm /odm/app
+    rm /odm/bin
+    rm /odm/etc
+    rm /odm/firmware
+    rm /odm/framework
+    rm /odm/lib
+    rm /odm/lib64
+    rm /odm/overlay
+    rm /odm/priv-app
+    rm /odm/usr
+    mkdir /data/vendor 0755 system system
+    mkdir /data/vendor/qwes 0755 system system
+    # Gatekeeper/KeyMint run after prepdecrypt.sh has fixed the OS version /
+    # patch properties and while TEE (qseecomd) is ready.
+    setprop vendor.gatekeeper.is_security_level_spu 0
+    setprop vendor.gatekeeper.disable_spu true
 
-service post-boot-script /system/bin/sh -c /vendor/bin/init.kernel.post_boot-canoe_default_6_2.sh
+service post-boot-script /system/bin/sh /vendor/bin/init.kernel.post_boot.sh
     user root
     group root
     oneshot
@@ -47,11 +68,20 @@ service unbind_inputs /system/bin/sh /system/bin/unbind_inputs.sh
     oneshot
     seclabel u:r:recovery:s0
 
+service twrp_touch_resume /system/bin/sh /system/bin/twrp_touch_resume.sh
+    user root
+    group root
+    oneshot
+    seclabel u:r:recovery:s0
+
 on init
     write /sys/class/backlight/panel0-backlight/brightness 200
     setprop sys.usb.configfs 1
     setprop prepdecrypt.setpatch true
     setprop sys.boot_completed 1
+    # Let request_firmware() find IPA/ADSP firmware in the modem partition
+    # (mounted at /firmware by the twrp.modules.loaded action below).
+    write /sys/module/firmware_class/parameters/path /firmware/image
 
 on property:ro.boot.usbcontroller=*
     setprop sys.usb.controller ${ro.boot.usbcontroller}
@@ -62,6 +92,10 @@ on property:ro.boot.usbcontroller=*
 on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+    # librpmb resolves the RPMB bsg node through /dev/block/bootdevice, so
+    # qseecomd must start only after the symlink and /dev/ufs-bsg0 exist.
+    wait /dev/ufs-bsg0 2
+    start vendor.qseecomd
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
     wait /dev/block/bootdevice/by-name/persist
     mkdir /mnt/vendor 0755 root root
@@ -82,14 +116,12 @@ on property:twrp.modules.loaded=true
 on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
     start prepdecrypt.vendor
 
-on property:vendor.sys.listeners.registered=true
-    start vendor.keymint-strongbox
-
 chmod 0644 /firmware/syna_firmware.img
 
 on boot
     chown root root /lib/firmware
     chmod 0755 /lib/firmware
+    start twrp_touch_resume
 
     chmod 0644 /lib/firmware/syna_firmware.img
     chmod 0644 /lib/firmware/haptic_ram.bin

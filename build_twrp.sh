@@ -1,5 +1,5 @@
 #!/bin/bash
-# NX809J TWRP 本地完整构建脚本(含全部补丁,单文件自给自足)
+# NX819J (REDMAGIC 12 Pro+) TWRP 本地完整构建脚本(含全部补丁,单文件自给自足)
 #
 # 用法:
 #   ./build_twrp.sh              # 增量构建(默认 -j10,失败自动重试)
@@ -7,15 +7,15 @@
 #   ./build_twrp.sh --clean      # 清 out 全量构建
 #   JOBS=16 ./build_twrp.sh      # 指定并行度
 #
-# 产物: out/target/product/sm88XX/recovery.img
-#       并复制为 out/target/product/sm88XX/TWRP-3.7.1-16-sm88XX-<日期>.img
+# 产物: out/target/product/NX819J/vendor_boot.img (TWRP recovery 位于 recovery fragment)
+#       并复制为 out/target/product/NX819J/TWRP-3.7.1-17-NX819J-<日期>.img
 
 set -euo pipefail
 cd "$(dirname "$0")"
 
 JOBS="${JOBS:-10}"
-LUNCH_COMBO="twrp_sm88XX-bp2a-eng"   # 统一使用 bp2a(对应 BUILD_ID BP2A.250605.031.A2)
-DEVICE_DIR="device/zte/sm88XX"
+LUNCH_COMBO="twrp_NX819J-bp2a-eng"   # 统一使用 bp2a(对应 BUILD_ID BP2A.250605.031.A2)
+DEVICE_DIR="device/nubia/NX819J"
 MANIFEST_URL="${TWRP_MANIFEST_URL:-https://github.com/TWRP-Test/platform_manifest_twrp_aosp}"
 MANIFEST_REVISION="${TWRP_MANIFEST_REVISION:-814b553116ceedde197f70389cff9661d81d8337}"
 WPA_REVISION="aef6ca77326c453b3c0884fdd5a710039bd21194"
@@ -36,9 +36,11 @@ echo "==> [1/5] 同步源码"
 if $DO_SYNC; then
 	repo init -u "$MANIFEST_URL" -b twrp-16.0 --depth=1
 	git -C .repo/manifests fetch --depth=1 origin "$MANIFEST_REVISION"
-	git -C .repo/manifests checkout --detach "$MANIFEST_REVISION"
+	git -C .repo/manifests checkout -B default "$MANIFEST_REVISION"
+	mkdir -p .repo/local_manifests
+	cp -f "$DEVICE_DIR/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
 	repo sync -j"$JOBS" --no-tags
-	git -C "$DEVICE_DIR" pull --rebase
+	git -C "$DEVICE_DIR" pull --rebase || true
 else
 	echo "    跳过(加 --sync 开启)"
 fi
@@ -63,7 +65,11 @@ checkout_pinned_repo() {
 		return 1
 	fi
 	if ! git -C "$path" cat-file -e "$revision^{commit}" 2>/dev/null; then
-		git -C "$path" fetch --depth=1 origin "$revision"
+		if git -C "$path" remote get-url origin >/dev/null 2>&1; then
+			git -C "$path" fetch --depth=1 origin "$revision"
+		else
+			git -C "$path" fetch --depth=1 "$url" "$revision"
+		fi
 	fi
 	git -C "$path" checkout --detach "$revision"
 }
@@ -93,6 +99,10 @@ def patch(name, path, old, new, append=False, skip_if=None):
         p.write_text(text + new)
         print(f"[done] {name}")
         return
+    if old not in text:
+        alt_old = old.replace(".at(itemindex)", "[itemindex]")
+        if alt_old in text:
+            old = alt_old
     assert old in text, f"{name}: 锚点未找到,源码可能已变更,需要更新补丁"
     p.write_text(text.replace(old, new))
     print(f"[done] {name}")
@@ -102,6 +112,77 @@ patch("CA certificates recovery variant",
     "system/ca-certificates/Android.bp",
     '    name: "cacerts",\n    srcs: ["files/*"],',
     '    name: "cacerts",\n    recovery_available: true,\n    srcs: ["files/*"],')
+
+# clang-r536225 的 compiler-rt builtins(sme-abi-init.c) 引用 __getauxval,
+# 而本树 bionic 只导出 getauxval(clang 20 builtins 已改用 getauxval)。
+# 补一个别名并加入 libc 导出符号表,否则 init_first_stage 等静态程序链接失败。
+patch("TWRP version 3.7.1_17",
+    "bootable/recovery/variables.h",
+    '#define TW_MAIN_VERSION_STR       "3.7.1_16"',
+    '#define TW_MAIN_VERSION_STR       "3.7.1_17"')
+
+patch("bionic __getauxval alias",
+    "bionic/libc/bionic/getauxval.cpp",
+    '''extern "C" unsigned long getauxval(unsigned long type) __attribute__((no_sanitize("hwaddress"))) {
+  bool exists;
+  unsigned long result = __bionic_getauxval(type, &exists);
+  if (!exists) errno = ENOENT;
+  return result;
+}''',
+    '''extern "C" unsigned long getauxval(unsigned long type) __attribute__((no_sanitize("hwaddress"))) {
+  bool exists;
+  unsigned long result = __bionic_getauxval(type, &exists);
+  if (!exists) errno = ENOENT;
+  return result;
+}
+
+// Compatibility for older compiler-rt builtins (e.g. clang-r536225) which call
+// __getauxval on Android.
+extern "C" unsigned long __getauxval(unsigned long type) {
+  return getauxval(type);
+}''')
+
+patch("bionic __getauxval map entry",
+    "bionic/libc/libc.map.txt",
+    "    getauxval;\n",
+    "    getauxval;\n    __getauxval;\n")
+
+# 瘦身主题包:主题 zip 里与 /twres/images 相同的图片不再打包,加载时回退到 /twres。
+patch("gui images fallback to /twres",
+    "bootable/recovery/gui/resources.cpp",
+    "\telse if (!pZip)\n\t{\n\t\t// File name in xml may have included .png so try without adding .png\n\t\trc = res_create_surface(file.c_str(), surface);\n\t}",
+    "\telse\n\t{\n\t\t// Fall back to /twres/images for files shared with the base theme (slim zips).\n\t\tstd::string fallback = std::string(TWRES \"images/\") + file + \".png\";\n\t\tif (access(fallback.c_str(), F_OK) == 0)\n\t\t\trc = res_create_surface(fallback.c_str(), surface);\n\t\telse if (!pZip)\n\t\t\trc = res_create_surface(file.c_str(), surface);\n\t\telse {\n\t\t\tfallback = std::string(TWRES \"images/\") + file;\n\t\t\tif (access(fallback.c_str(), F_OK) == 0)\n\t\t\t\trc = res_create_surface(fallback.c_str(), surface);\n\t\t}\n\t}")
+
+# 瘦身主题包:语言 XML 只在 zip 根目录保留一份,加载时回退到根目录的 <lang>.xml。
+patch("gui theme language fallback to zip root",
+    "bootable/recovery/gui/pages.cpp",
+    "\tlanguageFile = LoadFileToBuffer(\"languages/\" + curlang + \".xml\", ctx.zip);\n\tif (!languageFile) languageFile = LoadFileToBuffer(\"languages/en.xml\", ctx.zip);\n",
+    "\tlanguageFile = LoadFileToBuffer(\"languages/\" + curlang + \".xml\", ctx.zip);\n\tif (!languageFile) languageFile = LoadFileToBuffer(\"languages/en.xml\", ctx.zip);\n\t// Slim theme zips keep language XMLs at the zip root only.\n\tif (!languageFile) languageFile = LoadFileToBuffer(curlang + \".xml\", ctx.zip);\n\tif (!languageFile) languageFile = LoadFileToBuffer(\"en.xml\", ctx.zip);\n")
+
+# Android 17 的 qti-keymint-hal 上报 KeyMint v5(hal_version 500),本树 Android 16
+# keystore2 只认到 v4,否则 panic: unexpected hal_version Some(500)。
+patch("keystore2 KeyMint v5 support",
+    "system/security/keystore2/src/globals.rs",
+    "Some(400) | Some(300) | Some(200) => {",
+    "Some(500) | Some(400) | Some(300) | Some(200) => {")
+
+# keystore2 改为 disabled,由 prepdecrypt.sh 在属性修正、KeyMint/Gatekeeper
+# 起来后再 ctl.start,避免用 TWRP 占位版本号初始化 KeyMint。
+patch("keystore2 deferred start",
+    "bootable/recovery/etc/init/keystore2.rc",
+    "on late-init\n    start keystore2\n\nservice keystore2 /system/bin/keystore2 /tmp/misc/keystore\n    class early_hal\n",
+    "service keystore2 /system/bin/keystore2 /tmp/misc/keystore\n    class early_hal\n    disabled\n")
+
+# Android 17 内核固件加载新增 firmware_load 权限;本树 sepolicy 没有该向量,
+# haptic 等内核驱动加载 firmware 被拒(permissive=0)。
+patch("sepolicy firmware_load access vector",
+    "system/sepolicy/private/access_vectors",
+    "\tmodule_load\n}",
+    "\tmodule_load\n\tfirmware_load\n}")
+patch("sepolicy kernel firmware_load allow",
+    "system/sepolicy/private/kernel.te",
+    "typeattribute kernel coredomain;\n",
+    "typeattribute kernel coredomain;\nallow kernel self:system firmware_load;\n")
 
 # 1 wpa_supplicant recovery 编译目标
 patch("wpa_supplicant recovery targets",
@@ -320,8 +401,12 @@ patch("romdlstop wlancheck decl",
     "\tint romdl(std::string arg);\n\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);")
 patch("romdlstop wlancheck register",
     "bootable/recovery/gui/action.cpp",
+    "\t\tADD_ACTION(togglebacklight);",
+    "\t\tADD_ACTION(togglebacklight);\n\t\tADD_ACTION(wlancheck);")
+patch("romdlstop register",
+    "bootable/recovery/gui/action.cpp",
     "\t\tADD_ACTION(romdl);",
-    "\t\tADD_ACTION(romdl);\n\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(wlancheck);")
+    "\t\tADD_ACTION(romdl);\n\t\tADD_ACTION(romdlstop);")
 patch("romdl cancel flag reset",
     "bootable/recovery/gui/action.cpp",
     '\toperation_start("ROM Download");',
@@ -382,10 +467,14 @@ patch("romdl file var clear on start",
     "bootable/recovery/gui/action.cpp",
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);',
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
-patch("romdl file var clear on otarip",
-    "bootable/recovery/gui/action.cpp",
-    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);',
-    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+# 新树此时 otarip 尚未由下方 otarip_impl() 插入,改为仅对旧树迁移;新树在插入模板里自带清空
+if 'operation_start("OTA Extract");' in Path("bootable/recovery/gui/action.cpp").read_text():
+    patch("romdl file var clear on otarip",
+        "bootable/recovery/gui/action.cpp",
+        '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);',
+        '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+else:
+    print("[skip] romdl file var clear on otarip (inserted with otarip_impl)")
 patch("romdl file marker parse",
     "bootable/recovery/gui/action.cpp",
     '\t\tgui_print("%s", line);\n\t\tint pct = 0;',
@@ -480,7 +569,7 @@ insert_before_unique("themectl decl",
     "\tint themectl(std::string arg);")
 insert_before_unique("themectl register",
     "bootable/recovery/gui/action.cpp",
-    "\t\tADD_ACTION(reinjecttwrp);",
+    "\t\tADD_ACTION(reflashtwrp);",
     "\t\tADD_ACTION(themectl);\n",
     "\t\tADD_ACTION(themectl);")
 
@@ -662,7 +751,7 @@ def theme_center_page():
     new_item = ("\t\t\t\t<listitem name=\"主题中心\">\n"
                 "\t\t\t\t\t<action function=\"page\">theme_center</action>\n"
                 "\t\t\t\t</listitem>")
-    page_block = Path("device/zte/sm88XX/patches/theme_center_page.xml").read_text()
+    page_block = Path("device/nubia/NX819J/patches/theme_center_page.xml").read_text()
     if new_item not in text:
         assert text.count(old_item) == 1, "theme_center_page: 重载主题入口未找到"
         text = text.replace(old_item, new_item)
@@ -715,15 +804,15 @@ def theme_splashes():
     import hashlib
     md5 = lambda p: hashlib.md5(p.read_bytes()).hexdigest()
     jobs = [
-        ("device/zte/sm88XX/themes/stock/splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash.xml"),
-        ("device/zte/sm88XX/patches/keqing_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_keqing.xml"),
-        ("device/zte/sm88XX/patches/skyward_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_skyward.xml"),
-        ("device/zte/sm88XX/themes/stock/images/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png"),
-        ("device/zte/sm88XX/themes/stock/images/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashteamwin.png"),
-        ("device/zte/sm88XX/themes/keqing/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_splash.png"),
-        ("device/zte/sm88XX/themes/keqing/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_teamwin.png"),
-        ("device/zte/sm88XX/themes/skyward/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_splash.png"),
-        ("device/zte/sm88XX/themes/skyward/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_teamwin.png"),
+        ("device/nubia/NX819J/themes/stock/splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash.xml"),
+        ("device/nubia/NX819J/patches/keqing_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_keqing.xml"),
+        ("device/nubia/NX819J/patches/skyward_splash.xml", "bootable/recovery/gui/theme/portrait_hdpi/splash_skyward.xml"),
+        ("device/nubia/NX819J/themes/stock/images/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashlogo.png"),
+        ("device/nubia/NX819J/themes/stock/images/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/splashteamwin.png"),
+        ("device/nubia/NX819J/themes/keqing/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_splash.png"),
+        ("device/nubia/NX819J/themes/keqing/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/keqing_teamwin.png"),
+        ("device/nubia/NX819J/themes/skyward/splashlogo.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_splash.png"),
+        ("device/nubia/NX819J/themes/skyward/splashteamwin.png", "bootable/recovery/gui/theme/portrait_hdpi/images/skyward_teamwin.png"),
     ]
     done = True
     for src, dst in jobs:
@@ -802,8 +891,8 @@ patch("skyward device info vars",
     '    mConst.SetValue(TW_VERSION_VAR, TWFunc::Get_TWRP_Version_Str());\n'
     '    char skyward_model[PROPERTY_VALUE_MAX];\n'
     '    char skyward_codename[PROPERTY_VALUE_MAX];\n'
-    '    property_get("ro.product.model", skyward_model, "ZTE sm88XX");\n'
-    '    property_get("ro.product.device", skyward_codename, "sm88XX");\n'
+    '    property_get("ro.product.model", skyward_model, "REDMAGIC NX819J");\n'
+    '    property_get("ro.product.device", skyward_codename, "NX819J");\n'
     '    mConst.SetValue("tw_device_model", skyward_model);\n'
     '    mConst.SetValue("tw_device_codename", skyward_codename);')
 
@@ -812,18 +901,118 @@ patch("skyward about hardware vars",
     "bootable/recovery/data.cpp",
     '    mConst.SetValue("tw_device_codename", skyward_codename);',
     '    mConst.SetValue("tw_device_codename", skyward_codename);\n'
-    '    mConst.SetValue("tw_device_ram", "16.0 GB");\n'
-    '    mConst.SetValue("tw_device_resolution", "1216 × 2688");\n'
-    '    mConst.SetValue("tw_device_processor", "骁龙 8 Elite Gen5");')
+    '    char skyward_resolution[64] = "1216 × 2688";\n'
+    '    {\n'
+    '        FILE* skyward_fp = fopen("/sys/class/drm/card0-DSI-1/modes", "r");\n'
+    '        char skyward_line[128];\n'
+    '        if (skyward_fp) {\n'
+    '            if (fgets(skyward_line, sizeof(skyward_line), skyward_fp)) {\n'
+    '                int skyward_w = 0, skyward_h = 0;\n'
+    '                if (sscanf(skyward_line, "%dx%d", &skyward_w, &skyward_h) == 2 && skyward_w > 0 && skyward_h > 0)\n'
+    '                    snprintf(skyward_resolution, sizeof(skyward_resolution), "%d × %d", skyward_w, skyward_h);\n'
+    '            }\n'
+    '            fclose(skyward_fp);\n'
+    '        }\n'
+    '    }\n'
+    '    mConst.SetValue("tw_device_resolution", skyward_resolution);\n'
+    '    char skyward_ram[64] = "未知";\n'
+    '    {\n'
+    '        FILE* skyward_fp = fopen("/proc/meminfo", "r");\n'
+    '        char skyward_line[256];\n'
+    '        unsigned long long skyward_kb = 0;\n'
+    '        if (skyward_fp) {\n'
+    '            while (fgets(skyward_line, sizeof(skyward_line), skyward_fp)) {\n'
+    '                if (sscanf(skyward_line, "MemTotal: %llu kB", &skyward_kb) == 1)\n'
+    '                    break;\n'
+    '            }\n'
+    '            fclose(skyward_fp);\n'
+    '        }\n'
+    '        if (skyward_kb > 0) {\n'
+    '            double skyward_gb = (double)skyward_kb * 1024.0 / 1000000000.0;\n'
+    '            static const long skyward_ram_caps[] = {4, 6, 8, 12, 16, 24, 32, 48, 64};\n'
+    '            long skyward_cap = (long)(skyward_gb + 0.5);\n'
+    '            for (long skyward_c : skyward_ram_caps) {\n'
+    '                if (skyward_gb >= skyward_c * 0.75 && skyward_gb < skyward_c * 1.25) {\n'
+    '                    skyward_cap = skyward_c;\n'
+    '                    break;\n'
+    '                }\n'
+    '            }\n'
+    '            snprintf(skyward_ram, sizeof(skyward_ram), "%.1f GB", (double)skyward_cap);\n'
+    '        }\n'
+    '    }\n'
+    '    mConst.SetValue("tw_device_ram", skyward_ram);\n'
+    '    char skyward_storage[64] = "未知";\n'
+    '    {\n'
+    '        double skyward_bytes = 0;\n'
+    '        FILE* skyward_fp = fopen("/sys/block/sda/size", "r");\n'
+    '        unsigned long long skyward_sectors = 0;\n'
+    '        if (skyward_fp) {\n'
+    '            if (fscanf(skyward_fp, "%llu", &skyward_sectors) == 1)\n'
+    '                skyward_bytes = (double)skyward_sectors * 512.0;\n'
+    '            fclose(skyward_fp);\n'
+    '        }\n'
+    '        if (skyward_bytes <= 0) {\n'
+    '            struct statvfs skyward_st;\n'
+    '            if (statvfs("/data", &skyward_st) == 0 && skyward_st.f_blocks > 0)\n'
+    '                skyward_bytes = (double)skyward_st.f_blocks * (double)skyward_st.f_frsize;\n'
+    '        }\n'
+    '        if (skyward_bytes > 0) {\n'
+    '            double skyward_gb = skyward_bytes / 1000000000.0;\n'
+    '            static const long skyward_caps[] = {64, 128, 256, 512, 1024, 2048, 4096};\n'
+    '            long skyward_cap = 0;\n'
+    '            for (long skyward_c : skyward_caps) {\n'
+    '                if (skyward_gb >= skyward_c * 0.8 && skyward_gb < skyward_c * 1.2) {\n'
+    '                    skyward_cap = skyward_c;\n'
+    '                    break;\n'
+    '                }\n'
+    '            }\n'
+    '            if (skyward_cap == 0)\n'
+    '                skyward_cap = (long)(skyward_gb + 0.5);\n'
+    '            if (skyward_cap >= 1024 && skyward_cap % 1024 == 0)\n'
+    '                snprintf(skyward_storage, sizeof(skyward_storage), "%ld TB", skyward_cap / 1024);\n'
+    '            else\n'
+    '                snprintf(skyward_storage, sizeof(skyward_storage), "%ld GB", skyward_cap);\n'
+    '        }\n'
+    '    }\n'
+    '    mConst.SetValue("tw_device_storage", skyward_storage);\n'
+    '    char skyward_processor[128] = "未知";\n'
+    '    {\n'
+    '        int skyward_soc_id = 0;\n'
+    '        FILE* skyward_fp = fopen("/sys/devices/soc0/soc_id", "r");\n'
+    '        if (skyward_fp) {\n'
+    '            if (fscanf(skyward_fp, "%d", &skyward_soc_id) != 1)\n'
+    '                skyward_soc_id = 0;\n'
+    '            fclose(skyward_fp);\n'
+    '        }\n'
+    '        char skyward_plat[PROPERTY_VALUE_MAX];\n'
+    '        property_get("ro.board.platform", skyward_plat, "");\n'
+    '        char skyward_soc_model[PROPERTY_VALUE_MAX];\n'
+    '        property_get("ro.soc.model", skyward_soc_model, "");\n'
+    '        if (skyward_soc_id == 707 || std::string(skyward_plat) == "art")\n'
+    '            snprintf(skyward_processor, sizeof(skyward_processor), "%s", "第六代骁龙8超级至尊版");\n'
+    '        else if (skyward_soc_model[0])\n'
+    '            snprintf(skyward_processor, sizeof(skyward_processor), "%s", skyward_soc_model);\n'
+    '        else if (skyward_plat[0])\n'
+    '            snprintf(skyward_processor, sizeof(skyward_processor), "%s", skyward_plat);\n'
+    '    }\n'
+    '    mConst.SetValue("tw_device_processor", skyward_processor);')
 patch("skyward about os vars",
     "bootable/recovery/data.cpp",
-    '    mConst.SetValue("tw_device_processor", "骁龙 8 Elite Gen5");',
-    '    mConst.SetValue("tw_device_processor", "骁龙 8 Elite Gen5");\n'
+    '    mConst.SetValue("tw_device_processor", skyward_processor);',
+    '    mConst.SetValue("tw_device_processor", skyward_processor);\n'
     '    char skyward_os[PROPERTY_VALUE_MAX];\n'
-    '    property_get("ro.build.id", skyward_os, "未知");\n'
+    '    property_get("ro.bootimage.build.id", skyward_os, "");\n'
+    '    if (skyward_os[0] == \'\\0\')\n'
+    '        property_get("ro.build.id", skyward_os, "未知");\n'
     '    mConst.SetValue("tw_device_os_version", skyward_os);\n'
-    '    mConst.SetValue("tw_device_android", "16");\n'
-    '    mConst.SetValue("tw_device_security_patch", "2025-12-01");\n'
+    '    char skyward_android[PROPERTY_VALUE_MAX];\n'
+    '    property_get("ro.build.version.release", skyward_android, "未知");\n'
+    '    mConst.SetValue("tw_device_android", skyward_android);\n'
+    '    char skyward_patch[PROPERTY_VALUE_MAX];\n'
+    '    property_get("ro.vendor.build.security_patch", skyward_patch, "");\n'
+    '    if (skyward_patch[0] == \'\\0\')\n'
+    '        property_get("ro.build.version.security_patch", skyward_patch, "未知");\n'
+    '    mConst.SetValue("tw_device_security_patch", skyward_patch);\n'
     '    struct utsname skyward_uts;\n'
     '    if (uname(&skyward_uts) == 0) {\n'
     '        std::string skyward_kernel = skyward_uts.release;\n'
@@ -836,10 +1025,63 @@ patch("skyward about os vars",
     '        mConst.SetValue("tw_device_kernel_short", "未知");\n'
     '        mConst.SetValue("tw_device_kernel_build", "");\n'
     '    }')
+patch("skyward about stdio include",
+    "bootable/recovery/data.cpp",
+    '#include <fstream>\n',
+    '#include <fstream>\n#include <cstdio>\n#include <sys/statvfs.h>\n')
+patch("skyward about cstring include",
+    "bootable/recovery/data.cpp",
+    '#include <cctype>\n',
+    '#include <cctype>\n#include <cstring>\n')
 patch("skyward about uname include",
     "bootable/recovery/data.cpp",
     '#include <unistd.h>',
     '#include <unistd.h>\n#include <sys/utsname.h>')
+
+# 9j6 OS 版本显示 RedMagicOS 版本号(需 /vendor 挂载后再读取 /vendor/build.prop)
+patch("skyward os version declaration",
+    "bootable/recovery/data.hpp",
+    "\tstatic void SetDefaultValues();",
+    "\tstatic void SetDefaultValues();\n\tstatic void Update_Skyward_OS_Version(void);")
+patch("skyward os version helper",
+    "bootable/recovery/data.cpp",
+    "void DataManager::SetDefaultValues()\n{",
+    "void DataManager::Update_Skyward_OS_Version(void)\n"
+    "{\n"
+    "    std::string display_id;\n"
+    "    FILE* fp = fopen(\"/vendor/build.prop\", \"r\");\n"
+    "    if (fp) {\n"
+    "        char line[512];\n"
+    "        const char* prefix = \"ro.build.display.id=\";\n"
+    "        const size_t plen = strlen(prefix);\n"
+    "        while (fgets(line, sizeof(line), fp)) {\n"
+    "            if (strncmp(line, prefix, plen) == 0) {\n"
+    "                display_id = line + plen;\n"
+    "                while (!display_id.empty() && (display_id.back() == '\\n' || display_id.back() == '\\r'))\n"
+    "                    display_id.pop_back();\n"
+    "                break;\n"
+    "            }\n"
+    "        }\n"
+    "        fclose(fp);\n"
+    "    }\n"
+    "    if (display_id.empty()) {\n"
+    "        char prop[PROPERTY_VALUE_MAX];\n"
+    "        property_get(\"ro.bootimage.build.id\", prop, \"\");\n"
+    "        display_id = prop;\n"
+    "    }\n"
+    "    if (display_id.compare(0, 11, \"RedMagicOS\") == 0 && display_id.size() > 11 && display_id[11] != ' ')\n"
+    "        display_id.insert(11, \" \");\n"
+    "    if (!display_id.empty()) {\n"
+    "        pthread_mutex_lock(&m_valuesLock);\n"
+    "        mConst.SetValue(\"tw_device_os_version\", display_id);\n"
+    "        pthread_mutex_unlock(&m_valuesLock);\n"
+    "    }\n"
+    "}\n\n"
+    "void DataManager::SetDefaultValues()\n{")
+patch("skyward os version call",
+    "bootable/recovery/twrp.cpp",
+    '\tprintf("Starting the UI...\\n");\n',
+    '\tDataManager::Update_Skyward_OS_Version();\n\tprintf("Starting the UI...\\n");\n')
 
 # 9j5 Skyward 挂载页右侧开关与路径副标题
 patch("skyward mount list members",
@@ -1119,7 +1361,7 @@ install_filter()
 # 8 扩展页:ROM 下载(页面块在设备仓库 patches/ 下,单一来源)
 def nxdl_page():
     theme = Path("bootable/recovery/gui/theme/common/portrait.xml")
-    block = Path("device/zte/sm88XX/patches/nxdl_extension_page.xml").read_text().strip()
+    block = Path("device/nubia/NX819J/patches/nxdl_extension_page.xml").read_text().strip()
     text = theme.read_text()
     if block in text:
         print("[skip] nxdl extension page")
@@ -1148,8 +1390,8 @@ patch("otarip decl",
     "\tint romdlstop(std::string arg);\n\tint wlancheck(std::string arg);\n\tint otarip(std::string arg);\n\tint otaripstop(std::string arg);")
 patch("otarip register",
     "bootable/recovery/gui/action.cpp",
-    "\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(wlancheck);",
-    "\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(wlancheck);\n\t\tADD_ACTION(otarip);\n\t\tADD_ACTION(otaripstop);")
+    "\t\tADD_ACTION(romdlstop);",
+    "\t\tADD_ACTION(romdlstop);\n\t\tADD_ACTION(otarip);\n\t\tADD_ACTION(otaripstop);")
 patch("otaripstop cancel thread",
     "bootable/recovery/gui/action.cpp",
     '\t\tif (func == "cancelbackup" || func == "romdlstop")',
@@ -1168,6 +1410,7 @@ def otarip_impl():
 	int op_status = 0;
 	operation_start("OTA Extract");
 	DataManager::SetValue("tw_otarip_cancel", 0);
+	DataManager::SetValue("tw_romdl_file", "");
 	if (arg.empty()) {
 		gui_print("未选择 OTA 包或地址\\n");
 		operation_end(1);
@@ -1255,7 +1498,7 @@ insert_before_unique("otaflash decl",
     "\tint otaflash(std::string arg);")
 insert_before_unique("otaflash register",
     "bootable/recovery/gui/action.cpp",
-    "\t\tADD_ACTION(reinjecttwrp);",
+    "\t\tADD_ACTION(reflashtwrp);",
     "\t\tADD_ACTION(otaflash);\n\t\tADD_ACTION(otaflashcheck);\n",
     "\t\tADD_ACTION(otaflash);")
 
@@ -1553,19 +1796,19 @@ otaflash_skipv_all_parts()
 patch("libbspatch visibility",
     "external/bsdiff/Android.bp",
     '        "//bootable/recovery:__subpackages__",',
-    '        "//bootable/recovery:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+    '        "//bootable/recovery:__subpackages__",\n        "//device/nubia/NX819J:__subpackages__",')
 patch("libxz visibility",
     "external/xz-embedded/Android.bp",
     '        "//system/update_engine:__subpackages__",\n        "//tools/security/fuzzing/llm/xz_fuzzer:__subpackages__",',
-    '        "//system/update_engine:__subpackages__",\n        "//tools/security/fuzzing/llm/xz_fuzzer:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+    '        "//system/update_engine:__subpackages__",\n        "//tools/security/fuzzing/llm/xz_fuzzer:__subpackages__",\n        "//device/nubia/NX819J:__subpackages__",')
 patch("libbrotli visibility",
     "external/brotli/Android.bp",
     '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",',
-    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/nubia/NX819J:__subpackages__",')
 patch("libbz visibility",
     "external/bzip2/Android.bp",
     '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",',
-    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/zte/sm88XX:__subpackages__",')
+    '        "//bootable/recovery:__subpackages__",\n        "//bootable/deprecated-ota:__subpackages__",\n        "//device/nubia/NX819J:__subpackages__",')
 
 # 18 设置列表支持右侧开关(icon placement="right"),不影响默认单选/多选列表
 patch("listbox right icon member",
@@ -2061,7 +2304,7 @@ patch("brotli recovery variant",
 
 # lz4:host 已占用模块名,设备版叫 lz4_recovery,stem 保持装出 lz4
 lz4_recovery_bp = '''
-// Device variant for recovery ramdisk (twrp_sm88XX). Named lz4_recovery
+// Device variant for recovery ramdisk (twrp_NX819J). Named lz4_recovery
 // because the host cc_binary above already owns the "lz4" module name;
 // stem keeps the installed binary name as plain "lz4".
 cc_binary {
@@ -2089,6 +2332,207 @@ cc_binary {
 patch("lz4 recovery variant",
     "external/lz4/programs/Android.bp",
     "", lz4_recovery_bp, append=True)
+# ===== NX819J: lock overlay / TWRP crash / decrypt restore fixes =====
+patch("NX819J lock overlay on power key",
+    "bootable/recovery/gui/blanktimer.cpp",
+    'void blanktimer::toggleBlank(void) {\n'
+    '\tif (state == kOn) {\n'
+    '\t\tblank();\n'
+    '\t\tPageManager::ChangeOverlay("lock");\n'
+    '\t} else {\n'
+    '\t\tresetTimerAndUnblank();\n'
+    '\t}\n'
+    '}\n',
+    'void blanktimer::toggleBlank(void) {\n'
+    '#ifdef TW_NO_SCREEN_TIMEOUT\n'
+    '\t// TW_NO_SCREEN_TIMEOUT disables blank()/timeout handling, so implement a\n'
+    '\t// real power-key screen off/on toggle here (brightness + lock overlay).\n'
+    '\tpthread_mutex_lock(&mutex);\n'
+    '\tif (state == kOn) {\n'
+    '\t\torig_brightness = getBrightness();\n'
+    '\t\tif (orig_brightness.empty())\n'
+    '\t\t\torig_brightness = "3000";\n'
+    '\t\tstate = kOff;\n'
+    '\t\tTWFunc::Set_Brightness("0");\n'
+    '\t\tPageManager::ChangeOverlay("lock");\n'
+    '\t} else {\n'
+    '\t\tstate = kOn;\n'
+    '\t\tPageManager::ChangeOverlay("");\n'
+    '\t\tTWFunc::Set_Brightness(orig_brightness);\n'
+    '\t\tgui_forceRender();\n'
+    '\t}\n'
+    '\tpthread_mutex_unlock(&mutex);\n'
+    '#else\n'
+    '\tif (state == kOn) {\n'
+    '\t\tblank();\n'
+    '\t\tPageManager::ChangeOverlay("lock");\n'
+    '\t} else {\n'
+    '\t\tresetTimerAndUnblank();\n'
+    '\t}\n'
+    '#endif\n'
+    '}\n')
+
+patch("NX819J ignore input while screen off",
+    "bootable/recovery/gui/gui.cpp",
+    '\tswitch (ev.type)\n'
+    '\t{\n'
+    '\tcase EV_ABS:\n',
+    '\t// When the screen is off (power key), swallow all input except the\n'
+    '\t// power key so hidden pages/overlays cannot be activated.\n'
+    '\tif (blankTimer.isScreenOff() && !(ev.type == EV_KEY && ev.code == KEY_POWER))\n'
+    '\t\treturn true;\n'
+    '\n'
+    '\tswitch (ev.type)\n'
+    '\t{\n'
+    '\tcase EV_ABS:\n')
+
+patch("NX819J include FsCrypt in partition.cpp",
+    "bootable/recovery/partition.cpp",
+    '\t#include "Decrypt.h"\n#endif',
+    '\t#include "Decrypt.h"\n'
+    '#ifdef TW_INCLUDE_FBE\n'
+    '\t#include "FsCrypt.h"\n'
+    '#endif\n'
+    '#endif')
+
+patch("NX819J verify CE key before skipping decrypt",
+    "bootable/recovery/partition.cpp",
+    '\tproperty_get("ro.crypto.fs_crypto_blkdev", crypto_blkdev, "error");\n'
+    '\tif (strcmp(crypto_blkdev, "error") != 0) {\n',
+    '\tproperty_get("ro.crypto.fs_crypto_blkdev", crypto_blkdev, "error");\n'
+    '\t// The ro property survives a TWRP process restart, but the fscrypt CE key\n'
+    '\t// installed in the old process does not. Only trust the property when the\n'
+    '\t// CE key is actually present in this process; otherwise fall through so\n'
+    '\t// Decrypt_Data() re-runs and installs the CE key again.\n'
+    '\tbool ce_key_loaded = false;\n'
+    '#ifdef TW_INCLUDE_FBE\n'
+    '\tfor (int uid : fscrypt_get_unlocked_users()) {\n'
+    '\t\tif (uid == 0) {\n'
+    '\t\t\tce_key_loaded = true;\n'
+    '\t\t\tbreak;\n'
+    '\t\t}\n'
+    '\t}\n'
+    '#else\n'
+    '\tce_key_loaded = true;\n'
+    '#endif\n'
+    '\tif (strcmp(crypto_blkdev, "error") != 0 && ce_key_loaded) {\n')
+
+twrp_crash_handler_code = r'''
+#include <ucontext.h>
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+#include <execinfo.h>
+
+static void twrp_crash_handler(int sig, siginfo_t* si, void* uctx) {
+    int fd = open("/tmp/twrp_crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+        ucontext_t* uc = (ucontext_t*)uctx;
+        char buf[512];
+        int len = snprintf(buf, sizeof(buf),
+            "CRASH sig=%d code=%d addr=%p pc=%llx lr=%llx sp=%llx r0=%llx r1=%llx r2=%llx x29=%llx\n",
+            sig, si ? si->si_code : 0, si ? si->si_addr : NULL,
+            (unsigned long long)uc->uc_mcontext.pc,
+            (unsigned long long)uc->uc_mcontext.regs[30],
+            (unsigned long long)uc->uc_mcontext.sp,
+            (unsigned long long)uc->uc_mcontext.regs[0],
+            (unsigned long long)uc->uc_mcontext.regs[1],
+            (unsigned long long)uc->uc_mcontext.regs[2],
+            (unsigned long long)uc->uc_mcontext.regs[29]);
+        if (len > 0) write(fd, buf, len);
+        void* frames[32];
+        int nf = backtrace(frames, 32);
+        const char btag[] = "BACKTRACE:";
+        write(fd, btag, sizeof(btag) - 1);
+        for (int i = 0; i < nf; i++) {
+            int bl = snprintf(buf, sizeof(buf), " %p", frames[i]);
+            if (bl > 0) write(fd, buf, bl);
+        }
+        write(fd, "\n", 1);
+        int mfd = open("/proc/self/maps", O_RDONLY);
+        if (mfd >= 0) {
+            char mbuf[512];
+            ssize_t n;
+            while ((n = read(mfd, mbuf, sizeof(mbuf))) > 0)
+                write(fd, mbuf, n);
+            close(mfd);
+        }
+        close(fd);
+    }
+    _exit(139);
+}
+
+static void install_twrp_crash_handler() {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = twrp_crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+    sigaction(SIGABRT, &sa, NULL);
+}
+'''
+patch("NX819J crash handler",
+    "bootable/recovery/twrp.cpp",
+    "int main(int argc, char **argv) {\n",
+    twrp_crash_handler_code + "\nint main(int argc, char **argv) {\n")
+patch("NX819J crash handler install",
+    "bootable/recovery/twrp.cpp",
+    "\tsignal(SIGPIPE, SIG_IGN);\n",
+    "\tsignal(SIGPIPE, SIG_IGN);\n\tinstall_twrp_crash_handler();\n")
+
+patch("NX819J blkid null probe guard",
+    "bootable/recovery/partition.cpp",
+    '\tpr = blkid_new_probe_from_filename(Actual_Block_Device.c_str());\n'
+    '\tif (blkid_do_fullprobe(pr)) {\n',
+    '\tpr = blkid_new_probe_from_filename(Actual_Block_Device.c_str());\n'
+    '\tif (!pr) {\n'
+    '\t\tLOGINFO("blkid_new_probe_from_filename failed for %s\\n", Actual_Block_Device.c_str());\n'
+    '\t\treturn;\n'
+    '\t}\n'
+    '\tif (blkid_do_fullprobe(pr)) {\n')
+
+patch("NX819J reuse active metadata dm device",
+    "system/vold/MetadataCrypt.cpp",
+    '    auto& dm = DeviceMapper::Instance();\n'
+    '    if (dm_name == kDmNameUserdata && dm.GetState(dm_name) == DmDeviceState::SUSPENDED) {\n'
+    '        // The device was created in advance, populate it now.\n'
+    '        if (!dm.LoadTableAndActivate(dm_name, table)) {\n'
+    '            LOG(ERROR) << "Failed to populate default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '        if (!dm.WaitForDevice(dm_name, 20s, crypto_blkdev)) {\n'
+    '            LOG(ERROR) << "Failed to wait for default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '    } else if (!dm.CreateDevice(dm_name, table, crypto_blkdev, 5s)) {\n'
+    '        LOG(ERROR) << "Could not create default-key device " << dm_name;\n'
+    '        return false;\n'
+    '    }',
+    '    auto& dm = DeviceMapper::Instance();\n'
+    '    DmDeviceState dm_state = dm.GetState(dm_name);\n'
+    '    if (dm_name == kDmNameUserdata && dm_state == DmDeviceState::SUSPENDED) {\n'
+    '        // The device was created in advance, populate it now.\n'
+    '        if (!dm.LoadTableAndActivate(dm_name, table)) {\n'
+    '            LOG(ERROR) << "Failed to populate default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '        if (!dm.WaitForDevice(dm_name, 20s, crypto_blkdev)) {\n'
+    '            LOG(ERROR) << "Failed to wait for default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '    } else if (dm_name == kDmNameUserdata && dm_state == DmDeviceState::ACTIVE) {\n'
+    '        // A previous recovery process already created this device; reuse it.\n'
+    '        if (!dm.WaitForDevice(dm_name, 5s, crypto_blkdev)) {\n'
+    '            LOG(ERROR) << "Failed to wait for existing default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '    } else if (!dm.CreateDevice(dm_name, table, crypto_blkdev, 5s)) {\n'
+    '        LOG(ERROR) << "Could not create default-key device " << dm_name;\n'
+    '        return false;\n'
+    '    }')
+
 PY
 
 # 主题包依赖补丁后的 portrait.xml;built ui.xml 仅用于取 themeversion,无则默认 6
@@ -2113,7 +2557,7 @@ source build/envsetup.sh >/dev/null
 export ALLOW_MISSING_DEPENDENCIES=true
 set -u
 
-echo "==> [5/5] 编译 recoveryimage (-j$JOBS, 最多重试 $RETRIES 次)"
+echo "==> [5/5] 编译 vendorbootimage (-j$JOBS, 最多重试 $RETRIES 次)"
 # 失败重试即续建;保持 set +u(lunch 引用未定义变量会秒败)
 set +u
 rc=1
@@ -2122,7 +2566,7 @@ for i in $(seq 1 "$RETRIES"); do
 	# lunch 必须在当前 shell 跑:它靠 export TARGET_PRODUCT 等变量给 mka 用,
 	# 放子 shell "( lunch )" 里变量随子 shell 结束丢失,mka 拿到空配置,
 	# release-config 直接报 failed to run
-	if lunch "$LUNCH_COMBO" >/dev/null 2>&1 && mka -j"$JOBS" recoveryimage; then
+	if lunch "$LUNCH_COMBO" >/dev/null 2>&1 && mka -j"$JOBS" vendorbootimage; then
 		rc=0
 		break
 	fi
@@ -2137,14 +2581,52 @@ fi
 echo "==> [5.5/5] 同步 recovery 动态库"
 # 增量构建的 relink 依赖可能不会刷新 recovery/root 中的 libminuitwrp。
 # 统一用本次构建出的系统库覆盖后再打包，避免热更新正常、重启后回退旧代码。
-MINUI_SYSTEM="out/target/product/sm88XX/system/lib64/libminuitwrp.so"
-MINUI_RECOVERY="out/target/product/sm88XX/recovery/root/system/lib64/libminuitwrp.so"
+MINUI_SYSTEM="out/target/product/NX819J/system/lib64/libminuitwrp.so"
+MINUI_RECOVERY="out/target/product/NX819J/recovery/root/system/lib64/libminuitwrp.so"
 cp -f "$MINUI_SYSTEM" "$MINUI_RECOVERY"
-mka -j"$JOBS" recoveryimage
+if [ "${TW_SKIP_RELINK_MKA:-0}" != "1" ]; then
+	mka -j"$JOBS" vendorbootimage
+fi
 cmp -s "$MINUI_SYSTEM" "$MINUI_RECOVERY" || { echo "错误:libminuitwrp.so 同步失败" >&2; exit 1; }
 
-IMG="out/target/product/sm88XX/recovery.img"
-DATED="out/target/product/sm88XX/TWRP-3.7.1-16-sm88XX-$(date +%Y%m%d-%H%M%S).img"
+# Android 17 vendor HALs need symbols only present in the stock libc++.so
+# (e.g. __hash_memory). Replace the TWRP-built system libc++.so with the stock
+# copy carried in the ramdisk vendor/lib64.
+STOCK_LIBCPP="$DEVICE_DIR/recovery/root/vendor/lib64/libc++.so"
+REC_ROOT="out/target/product/NX819J/recovery/root"
+if [ -f "$STOCK_LIBCPP" ] && ! cmp -s "$STOCK_LIBCPP" "$REC_ROOT/system/lib64/libc++.so"; then
+	cp -f "$STOCK_LIBCPP" "$REC_ROOT/system/lib64/libc++.so"
+	chmod 0644 "$REC_ROOT/system/lib64/libc++.so"
+	echo "    [done] recovery 系统 libc++.so 已替换为 stock Android 17 版"
+fi
+# 增量构建时 relink_binaries 不会因 keystore2 更新而重跑,手动同步系统版本
+cp -f out/target/product/NX819J/system/bin/keystore2 "$REC_ROOT/system/bin/keystore2"
+chmod 0755 "$REC_ROOT/system/bin/keystore2"
+# 重新打包 recovery fragment(mka 可能已用旧文件生成过 fragment)
+REC_FRAG_DIR="out/target/product/NX819J/obj/PACKAGING/vendor_ramdisk_fragments_intermediates"
+rm -f "$REC_FRAG_DIR"/recovery.cpio.zst
+out/host/linux-x86/bin/mkbootfs "$REC_ROOT" | out/host/linux-x86/bin/lz4 -l -12 --favor-decSpeed > "$REC_FRAG_DIR/recovery.cpio.lz4"
+echo "    [done] recovery fragment 已重新打包"
+
+echo "==> [5.8/5] 组装 vendor_boot.img (stock 4K/16K ramdisk + DTB + TWRP recovery fragment)"
+# Pick the newest recovery fragment (stale recovery.cpio.zst from older builds may exist).
+RECOVERY_FRAGMENT=$(find out/target/product/NX819J/obj/PACKAGING -path '*vendor_ramdisk_fragments*' -name 'recovery.cpio*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)
+if [ -z "$RECOVERY_FRAGMENT" ]; then
+	echo "错误: 未找到 TWRP recovery ramdisk fragment" >&2
+	exit 1
+fi
+echo "    recovery fragment: $RECOVERY_FRAGMENT"
+FINGERPRINT=$(cat out/target/product/NX819J/build_fingerprint.txt 2>/dev/null || echo "REDMAGIC/twrp_NX819J/NX819J:16/BP2A/eng")
+python3 "$DEVICE_DIR/tools/repack_vendor_boot.py" \
+	--mkbootimg system/tools/mkbootimg/mkbootimg.py \
+	--avbtool external/avb/avbtool.py \
+	--prebuilt-dir "$DEVICE_DIR/prebuilt/vendor_boot" \
+	--recovery "$RECOVERY_FRAGMENT" \
+	--fingerprint "$FINGERPRINT" \
+	--output "out/target/product/NX819J/vendor_boot.img"
+
+IMG="out/target/product/NX819J/vendor_boot.img"
+DATED="out/target/product/NX819J/TWRP-3.7.1-17-NX819J-$(date +%Y%m%d-%H%M%S).img"
 cp "$IMG" "$DATED"
 
 echo ""

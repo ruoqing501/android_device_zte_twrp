@@ -3,7 +3,7 @@
 本文档介绍本设备树实现的"在 TWRP 中刷入官方 A/B 增量 OTA 包"功能,
 包括使用方法、工作原理、安全机制与故障排查。
 
-适用机型:REDMAGIC 11 Pro+ (NX809J) / ZTE Z80 Ultra (NX741J)
+适用机型:REDMAGIC 12 Pro+ (NX819J)
 验证过的包:`GEN_CN_NX809SV1.0.0B14MR2 → B14MR4`(zte 官方 `.up`)
 
 ---
@@ -15,13 +15,13 @@
 - 设备当前系统版本必须等于增量包的**源版本**(包名里 `...B14MR2_TO_...` 的
   前半部分)。版本不对会在基线校验阶段被拒绝,不会写入任何数据。
 - 内部存储(`/sdcard`)剩余空间 ≥ 最大单个分区大小。
-  NX809J 上 system 分区约 9.2 GB,建议预留 **10 GB** 以上。
+  NX819J 上 system 分区约 9.2 GB,建议预留 **10 GB** 以上。
 - 电量充足;刷写过程约写十几 GB 数据,**中途勿断电勿重启**。
 
 ### 1.2 操作步骤
 
 1. 把增量包(`.up` / `.zip`)放入内部存储 `Download/` 目录，并取得发布方提供的
-   **完整包 SHA-256**。已内置从 NX809J 官方系统 `releasekey.x509.pem` 提取的
+   **完整包 SHA-256**。已内置从 NX819J 官方系统 `releasekey.x509.pem` 提取的
    payload 公钥；其他机型若使用不同签名密钥，可把对应 PEM 公钥保存为
    `/persist/twrp/ota_payload_pubkey.pem` 覆盖默认公钥；支持同一文件放置多个公钥。
 2. 进入 TWRP:**高级 → 扩展 → OTA 增量刷入 → 包 SHA-256**，输入完整包摘要。
@@ -100,7 +100,7 @@ ota_apply --payload <payload.bin> [--expected-sha256 "payload的SHA256"] \
   摘要必须来自可信发布渠道，不能从同一个待验证包内读取。
 - `--trusted-key`:指定 payload 受信 PEM 公钥；未指定时优先查找
   `/persist/twrp/ota_payload_pubkey.pem`，随后使用内置的
-  `/twres/ota_payload_pubkey.pem`（来自 NX809J 官方 ZTE releasekey）。
+  `/twres/ota_payload_pubkey.pem`（来自 NX819J 官方 releasekey）。
   签名验证覆盖 manifest 和实际数据区；若存在元数据签名也会一并验证。
 - 摘要和公钥至少需要一种验证通过；配置公钥后，签名无效时直接拒绝，不能回退为
   “仅包内哈希正确”。未配置公钥时必须提供包外摘要。

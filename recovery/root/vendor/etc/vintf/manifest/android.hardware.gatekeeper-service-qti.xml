@@ -1,6 +1,6 @@
 <!--
     Input:
-        vendor/qcom/proprietary/securemsm/onekeymint/android.hardware.gatekeeper-service-qti.xml
+        vendor/qcom/proprietary/securemsm/onekeymint/manifest/android.hardware.gatekeeper-service-qti.xml
 -->
 <manifest version="9.0" type="device">
     <hal format="aidl">

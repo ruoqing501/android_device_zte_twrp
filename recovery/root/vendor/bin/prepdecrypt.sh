@@ -88,8 +88,48 @@ relink()
 	fi
 }
 
+# Bring up the TEE-backed HALs and keystore2 after the OS version / patch
+# properties reflect the installed stock system.  KeyMint and Gatekeeper are
+# disabled in their rc files and started from here so they never initialise
+# against TWRP's placeholder properties.
+start_crypto_hal()
+{
+	setprop ctl.start vendor.keymint
+	setprop ctl.start vendor.gatekeeper_default
+	i=0
+	while [ "$(getprop init.svc.vendor.keymint)" != "running" ] && [ $i -lt 50 ]; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+	sleep 0.3
+	setprop ctl.start keystore2
+	i=0
+	while [ "$(getprop init.svc.keystore2)" != "running" ] && [ $i -lt 50 ]; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+	log_print 2 "HALs: keymint=$(getprop init.svc.vendor.keymint) gatekeeper=$(getprop init.svc.vendor.gatekeeper_default) keystore2=$(getprop init.svc.keystore2)"
+}
+
+sync_installed_props()
+{
+	# KeyMint HAL also reads ro.build.version.sdk and codename; sync them (and
+	# API levels) from the installed system/vendor build.prop while mounted.
+	[ -n "$setprop_bin" ] || check_resetprop
+	for f in "$TEMPVEN/build.prop" "$TEMPSYS/system/build.prop" "$TEMPSYS/build.prop"; do
+		[ -f "$f" ] || continue
+		for name in ro.build.version.sdk ro.build.version.codename ro.product.first_api_level ro.board.first_api_level ro.board.api_level ro.vendor.api_level; do
+			val=$(grep -m 1 "^$name=" "$f" 2>/dev/null | cut -d= -f2- | tr -d '\r')
+			[ -n "$val" ] || continue
+			$setprop_bin "$name" "$val"
+			log_print 2 "$name=$(getprop "$name")"
+		done
+	done
+}
+
 finish()
 {
+	sync_installed_props
 	if [ "$SETPATCH" = "true" ]; then
 		is_system_mounted=$(getprop $SCRIPTNAME.system_mounted)
 		if [ "$is_system_mounted" = 1 ]; then
@@ -106,6 +146,7 @@ finish()
 			fi
 		fi
 	fi
+	start_crypto_hal
 	setprop crypto.ready 1
 	log_print 1 "crypto.ready=$(getprop crypto.ready)"
 	log_print 1 "Script complete. Device ready for decryption."
@@ -130,6 +171,7 @@ finish_error()
 			fi
 		fi
 	fi
+	start_crypto_hal
 	setprop crypto.ready 1
 	log_print 0 "Script run incomplete. Device may not be ready for decryption."
 	exit 2

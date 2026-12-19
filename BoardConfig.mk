@@ -8,7 +8,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-DEVICE_PATH := device/zte/sm88XX
+DEVICE_PATH := device/nubia/NX819J
 
 ALLOW_MISSING_DEPENDENCIES := true
 BUILD_BROKEN_DUP_RULES := true
@@ -26,27 +26,45 @@ TARGET_CPU_VARIANT_RUNTIME := oryon
 ENABLE_CPUSETS := true
 ENABLE_SCHEDBOOST := true
 
-PRODUCT_PLATFORM := canoe
+PRODUCT_PLATFORM := art
 TARGET_BOOTLOADER_BOARD_NAME := $(PRODUCT_RELEASE_NAME)
 TARGET_NO_BOOTLOADER := true
 
-TARGET_BOARD_PLATFORM := sm8850
-TARGET_BOARD_PLATFORM_GPU := qcom-adreno840
-QCOM_BOARD_PLATFORMS += sm8850
+TARGET_BOARD_PLATFORM := art
+TARGET_BOARD_PLATFORM_GPU := qcom-adreno850
+QCOM_BOARD_PLATFORMS += art
 
-TARGET_INIT_VENDOR_LIB          := //$(DEVICE_PATH):libinit_zte_sm88XX
-TARGET_RECOVERY_DEVICE_MODULES  := libinit_zte_sm88XX
+TARGET_INIT_VENDOR_LIB          := //$(DEVICE_PATH):libinit_NX819J
+TARGET_RECOVERY_DEVICE_MODULES  := libinit_NX819J
 
 TARGET_KERNEL_ARCH            := arm64
 TARGET_KERNEL_HEADER_ARCH     := arm64
 BOARD_KERNEL_IMAGE_NAME       := Image
 BOARD_BOOT_HEADER_VERSION     := 4
 BOARD_KERNEL_PAGESIZE         := 4096
-TARGET_PREBUILT_KERNEL        := kernel/prebuilts/6.12/arm64/kernel-6.12
+BOARD_KERNEL_BASE             := 0x00000000
 BOARD_MKBOOTIMG_ARGS          += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_MKBOOTIMG_ARGS          += --pagesize $(BOARD_KERNEL_PAGESIZE)
 
+# Stock NX819J vendor_boot cmdline (build system appends one more "bootconfig"
+# because BOARD_BOOTCONFIG_FILE is set, matching the stock double token).
+BOARD_KERNEL_CMDLINE := video=vfb:640x400,bpp=32,memsize=3072000 nosoftlockup console=ttynull qcom_geni_serial.con_enabled=0 bootconfig
+BOARD_BOOTCONFIG_FILE := $(DEVICE_PATH)/prebuilt/vendor_boot/bootconfig
+BOARD_INCLUDE_DTB_IN_BOOTIMG := true
+BOARD_PREBUILT_DTBIMAGE_DIR := $(DEVICE_PATH)/prebuilt/vendor_boot/dtb
+
+# Stock/AERA use lz4 (legacy frame) for the recovery fragment; zstd fragments are
+# rejected by this device's boot flow. Recovery root is slimmed (theme zips omit
+# files shared with /twres) so the lz4 fragment fits the 96 MiB vendor_boot.
 BOARD_RAMDISK_USE_LZ4 := true
+
+# Recovery lives in vendor_boot as a dedicated RECOVERY ramdisk fragment.
+BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
+BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true
+BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 100663296
+# Keep the stock 16K-page kernel-module fragment alongside the 4K ramdisk.
+BOARD_VENDOR_RAMDISK_FRAGMENTS := 16K
+BOARD_VENDOR_RAMDISK_FRAGMENT.16K.PREBUILT := $(DEVICE_PATH)/prebuilt/vendor_boot/ramdisk-16k.lz4
 
 AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS := \
@@ -61,18 +79,16 @@ AB_OTA_PARTITIONS := \
     system_dlkm \
     vbmeta \
     vbmeta_system \
-    vbmeta_vendor \
     vendor \
     vendor_dlkm
 
 BOARD_AVB_ENABLE := true
 
 BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
-BOARD_RECOVERYIMAGE_PARTITION_SIZE := 104857600
 
-BOARD_SUPER_PARTITION_SIZE := 18907922432
+BOARD_SUPER_PARTITION_SIZE := 21474836480
 BOARD_SUPER_PARTITION_GROUPS := qti_dynamic_partitions
-BOARD_QTI_DYNAMIC_PARTITIONS_SIZE := 18903728128
+BOARD_QTI_DYNAMIC_PARTITIONS_SIZE := 21470642176
 BOARD_QTI_DYNAMIC_PARTITIONS_PARTITION_LIST := \
 	system system_ext product vendor vendor_dlkm odm system_dlkm
 
@@ -123,12 +139,17 @@ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_cli_recovery
 RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/wpa_supplicant_recovery
 
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
-TW_DEFAULT_BRIGHTNESS := 1500
+TW_DEFAULT_BRIGHTNESS := 3000
 TW_FRAMERATE := 120
-TW_MAX_BRIGHTNESS := 8190
+TW_MAX_BRIGHTNESS := 16383
 TW_NO_SCREEN_BLANK := true
+# Keep the standard TWRP screen timeout/lock overlay enabled (swipe to unlock);
+# the touch-controller power-cycle service ensures touch works after boot.
 TW_SCREEN_BLANK_ON_BOOT := false
 TW_NO_HAPTICS := false
+# Read /sys/class/power_supply/battery/{capacity,status} directly;
+# the health HAL reports "battery none" in recovery, leaving the UI without a level.
+TW_USE_LEGACY_BATTERY_SERVICES := true
 TW_USE_QCOM_HAPTICS_VIBRATOR := true
 TW_USE_LEDS_HAPTICS := true
 TW_THEME := portrait_hdpi
@@ -136,7 +157,7 @@ TW_SCREEN_W := 1216
 TW_SCREEN_H := 2688
 TARGET_SCREEN_WIDTH := 1216
 TARGET_SCREEN_HEIGHT := 2688
-TW_INPUT_BLACKLIST := "goodix_fp:nubia_tgk_aw_sar0_ch0:nubia_tgk_aw_sar1_ch0:gpio-keys_nubia:canoe-mtp-wsa884x-snd-card Headset Jack:canoe-mtp-wsa884x-snd-card Button Jack"
+TW_INPUT_BLACKLIST := "goodix_fp:nubia_tgk_aw_sar0_ch0:nubia_tgk_aw_sar1_ch0:gpio-keys:art-mtp-snd-card Headset Jack:art-mtp-snd-card Button Jack"
 
 RECOVERY_SDCARD_ON_DATA := true
 TARGET_USES_MKE2FS := true
@@ -154,7 +175,7 @@ BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 TW_DEVICE_VERSION := Nubia
 
 TARGET_RECOVERY_QCOM_RTC_FIX := true
-TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone45/temp"
+TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone28/temp"
 TW_EXCLUDE_APEX := true
 TW_EXCLUDE_DEFAULT_USB_INIT := true
 TW_DEFAULT_LANGUAGE := zh_CN

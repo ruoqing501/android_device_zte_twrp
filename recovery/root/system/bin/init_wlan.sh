@@ -14,6 +14,12 @@ LOG=/tmp/recovery/init_wlan.log
 LD_LIBRARY_PATH=/vendor/lib64:/system/lib64
 export LD_LIBRARY_PATH
 
+# Create log/ctrl dirs before loading modules: insmod stderr goes to $LOG,
+# and a failed redirection would skip the insmod entirely.
+mkdir -p /tmp/recovery "$CTRL_DIR" "$PERSIST_DIR"
+chmod 0775 /tmp/recovery
+chmod 0777 "$CTRL_DIR"
+
 log() {
     echo "$(date '+%H:%M:%S' 2>/dev/null || echo '?') $1" >> "$LOG"
 }
@@ -73,7 +79,12 @@ load_module "$MODDIR/mhi.ko"
 load_module "$MODDIR/pcie-pdc.ko"
 load_module "$MODDIR/pci-msm-drv.ko"
 load_module "$MODDIR/cnss2.ko"
-load_module "$MODDIR/qca_cld3_peach_v2.ko"
+for wlan_mod in "$MODDIR"/qca_cld3_*.ko; do
+    [ -f "$wlan_mod" ] || continue
+    if ! insmod "$wlan_mod" 2>>"$LOG"; then
+        log "insmod $(basename "$wlan_mod") failed"
+    fi
+done
 
 if ! pidof cnss-daemon >/dev/null 2>&1; then
     /vendor/bin/cnss-daemon >/dev/null 2>&1 &
@@ -91,10 +102,6 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
     fi
     sleep 1
 done
-
-mkdir -p /tmp/recovery "$CTRL_DIR" "$PERSIST_DIR"
-chmod 0775 /tmp/recovery
-chmod 0777 "$CTRL_DIR"
 
 # 恢复上次保存的 Wi-Fi 配置(记住密码 + 开机自动连接)。
 # 只接受真正包含 network 块的配置,空模板(只有头部三行)一律忽略,

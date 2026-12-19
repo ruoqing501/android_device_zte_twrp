@@ -1,0 +1,12 @@
+<!--
+    NX819J recovery vendor device manifest (matches stock vendor SKU "art").
+    HAL declarations live in ./manifest/*.xml fragments. Keep target-level and
+    sepolicy at the Android 16 (twrp-16.0) framework level so the recovery
+    framework accepts them. (Stock /vendor has no manifest.xml; keeping a
+    merged manifest.xml here caused duplicate HAL conflicts at early boot.)
+-->
+<manifest version="9.0" type="device" target-level="202404">
+    <sepolicy>
+        <version>202504</version>
+    </sepolicy>
+</manifest>

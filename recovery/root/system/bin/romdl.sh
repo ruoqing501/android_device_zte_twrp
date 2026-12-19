@@ -8,12 +8,6 @@ if [ -z "$URL" ]; then
 fi
 
 case "$URL" in
-	nx809j)
-		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/RedMagic%2011%20%E7%B3%BB%E5%88%97/HyperOS/NX809J_HyperOS_3.0.307.6_A16_7.28.zip?sign=k0aLheody_G2ihiIbMuw8hRntz4tTvY0i0uVlAoTwJc=:0"
-		;;
-	nx741j|z80ultra)
-		URL="https://pan.whitisnot.me/d/139Cloud/Guest/Android/ZTE%20ROM/Nubia%20Z80%20Ultra/HyperOS/NX741J_HyperOS_3.0.307.6_A16_7.28.zip?sign=tvsniJXAxWZrRhjfqJGkaV6rA76RimLwjQIrLBW9Br4=:0"
-		;;
 	https://*) ;;
 	http://*)
 		[ "${NXDL_ALLOW_INSECURE_HTTP:-}" = 1 ] || { echo "错误:默认仅允许 HTTPS 下载"; exit 1; }
