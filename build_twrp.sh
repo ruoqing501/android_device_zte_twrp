@@ -1039,45 +1039,105 @@ patch("skyward about uname include",
     '#include <unistd.h>\n#include <sys/utsname.h>')
 
 # 9j6 OS 版本显示 RedMagicOS 版本号(需 /vendor 挂载后再读取 /vendor/build.prop)
+patch("skyward infomanager const setter decl",
+    "bootable/recovery/infomanager.hpp",
+    '\tint SetValue(const string& varName, const string& value);\n',
+    '\tint SetValue(const string& varName, const string& value);\n\tint SetConstValue(const string& varName, const string& value);\n')
+
+patch("skyward infomanager const setter impl",
+    "bootable/recovery/infomanager.cpp",
+    'int InfoManager::SetValue(const string& varName, const int value) {\n',
+    "int InfoManager::SetConstValue(const string& varName, const string& value) {\n\tif (varName.empty() || (varName[0] >= '0' && varName[0] <= '9'))\n\t\treturn -1;\n\tmValues[varName] = value;\n\treturn 0;\n}\n\nint InfoManager::SetValue(const string& varName, const int value) {\n")
+
+patch("skyward dirent include",
+    "bootable/recovery/data.cpp",
+    '#include <cstring>\n',
+    '#include <cstring>\n#include <dirent.h>\n')
+
+patch("skyward cpu temp dynamic 1",
+    "bootable/recovery/data.cpp",
+    '#ifdef TW_CUSTOM_CPU_TEMP_PATH\n\tcpu_temp_file = EXPAND(TW_CUSTOM_CPU_TEMP_PATH);\n#else\n\tcpu_temp_file = "/sys/class/thermal/thermal_zone0/temp";\n#endif\n',
+    '\tcpu_temp_file = skyward_cpu_temp_file();\n')
+
+patch("skyward cpu temp dynamic 2",
+    "bootable/recovery/data.cpp",
+    '#ifdef TW_CUSTOM_CPU_TEMP_PATH\n\t\t\tcpu_temp_file = EXPAND(TW_CUSTOM_CPU_TEMP_PATH);\n\t\t\tif (TWFunc::read_file(cpu_temp_file, results) != 0)\n\t\t\t\treturn -1;\n#else\n\t\t\tcpu_temp_file = "/sys/class/thermal/thermal_zone0/temp";\n\t\t\tif (TWFunc::read_file(cpu_temp_file, results) != 0)\n\t\t\t\treturn -1;\n#endif\n',
+    '\t\t\tcpu_temp_file = skyward_cpu_temp_file();\n\t\t\tif (TWFunc::read_file(cpu_temp_file, results) != 0)\n\t\t\t\treturn -1;\n')
+
 patch("skyward os version declaration",
     "bootable/recovery/data.hpp",
     "\tstatic void SetDefaultValues();",
     "\tstatic void SetDefaultValues();\n\tstatic void Update_Skyward_OS_Version(void);")
 patch("skyward os version helper",
     "bootable/recovery/data.cpp",
-    "void DataManager::SetDefaultValues()\n{",
-    "void DataManager::Update_Skyward_OS_Version(void)\n"
-    "{\n"
-    "    std::string display_id;\n"
-    "    FILE* fp = fopen(\"/vendor/build.prop\", \"r\");\n"
-    "    if (fp) {\n"
-    "        char line[512];\n"
-    "        const char* prefix = \"ro.build.display.id=\";\n"
-    "        const size_t plen = strlen(prefix);\n"
-    "        while (fgets(line, sizeof(line), fp)) {\n"
-    "            if (strncmp(line, prefix, plen) == 0) {\n"
-    "                display_id = line + plen;\n"
-    "                while (!display_id.empty() && (display_id.back() == '\\n' || display_id.back() == '\\r'))\n"
-    "                    display_id.pop_back();\n"
-    "                break;\n"
-    "            }\n"
-    "        }\n"
-    "        fclose(fp);\n"
-    "    }\n"
-    "    if (display_id.empty()) {\n"
-    "        char prop[PROPERTY_VALUE_MAX];\n"
-    "        property_get(\"ro.bootimage.build.id\", prop, \"\");\n"
-    "        display_id = prop;\n"
-    "    }\n"
-    "    if (display_id.compare(0, 11, \"RedMagicOS\") == 0 && display_id.size() > 11 && display_id[11] != ' ')\n"
-    "        display_id.insert(11, \" \");\n"
-    "    if (!display_id.empty()) {\n"
-    "        pthread_mutex_lock(&m_valuesLock);\n"
-    "        mConst.SetValue(\"tw_device_os_version\", display_id);\n"
-    "        pthread_mutex_unlock(&m_valuesLock);\n"
-    "    }\n"
-    "}\n\n"
-    "void DataManager::SetDefaultValues()\n{")
+    'void DataManager::SetDefaultValues()\n{',
+    'static string skyward_cpu_temp_file() {\n'
+    '    DIR* dir = opendir("/sys/class/thermal");\n'
+    '    string fallback;\n'
+    '    if (dir) {\n'
+    '        struct dirent* de;\n'
+    '        while ((de = readdir(dir))) {\n'
+    '            if (strncmp(de->d_name, "thermal_zone", 12) != 0)\n'
+    '                continue;\n'
+    '            string base = string("/sys/class/thermal/") + de->d_name;\n'
+    '            string type;\n'
+    '            if (TWFunc::read_file(base + "/type", type) != 0)\n'
+    '                continue;\n'
+    "            while (!type.empty() && (type.back() == '\\n' || type.back() == '\\r' || type.back() == ' '))\n"
+    '                type.pop_back();\n'
+    '            if (type == "cpu-0-0") {\n'
+    '                closedir(dir);\n'
+    '                return base + "/temp";\n'
+    '            }\n'
+    '            if (fallback.empty() && type.compare(0, 4, "cpu-") == 0)\n'
+    '                fallback = base + "/temp";\n'
+    '        }\n'
+    '        closedir(dir);\n'
+    '    }\n'
+    '    if (!fallback.empty())\n'
+    '        return fallback;\n'
+    '#ifdef TW_CUSTOM_CPU_TEMP_PATH\n'
+    '    return EXPAND(TW_CUSTOM_CPU_TEMP_PATH);\n'
+    '#else\n'
+    '    return "/sys/class/thermal/thermal_zone0/temp";\n'
+    '#endif\n'
+    '}\n'
+    '\n'
+    'void DataManager::Update_Skyward_OS_Version(void)\n'
+    '{\n'
+    '    std::string display_id = TWFunc::Partition_Property_Get("ro.build.display.id", PartitionManager, "/vendor", "build.prop");\n'
+    '    std::string android_ver = TWFunc::Partition_Property_Get("ro.vendor.build.version.release", PartitionManager, "/vendor", "build.prop");\n'
+    '    std::string security_patch = TWFunc::Partition_Property_Get("ro.vendor.build.security_patch", PartitionManager, "/vendor", "build.prop");\n'
+    '    char prop[PROPERTY_VALUE_MAX];\n'
+    '    if (display_id.empty()) {\n'
+    '        property_get("ro.bootimage.build.id", prop, "");\n'
+    '        display_id = prop;\n'
+    '    }\n'
+    '    if (android_ver.empty()) {\n'
+    '        property_get("ro.bootimage.build.version.release", prop, "");\n'
+    '        android_ver = prop;\n'
+    '    }\n'
+    '    if (android_ver.empty()) {\n'
+    '        property_get("ro.build.version.release", prop, "未知");\n'
+    '        android_ver = prop;\n'
+    '    }\n'
+    '    if (security_patch.empty()) {\n'
+    '        property_get("ro.build.version.security_patch", prop, "未知");\n'
+    '        security_patch = prop;\n'
+    '    }\n'
+    '    if (display_id.compare(0, 10, "RedMagicOS") == 0 && display_id.size() > 10 && display_id[10] != \' \')\n'
+    '        display_id.insert(10, " ");\n'
+    '    LOGINFO("Skyward device info: OS=\'%s\' Android=\'%s\' patch=\'%s\'\\n",\n'
+    '            display_id.c_str(), android_ver.c_str(), security_patch.c_str());\n'
+    '    pthread_mutex_lock(&m_valuesLock);\n'
+    '    mConst.SetConstValue("tw_device_os_version", display_id);\n'
+    '    mConst.SetConstValue("tw_device_android", android_ver);\n'
+    '    mConst.SetConstValue("tw_device_security_patch", security_patch);\n'
+    '    pthread_mutex_unlock(&m_valuesLock);\n'
+    '}\n'
+    '\n'
+    'void DataManager::SetDefaultValues()\n'
+    '{')
 patch("skyward os version call",
     "bootable/recovery/twrp.cpp",
     '\tprintf("Starting the UI...\\n");\n',

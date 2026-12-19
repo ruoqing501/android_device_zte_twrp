@@ -94,7 +94,7 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 - 扩展页 ROM 下载移除了 NX809J/NX741J 机型预设，仅保留手动输入 HTTPS 直链；
   分区提取/OTA 增量刷入功能保留。
 
-## 实机验证状态（testH11，2026-12-20）
+## 实机验证状态（testH14，2026-12-20）
 
 已解锁 bootloader 并用 dd 刷入 `vendor_boot_b` 实机验证（回读 sha256 一致）：
 
@@ -107,14 +107,17 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 - [x] 电量：`TW_USE_LEGACY_BATTERY_SERVICES` 直接读 sysfs，状态栏电量恢复
 - [x] Skyward「关于本机」：动态读取存储（1 TB）、处理器（第六代骁龙8超级至尊版）、
       RAM/分辨率、OS 版本（RedMagicOS 12.0.21）、Android 版本（17）、Recovery 版本
+      （启动日志实测 `Skyward device info: OS='RedMagicOS 12.0.21' Android='17' patch='2026-11-01'`）
+- [x] CPU 温度：运行时扫描 `/sys/class/thermal` 选择 `cpu-0-0`（thermal_zone50，约 45°C），
+      不再固定使用 NX809J 的 thermal_zone28
 - [x] 主题中心 / 启动图跟随 `/persist/TWRP/active_theme`；已移除会写满 `/persist`
       的 `twrp_persistlog` 调试服务（这是 WiFi 配置保存失败、启动图丢失的根因）
 - [x] 触摸/锁屏/解密稳定性修复：blkid NULL 防护、CE 密钥校验、复用 ACTIVE dm 设备
 
 最新测试镜像（本地输出目录，验证通过后保留）：
 
-- `/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-054447.img`
-  sha256 `3b0746583613b50edafb70f9413282a0d3afd2f98b4d5cd2ab7e269601e49b31`
+- `/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-061515.img`
+  sha256 `7213f06ab9ef3988c5eca59298724763f4a8dfc76f755b196d3eb092566dc671`
 
 仍需按需实测/注意：
 

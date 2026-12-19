@@ -1,6 +1,6 @@
 # NX819J 移植工作记录（工作文档）
 
-最后更新：2026-12-20（testH11 实机验证通过；文档整理并推送分支 `nx819j-android17`）
+最后更新：2026-12-20（testH14：OS/Android 版本动态更新与 CPU 温度修复；已推送分支 `nx819j-android17`）
 
 目标：把 NX809J（红魔 11 Pro+，sm8850/canoe，Android 16）的 TWRP 设备树移植到
 NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A/B 动态分区，
@@ -9,15 +9,15 @@ NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A
 
 ---
 
-## 0. 当前状态摘要（2026-12-20，testH11）
+## 0. 当前状态摘要（2026-12-20，testH14）
 
 ### 最新产物
 
-- 镜像：`/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-054447.img`
-  - sha256：`3b0746583613b50edafb70f9413282a0d3afd2f98b4d5cd2ab7e269601e49b31`
+- 镜像：`/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-061515.img`
+  - sha256：`7213f06ab9ef3988c5eca59298724763f4a8dfc76f755b196d3eb092566dc671`
   - 大小：100,663,296 字节（96 MiB）；TWRP 内部版本 `3.7.1_17`
-- recovery fragment：74,063,064 字节，lz4 legacy，
-  sha256 `e2afa6d66f300e4cca21254ab23de40888512586f382fbb73ec99c2c28e3624d`
+- recovery fragment：74,065,217 字节，lz4 legacy，
+  sha256 `80b7df8cb23ad682edf5385de028a3223d7394df4c1cc2477e51f8505eb0c479`
 - 本地构建命令（已验证）：
   ```shell
   cd /home/ruoqing/twrp_build
@@ -38,7 +38,10 @@ NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A
 - [x] 电量：`TW_USE_LEGACY_BATTERY_SERVICES` 直接读 sysfs，状态栏电量恢复
 - [x] Skyward「关于本机」：存储 `1 TB`、处理器 `第六代骁龙8超级至尊版`、
       RAM `16.0 GB`、分辨率 `1216 × 2688`、OS `RedMagicOS 12.0.21`、
-      Android `17`、Recovery 版本 `3.7.1_17-...` 均动态读取
+      Android `17`、安全补丁 `2026-11-01`、Recovery 版本 `3.7.1_17-...` 均动态读取
+      （启动日志实测 `Skyward device info: OS='RedMagicOS 12.0.21' Android='17' patch='2026-11-01'`）
+- [x] CPU 温度：运行时扫描 `/sys/class/thermal` 选择 `cpu-0-0`（当前 `thermal_zone50`，
+      约 45°C）；不再固定使用 NX809J 的 `thermal_zone28`（本机为 bcl-lvl1=0）
 - [x] 启动图：`/persist/TWRP/active_theme` 写入正常，splash 按主题选择
       （skyward → `splash_skyward.xml`）
 - [x] 根因修复：移除写满 `/persist`（24MB）的 `twrp_persistlog` 调试服务
@@ -571,3 +574,49 @@ tail -f build.log
   sha256 `e2afa6d66f300e4cca21254ab23de40888512586f382fbb73ec99c2c28e3624d`。
 - 已 dd 刷入 `vendor_boot_b` 并回读 sha256 一致；启动后无崩溃、
   `/persist` 16% 使用、WiFi 自动就绪、锁屏/滑动解锁正常、skyward 主题可用。
+
+
+---
+
+## 10. 2026-12-20 更新：testH12 / testH13 / testH14（OS/Android 版本动态更新、CPU 温度）
+
+### 10.1 OS 版本未更新的两层根因
+
+1. **InfoManager 的 const 保护**：`DataManager::mConst` 在 `SetDefaultValues()` 开始即
+   调用 `SetConst()` 标记为 const，`InfoManager::SetValue()` 对已存在的 const 键直接忽略
+   （`else if (!is_const) pos->second = value;`），所以之前
+   `Update_Skyward_OS_Version()` 里的 `mConst.SetValue("tw_device_os_version", ...)` 从未生效，
+   界面一直显示初始的 `ro.bootimage.build.id`（`CQ2A.260729.002-CP2A.260605.016`）。
+   - 修复：在 `InfoManager` 新增 `SetConstValue()`（无条件覆盖 const map 值），
+     `Update_Skyward_OS_Version()` 用 `SetConstValue` 更新 `tw_device_os_version`、
+     `tw_device_android`、`tw_device_security_patch`。
+
+2. **调用时机 `/vendor` 未挂载**：testH12 日志显示 helper 调用时
+   `Skyward: cannot open /vendor/build.prop`；`Process_Fstab` 中模块加载阶段临时挂载 `/vendor`
+   后已卸载，直到后续才再次挂载。
+   - 修复：改用 `TWFunc::Partition_Property_Get(..., "/vendor", "build.prop")` 读取
+     `ro.build.display.id`、`ro.vendor.build.version.release`、
+     `ro.vendor.build.security_patch`（内部会按需挂载/恢复 `/vendor`）。
+   - `RedMagicOS12.0.21` 空格插入索引修正为 10（`RedMagicOS` 长度为 10），
+     输出 `RedMagicOS 12.0.21`。
+
+3. **Android 版本**：早期 `ro.build.version.release` 仍是 TWRP 构建的 `99.87.36`；
+   改为优先取 `/vendor/build.prop` 的 `ro.vendor.build.version.release`（当前 `17`），
+   回退 `ro.bootimage.build.version.release`，最后才回退 `ro.build.version.release`。
+
+### 10.2 CPU 温度恒为 0
+
+- `BoardConfig.mk` 中 `TW_CUSTOM_CPU_TEMP_PATH := /sys/class/thermal/thermal_zone28/temp`
+  来自 NX809J；NX819J 上 `thermal_zone28` 是 `pmih010x-bcl-lvl1`（值为 0），
+  真正的 CPU 节点 `cpu-0-0` 在 `thermal_zone50`（实测约 45°C）。
+- 修复：`data.cpp` 新增 `skyward_cpu_temp_file()`，运行时扫描
+  `/sys/class/thermal/thermal_zone*/type`，优先选择 `type == "cpu-0-0"`，否则第一个
+  `cpu-*`，最后回退 `TW_CUSTOM_CPU_TEMP_PATH`；`SetDefaultValues()` 与 `tw_cpu_temp`
+  读取处均改用它。
+
+### 10.3 testH14 实机验证
+
+- 已 dd 刷入 `vendor_boot_b`（sha256 一致），启动无崩溃；日志：
+  `I:Skyward device info: OS='RedMagicOS 12.0.21' Android='17' patch='2026-11-01'`
+- CPU 温度节点读取正常（`/sys/class/thermal/thermal_zone50/temp` = 45400 → 45°C）
+- Wi-Fi `wlan0` 正常启动，`/persist` 使用正常。
