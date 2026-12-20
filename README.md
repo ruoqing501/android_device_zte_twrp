@@ -94,13 +94,13 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 - 扩展页 ROM 下载移除了 NX809J/NX741J 机型预设，仅保留手动输入 HTTPS 直链；
   分区提取/OTA 增量刷入功能保留。
 
-## 实机验证状态（testH14，2026-12-20）
+## 实机验证状态（testH15，2026-12-20）
 
 已解锁 bootloader 并用 dd 刷入 `vendor_boot_b` 实机验证（回读 sha256 一致）：
 
 - [x] 开机进入 TWRP、FBE 解密 data（`/sdcard` 显示真实目录）、ADB/MTP
-- [x] 触摸：`twrp_touch_resume` 启动后自动执行 `power_ctl 0→1` 复位触摸 IC，
-      无需手动操作；按键振动正常
+- [x] 触摸：`twrp_touch_resume` 在 TWRP UI 启动后自动执行 `power_ctl 0→1` 复位触摸 IC，
+      无需手动操作；带锁屏密码时在解密/图案页触摸同样可用；按键振动正常
 - [x] 电源键/锁屏：60s 超时息屏、电源键手动熄屏/亮屏，亮屏保留锁屏并滑动解锁
 - [x] Wi-Fi：按设备实际模块动态加载 `qca_cld3_*.ko`（本机 `fig_v2`），
       `wlan0`/`wpa_supplicant_recovery` 开机就绪，扫描/连接/配置保存正常
@@ -116,8 +116,8 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 
 最新测试镜像（本地输出目录，验证通过后保留）：
 
-- `/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-061515.img`
-  sha256 `7213f06ab9ef3988c5eca59298724763f4a8dfc76f755b196d3eb092566dc671`
+- `/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-173251.img`
+  sha256 `baf00ad515ca6171e583a86cb0f1d7027ac370acfbbd1f1d6ef3464a8b2b438d`
 
 仍需按需实测/注意：
 

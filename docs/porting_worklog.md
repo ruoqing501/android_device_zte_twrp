@@ -1,6 +1,6 @@
 # NX819J 移植工作记录（工作文档）
 
-最后更新：2026-12-20（testH14：OS/Android 版本动态更新与 CPU 温度修复；已推送分支 `nx819j-android17`）
+最后更新：2026-12-20（testH15：锁屏密码解密页触摸提前复位；已推送分支 `nx819j-android17`）
 
 目标：把 NX809J（红魔 11 Pro+，sm8850/canoe，Android 16）的 TWRP 设备树移植到
 NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A/B 动态分区，
@@ -9,15 +9,15 @@ NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A
 
 ---
 
-## 0. 当前状态摘要（2026-12-20，testH14）
+## 0. 当前状态摘要（2026-12-20，testH15）
 
 ### 最新产物
 
-- 镜像：`/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-061515.img`
-  - sha256：`7213f06ab9ef3988c5eca59298724763f4a8dfc76f755b196d3eb092566dc671`
+- 镜像：`/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-173251.img`
+  - sha256：`baf00ad515ca6171e583a86cb0f1d7027ac370acfbbd1f1d6ef3464a8b2b438d`
   - 大小：100,663,296 字节（96 MiB）；TWRP 内部版本 `3.7.1_17`
-- recovery fragment：74,065,217 字节，lz4 legacy，
-  sha256 `80b7df8cb23ad682edf5385de028a3223d7394df4c1cc2477e51f8505eb0c479`
+- recovery fragment：74,065,393 字节，lz4 legacy，
+  sha256 `c08c8d593631b1aa9070d92263bd30f1074bfc448985c412c16f6d4f8e8e034c`
 - 本地构建命令（已验证）：
   ```shell
   cd /home/ruoqing/twrp_build
@@ -620,3 +620,28 @@ tail -f build.log
   `I:Skyward device info: OS='RedMagicOS 12.0.21' Android='17' patch='2026-11-01'`
 - CPU 温度节点读取正常（`/sys/class/thermal/thermal_zone50/temp` = 45400 → 45°C）
 - Wi-Fi `wlan0` 正常启动，`/persist` 使用正常。
+
+
+---
+
+## 11. 2026-12-20 更新：testH15（带锁屏密码时解密页触摸失效）
+
+### 现象与根因
+
+- 设置 Android 锁屏密码后进入 TWRP，停在 `decrypt` / `decrypt_pattern` 解密页，
+  触摸在最初约 90 秒内失效，等一会后才恢复。
+- 根因：`recovery/root/system/bin/twrp_touch_resume.sh` 等待 `/tmp/recovery.log`
+  出现 `Set page: 'main2'` 才执行触摸 IC 复位；带锁屏密码时 TWRP 必须先解锁才能进入
+  `main2`，而脚本的等待循环上限 900×0.1s ≈ 90 秒，超时后才执行 `power_ctl 0→1`。
+- 修复：脚本改为等待 `Starting the UI` 后 1 秒即执行 `power_ctl 0→1`，不再依赖
+  `main2`；无密码和带密码场景都在解密页交互前完成触摸控制器复位。
+
+### testH15 实机验证
+
+- 已 dd 刷入 `vendor_boot_b`（sha256 一致）。
+- 启动后 `init.svc.twrp_touch_resume` 很快变为 `stopped`；带锁屏密码进入图案解密页，
+  物理输入图案后日志依次出现 `Set page: 'decrypt_pattern'` →
+  `Set page: 'trydecrypt'` → `Set page: 'main2'`，触摸在解密页即正常工作。
+- 镜像：`/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-173251.img`
+  sha256 `baf00ad515ca6171e583a86cb0f1d7027ac370acfbbd1f1d6ef3464a8b2b438d`；
+  recovery fragment 74,065,393 字节，sha256 `c08c8d593631b1aa9070d92263bd30f1074bfc448985c412c16f6d4f8e8e034c`。
