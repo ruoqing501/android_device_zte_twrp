@@ -1,0 +1,62 @@
+#!/system/bin/sh
+# NX819J (REDMAGIC 12 Pro+) TWRP recovery card-flash installer.
+# Installed from TWRP "Install" like any other flashable zip: it updates the
+# recovery ramdisk fragment inside the currently booted slot's vendor_boot.
+
+OUTFD="$2"
+ZIPFILE="$3"
+SCREEN="/proc/self/fd/$OUTFD"
+TMP="${TMPDIR:-/tmp}"
+EX_DIR="$TMP/nx819j-recovery-zip.$$"
+LOG="$TMP/nx819j-vendorboot-update.$$.log"
+
+ui_print() {
+	echo "ui_print $1" >> "$SCREEN" 2>/dev/null
+	echo "ui_print" >> "$SCREEN" 2>/dev/null
+	echo "$1"
+}
+
+abort() {
+	ui_print "错误: $*"
+	ui_print "卡刷失败，详情已写入 /tmp/recovery.log"
+	rm -rf "$EX_DIR" "$LOG"
+	exit 1
+}
+
+if [ -z "$ZIPFILE" ] || [ ! -f "$ZIPFILE" ]; then
+	abort "无法获取卡刷包路径"
+fi
+
+DEVICE=$(getprop ro.product.system.device 2>/dev/null)
+[ -n "$DEVICE" ] || DEVICE=$(getprop ro.product.vendor.device 2>/dev/null)
+[ -n "$DEVICE" ] || DEVICE=$(getprop ro.product.device 2>/dev/null)
+[ "$DEVICE" = "NX819J" ] || abort "此卡刷包仅适用于 NX819J 设备 (当前: ${DEVICE:-未知})"
+
+ui_print "========================================"
+ui_print " NX819J (REDMAGIC 12 Pro+) TWRP 卡刷包"
+ui_print "========================================"
+mkdir -p "$EX_DIR" || abort "无法创建临时目录 $EX_DIR"
+ui_print "- 正在解压卡刷包..."
+unzip -o "$ZIPFILE" -d "$EX_DIR" >/dev/null 2>&1 || abort "解压卡刷包失败"
+
+for f in recovery.cpio.lz4 recovery.meta nx819j-vendorboot-update; do
+	[ -f "$EX_DIR/$f" ] || abort "卡刷包缺少文件: $f"
+done
+chmod 0755 "$EX_DIR/nx819j-vendorboot-update" || abort "无法设置更新器权限"
+
+ui_print "- 校验 recovery 片段并更新当前槽位 vendor_boot..."
+"$EX_DIR/nx819j-vendorboot-update" --install "$EX_DIR/recovery.cpio.lz4" "$EX_DIR/recovery.meta" > "$LOG" 2>&1
+RC=$?
+if [ -s "$LOG" ]; then
+	while IFS= read -r line; do
+		ui_print "$line"
+	done < "$LOG"
+fi
+
+if [ "$RC" -ne 0 ]; then
+	abort "vendor_boot 更新失败 (退出码 $RC)，当前槽位保持不变或已自动恢复"
+fi
+
+ui_print "- 卡刷完成，请重启到 Recovery 使新版 TWRP 生效。"
+rm -rf "$EX_DIR" "$LOG"
+exit 0

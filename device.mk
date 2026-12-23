@@ -25,6 +25,7 @@ PRODUCT_PACKAGES += \
     fastbootd \
     lz4_recovery \
     nxdl \
+    nx819j-vendorboot-update \
     ota_apply \
     7zr \
     xz \

@@ -1,6 +1,6 @@
 # NX819J 移植工作记录（工作文档）
 
-最后更新：2026-12-20（testH15：锁屏密码解密页触摸提前复位；已推送分支 `nx819j-android17`）
+最后更新：2026-12-24（TWRP 卡刷包：静态 vendor_boot 更新器；已推送分支 `nx819j`）
 
 目标：把 NX809J（红魔 11 Pro+，sm8850/canoe，Android 16）的 TWRP 设备树移植到
 NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A/B 动态分区，
@@ -645,3 +645,38 @@ tail -f build.log
 - 镜像：`/media/ruoqing/External/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261220-173251.img`
   sha256 `baf00ad515ca6171e583a86cb0f1d7027ac370acfbbd1f1d6ef3464a8b2b438d`；
   recovery fragment 74,065,393 字节，sha256 `c08c8d593631b1aa9070d92263bd30f1074bfc448985c412c16f6d4f8e8e034c`。
+
+---
+
+## 12. 2026-12-24 更新：TWRP 卡刷包（静态 vendor_boot 更新器）
+
+### 12.1 实现
+
+- 新增静态更新器 `vendorboot_update/main.c` + `Android.bp`（Soong 模块
+  `nx819j-vendorboot-update`，`recovery: true`、`static_executable: true`，
+  aarch64 静态 ELF，随 recovery ramdisk 打包）：校验设备与 `recovery.meta`
+  （recovery fragment SHA-256、AVB fingerprint），备份当前槽位 `vendor_boot`
+  到 `/sdcard/TWRP/Backups/vendor_boot/vendor_boot<槽位>-<SHA256>.img`，只替换
+  其中 `recovery` 片段并重建无签名 AVB hash footer，写入后回读逐字节校验，
+  失败自动写回原镜像。支持 `--verify` / `--dry-run`。
+- 新增卡刷包脚本 `tools/recovery_zip/update-binary`（shell）、`updater-script`
+  与生成脚本 `tools/make_recovery_zip.py`：从刚构建的 `vendor_boot.img` 提取
+  recovery fragment，连同静态更新器、`recovery.meta` 打包，自动用 AOSP testkey
+  经 signapk 做整包签名（兼容 TWRP 的「Zip 签名校验」）。
+- 已接入 `device.mk`、`BoardConfig.mk`、`build_twrp.sh`（新增 `[5.9/5]` 生成
+  `TWRP-3.7.1-17-NX819J-<时间>-recovery.zip` 并保留 `...-recovery.zip` 副本）、
+  GitHub Actions 工作流（产物、校验与 Release 均包含卡刷包）与 `README.md`。
+
+### 12.2 本地构建验证（2026-12-24 07:34）
+
+- `vendor_boot.img`：100,663,296 字节，sha256
+  `00b6fca9eb2869310273687738ac0a098ca5d4f27981a5ca352496835a6a883a`；
+  recovery fragment 74,233,605 字节，sha256
+  `af5f6f1c4c51276a313802f3c230984e2c42b4b0da58d26e2f870b144898c87c`；
+  `avbtool verify_image` 通过（footer + NONE vbmeta）。
+- 卡刷包 `TWRP-3.7.1-17-NX819J-20261224-073424-recovery.zip`：74,531,581 字节，
+  sha256 `234587404e7168a01e32a6809759e850ce558cd7aa20609a81f828035d60fbc5`，
+  SignApk 整包签名；包内含 `recovery.cpio.lz4`、`recovery.meta`、
+  `nx819j-vendorboot-update`（与 ramdisk 内一致）、`update-binary`、`updater-script`、
+  `otacert`。ramdisk fragment 内已确认包含 `system/bin/nx819j-vendorboot-update`。
+- 待实机验证：在 TWRP「安装」页刷入卡刷包，确认备份、替换当前槽位与回读校验流程。

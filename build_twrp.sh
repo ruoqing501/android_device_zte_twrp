@@ -9,6 +9,7 @@
 #
 # 产物: out/target/product/NX819J/vendor_boot.img (TWRP recovery 位于 recovery fragment)
 #       并复制为 out/target/product/NX819J/TWRP-3.7.1-17-NX819J-<日期>.img
+#       以及可直接在 TWRP 里卡刷的 TWRP-3.7.1-17-NX819J-<日期>-recovery.zip
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -2686,10 +2687,28 @@ python3 "$DEVICE_DIR/tools/repack_vendor_boot.py" \
 	--output "out/target/product/NX819J/vendor_boot.img"
 
 IMG="out/target/product/NX819J/vendor_boot.img"
-DATED="out/target/product/NX819J/TWRP-3.7.1-17-NX819J-$(date +%Y%m%d-%H%M%S).img"
+STAMP=$(date +%Y%m%d-%H%M%S)
+DATED="out/target/product/NX819J/TWRP-3.7.1-17-NX819J-$STAMP.img"
+DATED_ZIP="out/target/product/NX819J/TWRP-3.7.1-17-NX819J-$STAMP-recovery.zip"
 cp "$IMG" "$DATED"
+
+echo "==> [5.9/5] 生成卡刷包 (TWRP Install 直接刷入当前槽位 vendor_boot)"
+HELPER="out/target/product/NX819J/recovery/root/system/bin/nx819j-vendorboot-update"
+if [ ! -f "$HELPER" ]; then
+	echo "错误: 未找到 vendor_boot 更新器: $HELPER" >&2
+	exit 1
+fi
+python3 "$DEVICE_DIR/tools/make_recovery_zip.py" \
+	--vendor-boot "$IMG" \
+	--helper "$HELPER" \
+	--version "TWRP-3.7.1-17-NX819J" \
+	--fingerprint "$FINGERPRINT" \
+	--tree-root . \
+	--output "$DATED_ZIP"
+cp -f "$DATED_ZIP" out/target/product/NX819J/TWRP-3.7.1-17-NX819J-recovery.zip
 
 echo ""
 echo "==> 构建完成"
 echo "    镜像: $IMG"
 echo "    备份: $DATED"
+echo "    卡刷包: $DATED_ZIP"

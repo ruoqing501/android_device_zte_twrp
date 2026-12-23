@@ -1,0 +1,15 @@
+cc_binary {
+    name: "nx819j-vendorboot-update",
+    srcs: ["main.c"],
+    recovery: true,
+    visibility: ["//visibility:public"],
+    static_executable: true,
+    stl: "none",
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-O2",
+        "-D_FILE_OFFSET_BITS=64",
+    ],
+}

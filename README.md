@@ -35,8 +35,18 @@ JOBS=10 LLVM_PREBUILTS_VERSION=clang-r536225 LLVM_RELEASE_VERSION=19 \
 （脚本仍会在同步 `libminuitwrp.so` 后重新打包 fragment 与 `vendor_boot.img`），
 构建时间约 3～4 分钟。
 
-产物：`out/target/product/NX819J/vendor_boot.img`，并备份为
-`TWRP-3.7.1-17-NX819J-<日期>.img`。
+产物：
+
+- `out/target/product/NX819J/vendor_boot.img`，并备份为
+  `TWRP-3.7.1-17-NX819J-<日期>.img`（fastboot / dd 线刷用）
+- `TWRP-3.7.1-17-NX819J-<日期>-recovery.zip`（TWRP 里直接卡刷用；同时保留一份
+  `TWRP-3.7.1-17-NX819J-recovery.zip` 指向最新一次构建）
+
+卡刷包由 `tools/make_recovery_zip.py` 生成：从刚构建的 `vendor_boot.img` 提取
+recovery fragment，连同静态更新器 `vendorboot_update/`（编译为
+`nx819j-vendorboot-update`，随 recovery 一起打包）和 `recovery.meta`（SHA-256、
+版本、AVB fingerprint）一起压缩；可用时自动用 AOSP testkey 经 signapk 做整包签名，
+以兼容 TWRP 的「Zip 签名校验」开关。
 
 ### vendor_boot 组装方式
 
@@ -59,13 +69,43 @@ JOBS=10 LLVM_PREBUILTS_VERSION=clang-r536225 LLVM_RELEASE_VERSION=19 \
 
 推送即触发构建。产物命名规则：
 
-- 镜像 / Release 标题：`TWRP-3.7.1-17-REDMAGIC-NX819J-g<设备树提交短哈希7位>-vendor_boot.img`
+- 镜像 / Release 标题：`TWRP-3.7.1-16-REDMAGIC-NX819J-g<设备树提交短哈希7位>`
+- 线刷镜像：`...-vendor_boot.img`；卡刷包：`...-recovery.zip`（卡刷包在 TWRP 中安装）
 - Tag：`<日期>-g<短哈希>-<run_id>`
-- 每个镜像附带 `.sha256`；构建任务只有只读权限，独立 Release 任务核验摘要后才发布
+- 每个产物附带 `.sha256`；构建任务只有只读权限，独立 Release 任务核验摘要后才发布
 
 ## 刷入
 
-先备份当前槽位的 `vendor_boot`。**必须已解锁 bootloader**，锁状态无法刷入未签名镜像：
+**必须已解锁 bootloader**，锁状态无法刷入未签名镜像。
+
+### 方式一：TWRP 里直接卡刷（推荐）
+
+把 `TWRP-3.7.1-17-NX819J-<日期>-recovery.zip`（可选同时放同名 `.sha256`）复制到手机
+存储，在 TWRP 的「安装 (Install)」页选择该 zip 刷入即可，无需电脑：
+
+1. 安装页选中卡刷包并滑动确认；
+2. 更新器会校验设备和 `recovery.cpio.lz4` 的 SHA-256，解析当前槽位
+   `vendor_boot`，只替换其中的 `recovery` 片段（platform/16K ramdisk、DTB、
+   bootconfig、头部布局保持不变），并重建无签名 AVB hash footer；
+3. 写入前自动备份当前 `vendor_boot` 到
+   `/sdcard/TWRP/Backups/vendor_boot/vendor_boot<槽位>-<SHA256>.img`（需要先在 TWRP
+   中解锁/挂载 Data 分区，且内部存储至少留出 112 MiB）；
+4. 写入只针对**当前启动槽位**（`ro.boot.slot_suffix`），写入后回读逐字节校验，
+   失败会自动写回原镜像；
+5. 提示完成后重启到 Recovery 即可使用新版 TWRP。
+
+卡刷包里的 `update-binary` 为标准 shell 脚本，AERA 风格的静态更新器
+`nx819j-vendorboot-update` 也随 recovery 一起提供（可在 TWRP 终端手动执行
+`--verify` / `--dry-run`）。升级失败时可用备份恢复：
+
+```shell
+fastboot flash vendor_boot_a /path/to/vendor_boot_a-<旧SHA256>.img
+fastboot flash vendor_boot_b /path/to/vendor_boot_b-<旧SHA256>.img
+```
+
+### 方式二：fastboot 线刷
+
+先备份当前槽位的 `vendor_boot`：
 
 ```shell
 fastboot flash vendor_boot_a vendor_boot.img   # 若当前在 a 槽
