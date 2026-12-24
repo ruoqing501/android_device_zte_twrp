@@ -11,6 +11,9 @@
  *
  * Mode used by the recovery zip:
  *   nx819j-vendorboot-update --install PAYLOAD META [--dry-run]
+ * Mode used by the in-system flasher APK (root via KernelSU/Magisk, skips the
+ * TWRP-only check; still verifies uid 0 and the NX819J product properties):
+ *   nx819j-vendorboot-update --install PAYLOAD META --allow-system [--dry-run]
  * Host-side verification mode (no device/property access):
  *   nx819j-vendorboot-update --test-repack CURRENT PAYLOAD META OUTPUT
  *   nx819j-vendorboot-update --verify PAYLOAD META
@@ -883,19 +886,22 @@ static void get_prop(const char *name, char *out, size_t cap)
 #endif
 }
 
-static int check_device_and_recovery(void)
+static int check_device_and_recovery(bool allow_system)
 {
 	if (getuid() != 0 || geteuid() != 0)
-		return fail("需要 root 权限，请在 TWRP 中刷入此卡刷包");
+		return fail(allow_system ? "需要 root 权限，请授予 KernelSU/Magisk root 后重试"
+					 : "需要 root 权限，请在 TWRP 中刷入此卡刷包");
 	char v[PROP_VALUE_MAX];
-	get_prop("ro.twrp.boot", v, sizeof(v));
-	bool in_twrp = strcmp(v, "1") == 0;
-	if (!in_twrp) {
-		get_prop("ro.bootmode", v, sizeof(v));
-		in_twrp = strcmp(v, "recovery") == 0;
+	if (!allow_system) {
+		get_prop("ro.twrp.boot", v, sizeof(v));
+		bool in_twrp = strcmp(v, "1") == 0;
+		if (!in_twrp) {
+			get_prop("ro.bootmode", v, sizeof(v));
+			in_twrp = strcmp(v, "recovery") == 0;
+		}
+		if (!in_twrp)
+			return fail("请在 TWRP Recovery 中刷入此卡刷包");
 	}
-	if (!in_twrp)
-		return fail("请在 TWRP Recovery 中刷入此卡刷包");
 
 	static const char *const keys[] = {
 		"ro.product.device", "ro.product.system.device",
@@ -1180,12 +1186,15 @@ static int cmd_verify(const char *payload_path, const char *meta_path)
 	return 0;
 }
 
-static int cmd_install(const char *payload_path, const char *meta_path, bool dry_run)
+static int cmd_install(const char *payload_path, const char *meta_path, bool dry_run,
+		       bool allow_system)
 {
 	struct update_meta meta;
 	if (load_meta(meta_path, &meta) != 0)
 		return -1;
 	print_header(&meta);
+	if (allow_system)
+		printf("模式: Android 系统内 root 更新\n");
 	uint8_t *payload = NULL;
 	size_t payload_len = 0;
 	if (load_payload(payload_path, &meta, &payload, &payload_len) != 0)
@@ -1193,7 +1202,7 @@ static int cmd_install(const char *payload_path, const char *meta_path, bool dry
 	printf("recovery 片段: %s (%zu 字节，SHA-256 校验通过)\n",
 	       meta.payload_name, payload_len);
 
-	if (check_device_and_recovery() != 0) {
+	if (check_device_and_recovery(allow_system) != 0) {
 		free(payload);
 		return -1;
 	}
@@ -1381,7 +1390,7 @@ static int cmd_test_repack(const char *current_path, const char *payload_path,
 static void usage(FILE *f)
 {
 	fprintf(f, "Usage:\n"
-		   "  nx819j-vendorboot-update --install PAYLOAD META [--dry-run]\n"
+		   "  nx819j-vendorboot-update --install PAYLOAD META [--dry-run] [--allow-system]\n"
 		   "  nx819j-vendorboot-update --verify PAYLOAD META\n"
 		   "  nx819j-vendorboot-update --test-repack CURRENT PAYLOAD META OUTPUT\n");
 }
@@ -1394,17 +1403,29 @@ int main(int argc, char **argv)
 	}
 	int rc;
 	if (strcmp(argv[1], "--install") == 0) {
-		bool dry_run = false;
-		int argi = 2;
-		if (argi < argc - 1 && strcmp(argv[argc - 1], "--dry-run") == 0) {
-			dry_run = true;
-			argc--;
+		bool dry_run = false, allow_system = false;
+		const char *pos[2] = {NULL, NULL};
+		int npos = 0;
+		for (int i = 2; i < argc; i++) {
+			if (strcmp(argv[i], "--dry-run") == 0) {
+				dry_run = true;
+			} else if (strcmp(argv[i], "--allow-system") == 0) {
+				allow_system = true;
+			} else if (argv[i][0] == '-' && argv[i][1] == '-') {
+				usage(stderr);
+				return 2;
+			} else if (npos < 2) {
+				pos[npos++] = argv[i];
+			} else {
+				usage(stderr);
+				return 2;
+			}
 		}
-		if (argc != 4) {
+		if (npos != 2) {
 			usage(stderr);
 			return 2;
 		}
-		rc = cmd_install(argv[argi], argv[argi + 1], dry_run);
+		rc = cmd_install(pos[0], pos[1], dry_run, allow_system);
 	} else if (strcmp(argv[1], "--verify") == 0) {
 		if (argc != 4) {
 			usage(stderr);

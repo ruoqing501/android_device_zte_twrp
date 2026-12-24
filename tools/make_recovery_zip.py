@@ -111,6 +111,24 @@ def sha256_hex(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def build_meta(payload, fingerprint, version):
+    payload_sha = sha256_hex(payload)
+    return "\n".join([
+        "schema=1",
+        "device=NX819J",
+        "partition=vendor_boot",
+        f"partition_size={PARTITION_SIZE}",
+        "fragment=recovery",
+        "payload=recovery.cpio.lz4",
+        f"payload_size={len(payload)}",
+        f"payload_sha256={payload_sha}",
+        f"fingerprint={fingerprint}",
+        f"version={version}",
+        f"built={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
+        "",
+    ]).encode("utf-8")
+
+
 def add_zip_entry(zf, name, data, mode=0o644, compress=zipfile.ZIP_DEFLATED):
     info = zipfile.ZipInfo(name, date_time=ZIP_TIMESTAMP)
     info.compress_type = compress
@@ -204,20 +222,7 @@ def main():
         raise SystemExit("updater-script 含 CRLF 换行")
 
     payload_sha = sha256_hex(payload)
-    meta = "\n".join([
-        "schema=1",
-        "device=NX819J",
-        "partition=vendor_boot",
-        f"partition_size={PARTITION_SIZE}",
-        "fragment=recovery",
-        "payload=recovery.cpio.lz4",
-        f"payload_size={len(payload)}",
-        f"payload_sha256={payload_sha}",
-        f"fingerprint={fingerprint}",
-        f"version={args.version}",
-        f"built={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
-        "",
-    ]).encode("utf-8")
+    meta = build_meta(payload, fingerprint, args.version)
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

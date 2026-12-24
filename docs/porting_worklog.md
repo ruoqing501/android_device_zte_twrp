@@ -1,6 +1,6 @@
 # NX819J 移植工作记录（工作文档）
 
-最后更新：2026-12-24（TWRP 卡刷包：静态 vendor_boot 更新器；已推送分支 `nx819j`）
+最后更新：2026-12-24（TWRP 卡刷包 + 系统内卡刷 APK；已推送分支 `nx819j`）
 
 目标：把 NX809J（红魔 11 Pro+，sm8850/canoe，Android 16）的 TWRP 设备树移植到
 NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A/B 动态分区，
@@ -680,3 +680,42 @@ tail -f build.log
   `nx819j-vendorboot-update`（与 ramdisk 内一致）、`update-binary`、`updater-script`、
   `otacert`。ramdisk fragment 内已确认包含 `system/bin/nx819j-vendorboot-update`。
 - 待实机验证：在 TWRP「安装」页刷入卡刷包，确认备份、替换当前槽位与回读校验流程。
+
+---
+
+## 13. 2026-12-24 更新：系统内卡刷 APK
+
+### 13.1 实现
+
+- 新增 `flasher/` Android 应用（`com.nx819j.twrp.flasher`，包名「NX819J TWRP 卡刷」，
+  minSdk 24 / targetSdk 34，纯 Java + 程序化 UI）：内置 recovery fragment、
+  `recovery.meta` 和静态更新器，在已获得 KernelSU/Magisk root 的正常系统中一键刷入。
+- 应用流程：检查设备为 NX819J → `su -c id` 确认 root → 通过 `su` 以 `cat >` 管道把
+  `recovery.meta`、`nx819j-vendorboot-update`、`recovery.cpio.lz4` 写入
+  `/data/local/tmp/nx819j-twrp-apk/`（显示解压进度）→ 以 root 执行
+  `nx819j-vendorboot-update --install --allow-system PAYLOAD META` → 实时显示日志 →
+  成功后清理临时目录、显示备份路径并可直接「重启到 Recovery」（`su -c "reboot recovery"`）。
+  写入逻辑完全复用更新器（校验、备份、只替换 recovery 片段、回读校验、失败回滚）。
+- `vendorboot_update/main.c` 新增 `--install PAYLOAD META [--dry-run] [--allow-system]`：
+  `--allow-system` 跳过「必须在 TWRP 中」检查（仍要求 root + NX819J），仅 APK 传入；
+  卡刷包 `update-binary` 不带该参数，行为不变。日志新增「模式: Android 系统内 root 更新」。
+- 新增 `tools/build_flasher_apk.py`：调用源码树内 `aapt2`、`javac`、`d8.jar`、
+  `zipalign`、`apksigner.jar` + AOSP testkey 构建并签名 APK；payload 与更新器在 APK
+  内以 Stored 存放，`resources.arsc` 不压缩，v2/v3 签名。
+- `tools/make_recovery_zip.py` 抽出 `build_meta()` 与 APK 生成脚本共用，确保两边的
+  `recovery.meta` 格式一致。
+- 已接入 `build_twrp.sh`（新增 `[5.10/5]` 生成 `...-flasher.apk` 与稳定副本）、
+  GitHub Actions、README。
+
+### 13.2 本地构建验证（2026-12-24 23:05）
+
+- 重新编译更新器（`mka nx819j-vendorboot-update`）成功，包含 `--allow-system`；
+  主机端 `gcc -Wall -Wextra -Werror` 及 `--test-repack` 回归通过。
+- 卡刷 APK：`/media/ruoqing/AndroidKernel/TWRP/outputs/TWRP-3.7.1-17-NX819J-20261224-2305-flasher.apk`
+  （74,613,760 字节，sha256 `abcd4e611d1a9de99333bbea017b8fbc4976799c0d87b515cbde19fd597edc7e`）；
+  `apksigner verify` 通过（v2 + v3），`zipalign -c -p 4` 通过，签名证书为 AOSP testkey
+  （`CN=Android, OU=Android, O=Android`）；包内 `assets/recovery.cpio.lz4` 与当前
+  `vendor_boot.img` 的 recovery fragment 一致（74,233,605 字节，sha256
+  `af5f6f1c...`），`assets/nx819j-vendorboot-update.bin` 为重新编译的静态更新器。
+- 待实机验证：设备在构建期间断开 USB，未能在本机安装测试；需在手机上安装 APK，
+  授予 KernelSU root 后执行刷入，确认备份、替换当前槽位、回读校验及重启到 Recovery。

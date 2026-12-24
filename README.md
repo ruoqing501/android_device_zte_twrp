@@ -41,12 +41,18 @@ JOBS=10 LLVM_PREBUILTS_VERSION=clang-r536225 LLVM_RELEASE_VERSION=19 \
   `TWRP-3.7.1-17-NX819J-<日期>.img`（fastboot / dd 线刷用）
 - `TWRP-3.7.1-17-NX819J-<日期>-recovery.zip`（TWRP 里直接卡刷用；同时保留一份
   `TWRP-3.7.1-17-NX819J-recovery.zip` 指向最新一次构建）
+- `TWRP-3.7.1-17-NX819J-<日期>-flasher.apk`（已 root 的 Android 系统内直接卡刷用；同时
+  保留一份 `TWRP-3.7.1-17-NX819J-flasher.apk`）
 
 卡刷包由 `tools/make_recovery_zip.py` 生成：从刚构建的 `vendor_boot.img` 提取
 recovery fragment，连同静态更新器 `vendorboot_update/`（编译为
 `nx819j-vendorboot-update`，随 recovery 一起打包）和 `recovery.meta`（SHA-256、
 版本、AVB fingerprint）一起压缩；可用时自动用 AOSP testkey 经 signapk 做整包签名，
 以兼容 TWRP 的「Zip 签名校验」开关。
+
+卡刷 APK 由 `tools/build_flasher_apk.py` 生成：把同一个 recovery fragment、
+`recovery.meta` 和静态更新器打包进 `flasher/` 的 Android 应用，用 AOSP testkey 经
+apksigner 做 v1+v2+v3 签名。APK 体积与 zip 相当（约 74.6 MB，payload 以 Stored 存放）。
 
 ### vendor_boot 组装方式
 
@@ -70,7 +76,8 @@ recovery fragment，连同静态更新器 `vendorboot_update/`（编译为
 推送即触发构建。产物命名规则：
 
 - 镜像 / Release 标题：`TWRP-3.7.1-16-REDMAGIC-NX819J-g<设备树提交短哈希7位>`
-- 线刷镜像：`...-vendor_boot.img`；卡刷包：`...-recovery.zip`（卡刷包在 TWRP 中安装）
+- 线刷镜像：`...-vendor_boot.img`；卡刷包：`...-recovery.zip`（在 TWRP 中安装）；
+  系统内卡刷：`...-flasher.apk`（需已 root）
 - Tag：`<日期>-g<短哈希>-<run_id>`
 - 每个产物附带 `.sha256`；构建任务只有只读权限，独立 Release 任务核验摘要后才发布
 
@@ -103,7 +110,24 @@ fastboot flash vendor_boot_a /path/to/vendor_boot_a-<旧SHA256>.img
 fastboot flash vendor_boot_b /path/to/vendor_boot_b-<旧SHA256>.img
 ```
 
-### 方式二：fastboot 线刷
+### 方式二：APK 系统内卡刷（需已 root，无需进入 TWRP）
+
+适用于已通过 KernelSU / Magisk 获取 root 的正常 Android 系统，无需电脑、无需先装
+TWRP：
+
+1. 安装 `TWRP-3.7.1-17-NX819J-<日期>-flasher.apk`（用 AOSP testkey 签名）；
+2. 打开「NX819J TWRP 卡刷」，确认设备/槽位/镜像版本，点击「刷入 TWRP Recovery」；
+3. 首次会弹出 KernelSU / Magisk 的 root 授权弹窗，选择允许；
+4. 应用把内置的 recovery fragment 与更新器解压到 `/data/local/tmp/nx819j-twrp-apk/`
+   （约 74 MB，完成后自动清理），以 root 运行 `nx819j-vendorboot-update --install
+   --allow-system`，流程与卡刷包相同：校验 SHA-256/fingerprint → 备份当前槽位
+   `vendor_boot` 到 `/sdcard/TWRP/Backups/vendor_boot/` → 只替换 recovery 片段 →
+   重建无签名 AVB hash footer → 回读逐字节校验（失败自动恢复）；
+5. 成功后点「重启到 Recovery」（或「稍后」）即可进入新版 TWRP。正常启动不受影响。
+
+`--allow-system` 只在 APK 中显式传入；卡刷包的 `update-binary` 仍要求必须在 TWRP 中运行。
+
+### 方式三：fastboot 线刷
 
 先备份当前槽位的 `vendor_boot`：
 

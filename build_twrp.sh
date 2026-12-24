@@ -10,6 +10,7 @@
 # 产物: out/target/product/NX819J/vendor_boot.img (TWRP recovery 位于 recovery fragment)
 #       并复制为 out/target/product/NX819J/TWRP-3.7.1-17-NX819J-<日期>.img
 #       以及可直接在 TWRP 里卡刷的 TWRP-3.7.1-17-NX819J-<日期>-recovery.zip
+#       和系统内 root 直接卡刷的 TWRP-3.7.1-17-NX819J-<日期>-flasher.apk
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -2707,8 +2708,20 @@ python3 "$DEVICE_DIR/tools/make_recovery_zip.py" \
 	--output "$DATED_ZIP"
 cp -f "$DATED_ZIP" out/target/product/NX819J/TWRP-3.7.1-17-NX819J-recovery.zip
 
+DATED_APK="out/target/product/NX819J/TWRP-3.7.1-17-NX819J-$STAMP-flasher.apk"
+echo "==> [5.10/5] 生成卡刷 APK (系统内 root 直接写入当前槽位 vendor_boot)"
+python3 "$DEVICE_DIR/tools/build_flasher_apk.py" \
+	--vendor-boot "$IMG" \
+	--helper "$HELPER" \
+	--version "TWRP-3.7.1-17-NX819J" \
+	--fingerprint "$FINGERPRINT" \
+	--tree-root . \
+	--output "$DATED_APK"
+cp -f "$DATED_APK" out/target/product/NX819J/TWRP-3.7.1-17-NX819J-flasher.apk
+
 echo ""
 echo "==> 构建完成"
 echo "    镜像: $IMG"
 echo "    备份: $DATED"
 echo "    卡刷包: $DATED_ZIP"
+echo "    卡刷 APK: $DATED_APK"

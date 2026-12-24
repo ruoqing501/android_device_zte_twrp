@@ -21,6 +21,7 @@ jobs:
       build_date: ${{ steps.meta.outputs.build_date }}
       image_name: ${{ steps.meta.outputs.image_name }}
       zip_name: ${{ steps.meta.outputs.zip_name }}
+      apk_name: ${{ steps.meta.outputs.apk_name }}
     steps:
       - name: Cleanup
         uses: rokibhasansagar/slimhub_actions@c2a6e4317d3de2b623ac7395b05e9d2149e8289b
@@ -73,13 +74,16 @@ jobs:
           BUILD_DATE=$(date +%F)
           IMAGE_NAME="TWRP-3.7.1-16-REDMAGIC-NX819J-g${DEVICE_SHA}-vendor_boot.img"
           ZIP_NAME="TWRP-3.7.1-16-REDMAGIC-NX819J-g${DEVICE_SHA}-recovery.zip"
+          APK_NAME="TWRP-3.7.1-16-REDMAGIC-NX819J-g${DEVICE_SHA}-flasher.apk"
           echo "device_sha=$DEVICE_SHA" >> "$GITHUB_OUTPUT"
           echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
           echo "image_name=$IMAGE_NAME" >> "$GITHUB_OUTPUT"
           echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           {
             echo "Build target: vendor_boot.img (vendor_boot recovery ramdisk)"
             echo "Card-flash zip: flash ${ZIP_NAME} in TWRP Install (updates current slot vendor_boot)"
+            echo "Card-flash APK: install ${APK_NAME} and tap Flash on root (KernelSU/Magisk) NX819J"
             echo "Build date: $(date)"
             echo "Manifest revision: $TWRP_MANIFEST_REVISION"
             echo "Device commit: g$DEVICE_SHA"
@@ -103,13 +107,21 @@ jobs:
             --version "${IMAGE_NAME%-vendor_boot.img}" \
             --tree-root "$GITHUB_WORKSPACE" \
             --output "$RELEASE_DIR/$ZIP_NAME"
+          python3 tools/build_flasher_apk.py \
+            --vendor-boot "$GITHUB_WORKSPACE/out/target/product/$DEVICE_NAME/vendor_boot.img" \
+            --helper "$GITHUB_WORKSPACE/out/target/product/$DEVICE_NAME/recovery/root/system/bin/nx819j-vendorboot-update" \
+            --version "${IMAGE_NAME%-vendor_boot.img}" \
+            --tree-root "$GITHUB_WORKSPACE" \
+            --output "$RELEASE_DIR/$APK_NAME"
           cp INFO.txt "$RELEASE_DIR/INFO.txt"
           cd "$RELEASE_DIR"
           sha256sum "$IMAGE_NAME" > "$IMAGE_NAME.sha256"
           sha256sum "$ZIP_NAME" > "$ZIP_NAME.sha256"
+          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
           cat INFO.txt
           cat "$IMAGE_NAME.sha256"
           cat "$ZIP_NAME.sha256"
+          cat "$APK_NAME.sha256"
       - name: Upload build artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -127,6 +139,7 @@ jobs:
       BUILD_DATE: ${{ needs.build.outputs.build_date }}
       IMAGE_NAME: ${{ needs.build.outputs.image_name }}
       ZIP_NAME: ${{ needs.build.outputs.zip_name }}
+      APK_NAME: ${{ needs.build.outputs.apk_name }}
     steps:
       - name: Download build artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -138,6 +151,7 @@ jobs:
         run: |
           sha256sum -c "$IMAGE_NAME.sha256"
           sha256sum -c "$ZIP_NAME.sha256"
+          sha256sum -c "$APK_NAME.sha256"
       - name: Create GitHub release
         working-directory: release
         env:
@@ -145,7 +159,7 @@ jobs:
         run: |
           set -e
           TAG="${BUILD_DATE}-g${DEVICE_SHA}-${GITHUB_RUN_ID}"
-          gh release create "$TAG" ./*.img ./*.zip ./*.sha256 \
+          gh release create "$TAG" ./*.img ./*.zip ./*.apk ./*.sha256 \
             --repo "$GITHUB_REPOSITORY" \
             --title "${IMAGE_NAME%.img}" \
             --notes-file INFO.txt
