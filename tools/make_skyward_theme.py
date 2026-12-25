@@ -25,6 +25,8 @@ DIVIDER = "#E5E5EA"
 KEYBOARD_PANEL = "#E0E2E7"
 KEYBOARD_KEY = "#FFFFFF"
 KEYBOARD_SIDE = "#C1C6CF"
+ROUND = "#F2F2F2"
+ROUND_MARK = "#A9A9A9"
 DARK = False
 ICON_NAMES = (
     "install", "backup", "restore", "mount", "wipe", "gear", "power", "globe",
@@ -40,7 +42,7 @@ ALIASES = {"settings": "gear", "advanced": "more", "reboot": "power"}
 def configure_palette(dark):
     global BG, CARD, TEXT, SUBTITLE, VALUE, ACCENT, BUTTON, BUTTON_TEXT
     global TRACK, SEARCH, DANGER, DANGER_CONTAINER, CHEVRON, OUTLINE, DIVIDER, DARK
-    global KEYBOARD_PANEL, KEYBOARD_KEY, KEYBOARD_SIDE
+    global KEYBOARD_PANEL, KEYBOARD_KEY, KEYBOARD_SIDE, ROUND, ROUND_MARK
     DARK = dark
     if dark:
         BG, CARD, TEXT = "#000000", "#1C1C1C", "#EDEDED"
@@ -50,6 +52,7 @@ def configure_palette(dark):
         DANGER, DANGER_CONTAINER = "#FF5C54", "#341818"
         CHEVRON, OUTLINE, DIVIDER = "#4D4D4D", "#3A3A3A", "#2C2C2C"
         KEYBOARD_PANEL, KEYBOARD_KEY, KEYBOARD_SIDE = "#121212", "#3A3A3A", "#262626"
+        ROUND, ROUND_MARK = "#292929", "#767676"
 
 
 def rgba(value):
@@ -237,6 +240,7 @@ def make_ui_xml(source, root):
         '\t\t<font name="font_battery" filename="MiSansVF.ttf" size="22"/>\n'
         '\t\t<font name="font_value" filename="MiSansVF.ttf" size="42"/>\n'
         '\t\t<font name="font_compact" filename="MiSansVF.ttf" size="38"/>\n'
+        '\t\t<font name="font_label" filename="MiSansVF.ttf" size="40"/>\n'
         '\t\t<font name="fixed"',
         1,
     )
@@ -293,6 +297,27 @@ def make_ui_xml(source, root):
     resources += [
         f'\t\t<image name="skyward_spec_{name}" filename="skyward_spec_{name}" retainaspect="1"/>'
         for name in ("phone", "chip", "ram", "resolution", "storage", "codename", "slot", "data")
+    ]
+    wlan_cards = (
+        "skyward_wlan_joined_card", "skyward_wlan_primary_half",
+        "skyward_wlan_secondary_half", "skyward_wlan_danger_half",
+    )
+    resources += [
+        f'\t\t<image name="{name}" filename="{name}"/>'
+        for name in wlan_cards
+    ]
+    wlan_images = (
+        "skyward_wlan_lock", "skyward_wlan_lock_lit",
+        "skyward_wlan_round", "skyward_wlan_round_lit",
+        "skyward_wlan_fan_0", "skyward_wlan_fan_1", "skyward_wlan_fan_2", "skyward_wlan_fan_3",
+        "skyward_wlan_fan_lit_0", "skyward_wlan_fan_lit_1",
+        "skyward_wlan_fan_lit_2", "skyward_wlan_fan_lit_3",
+        "skyward_wlan_tag_5g", "skyward_wlan_tag_6g", "skyward_wlan_tag_24_5",
+        "skyward_wlan_tag_5_6", "skyward_wlan_tag_24_6", "skyward_wlan_tag_24_5_6",
+    )
+    resources += [
+        f'\t\t<image name="{name}" filename="{name}" retainaspect="1"/>'
+        for name in wlan_images
     ]
     xml = xml.replace(
         '\t\t<image name="main_button" filename="main_button"/>',
@@ -626,6 +651,57 @@ def style_card_backgrounds(xml):
 
 \t\t<style name="text_section">
 \t\t\t<font resource="font_value" color="%subtitle_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_label">
+\t\t\t<font resource="font_label" color="%subtitle_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_accent">
+\t\t\t<font resource="font_label" color="%accent_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_on_accent">
+\t\t\t<font resource="font_m" color="#FFFFFF"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_on_accent_sub">
+\t\t\t<font resource="font_value" color="#FFFFFFCC"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_detail_value">
+\t\t\t<font resource="font_value" color="%text_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_url">
+\t\t\t<font resource="font_value" color="%accent_color%"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_primary">
+\t\t\t<highlight color="%caps_highlight_color%"/>
+\t\t\t<image resource="skyward_wlan_primary_half"/>
+\t\t\t<font resource="font_m" color="#FFFFFF"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_secondary">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<image resource="skyward_wlan_secondary_half"/>
+\t\t\t<font resource="font_m" color="%accent_color%"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_danger">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<image resource="skyward_wlan_danger_half"/>
+\t\t\t<font resource="font_m" color="%text_fail_color%"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_list">
+\t\t\t<highlight color="%fileselector_highlight_color%"/>
+\t\t\t<fastscroll linecolor="%transparent%" rectcolor="%accent_color%" w="%fastscroll_w%" linew="0" rectw="%fastscroll_rectw%" recth="%fastscroll_recth%"/>
+\t\t\t<separator color="%transparent%" height="0"/>
+\t\t\t<background color="%transparent%"/>
+\t\t\t<font resource="font_m" color="%text_color%" highlightcolor="%accent_color%"/>
+\t\t\t<wlanrow rowheight="125" subtitlefont="font_value" subtitlecolor="%value_color%" accentcolor="%accent_color%"/>
 \t\t</style>
 
 \t\t<style name="skyward_hit">
@@ -2473,6 +2549,405 @@ def audit_page_bounds(xml):
             assert x >= 0 and y >= 0 and x <= 1080 and y < 1920, f"{name}/{node.tag}: 坐标越界 {x},{y}"
 
 
+def wcond(var, val="1", op=None):
+    extra = f' op="{op}"' if op else ""
+    return f'\t\t\t\t<condition var1="{var}"{extra} var2="{val}"/>\n'
+
+
+def put_page(xml, name, page):
+    if f'\t\t<page name="{name}">' in xml:
+        return replace_page(xml, name, page)
+    idx = xml.rindex("\t</pages>")
+    return xml[:idx] + page + "\n" + xml[idx:]
+
+
+def make_skyward_wlan_pages(xml):
+    cond_on = wcond("tw_wlan_enabled", "1")
+    cond_off = wcond("tw_wlan_enabled", "0")
+    cond_joined = wcond("tw_wlan_joined", "1")
+
+    wlan = ['\t\t<page name="wlan">',
+            '\t\t\t<template name="page"/>',
+            '\t\t\t<action>\n\t\t\t\t<action function="wlanrefresh"/>\n\t\t\t</action>',
+            '\t\t\t<text style="text_l">\n\t\t\t\t<placement x="78" y="240"/>\n\t\t\t\t<text>{@wlan_btn=WLAN}</text>\n\t\t\t</text>',
+            '\t\t\t<text style="text_value">\n\t\t\t\t<placement x="86" y="345"/>\n\t\t\t\t<text>%tw_wlan_summary%</text>\n\t\t\t</text>',
+            image("skyward_list_card", 36, 410, 1008, 125),
+            hit(36, 410, 1008, 125, '\t\t\t\t<action function="wlantoggle"/>'),
+            row_text("WLAN", 96, 472),
+            image("miuix_switch_true", 849, 430, conditions=cond_on),
+            image("miuix_switch_false", 849, 430, conditions=cond_off),
+            text("开启后，可在 Recovery 中使用 Wi-Fi 下载、更新与联网功能。",
+                 86, 555, "text_value", conditions=cond_off),
+            text("%tw_wlan_notice%", 86, 555, "text_value",
+                 conditions=wcond("tw_wlan_notice", "") + wcond("tw_wlan_joined", "0")),
+            image("skyward_wlan_joined_card", 36, 555, 1008, 145, conditions=cond_joined),
+            hit(36, 555, 1008, 145,
+                '\t\t\t\t<action function="wlanjoineddetails"/>\n'
+                '\t\t\t\t<action function="page">wlan_network</action>',
+                conditions=cond_joined),
+            ]
+    for level in range(4):
+        wlan.append(image(f"skyward_wlan_fan_lit_{level}", 80, 588,
+                          conditions=cond_joined + wcond("tw_wlan_signal_level", str(level))))
+    wlan.extend([
+        text("%tw_wlan_joined_ssid%", 200, 562, "text_wlan_on_accent", conditions=cond_joined),
+        text("%tw_wlan_joined_status%", 200, 634, "text_wlan_on_accent_sub", conditions=cond_joined),
+        image("skyward_wlan_lock_lit", 866, 609,
+              conditions=cond_joined + wcond("tw_wlan_joined_locked", "1")),
+        image("skyward_wlan_round_lit", 932, 595, conditions=cond_joined),
+        text("选择附近的网络", 86, 738, "text_section", conditions=cond_on),
+        text("刷新", 996, 742, "text_wlan_accent", placement="1", conditions=cond_on),
+        hit(888, 726, 120, 88, '\t\t\t\t<action function="wlanscan"/>', conditions=cond_on),
+        image("skyward_list_card", 36, 800, 1008, 960, conditions=cond_on),
+        text("未发现附近的网络，点击右上角「刷新」重试", 86, 1010, "text_value",
+             conditions=cond_on + wcond("tw_wlan_nearby_count", "0") + wcond("tw_wlan_joined", "0")),
+    ])
+
+    def select_action(conditions, actions):
+        cond_body = "".join(f"\t\t\t\t\t\t{c}\n" for c in conditions)
+        act_body = "\n".join(f'\t\t\t\t\t\t<action function="{fn}">{arg}</action>' if arg is not None
+                             else f'\t\t\t\t\t\t<action function="{fn}"/>' for fn, arg in actions)
+        return (f'\t\t\t\t<action role="select">\n'
+                f'\t\t\t\t\t<conditions>\n{cond_body}\t\t\t\t\t</conditions>\n'
+                f'\t\t\t\t\t<actions>\n{act_body}\n\t\t\t\t\t</actions>\n'
+                f'\t\t\t\t</action>')
+
+    # Conditions need to be plain strings without leading tabs inside <conditions>
+    def select_actions(cond_list, action_list):
+        lines = ['\t\t\t\t<action role="select">', '\t\t\t\t\t<conditions>']
+        for var, val in cond_list:
+            lines.append(f'\t\t\t\t\t\t<condition var1="{var}" var2="{val}"/>')
+        lines.append('\t\t\t\t\t</conditions>')
+        lines.append('\t\t\t\t\t<actions>')
+        for fn, arg in action_list:
+            if arg is None:
+                lines.append(f'\t\t\t\t\t\t<action function="{fn}"/>')
+            else:
+                lines.append(f'\t\t\t\t\t\t<action function="{fn}">{arg}</action>')
+        lines.append('\t\t\t\t\t</actions>')
+        lines.append('\t\t\t\t</action>')
+        return "\n".join(lines)
+
+    wlan.append(select_actions(
+        [("tw_selected_wlan_kind", "1")],
+        [("set", "tw_selected_wlan="), ("set", "tw_wlan_hidden_network=1"),
+         ("set", "tw_wlan_password="), ("page", "wlan_add_name")]))
+    wlan.append(select_actions(
+        [("tw_selected_wlan_kind", "2")],
+        [("wlaninfoselected", None), ("page", "wlan_network")]))
+    wlan.append(select_actions(
+        [("tw_selected_wlan_kind", "0"), ("tw_selected_wlan_encryption", "Open")],
+        [("set", "tw_wlan_hidden_network=0"), ("set", "tw_wlan_password="),
+         ("wlanconnect", None)]))
+    wlan.append(select_actions(
+        [("tw_selected_wlan_kind", "0"), ("tw_selected_wlan_encryption", "WEP")],
+        [("set", "tw_wlan_notice=暂不支持 WEP 加密的网络")]))
+    for enc in ("WPA", "WPA2", "WPA3"):
+        wlan.append(select_actions(
+            [("tw_selected_wlan_kind", "0"), ("tw_selected_wlan_encryption", enc)],
+            [("set", "tw_wlan_hidden_network=0"), ("set", "tw_wlan_password="),
+             ("page", "wlan_password")]))
+    wlan.append('\n'.join([
+        '\t\t\t\t<action role="details">',
+        '\t\t\t\t\t<actions>',
+        '\t\t\t\t\t\t<action function="wlaninfoselected"/>',
+        '\t\t\t\t\t\t<action function="page">wlan_network</action>',
+        '\t\t\t\t\t</actions>',
+        '\t\t\t\t</action>',
+    ]))
+    wlan.append('''\t\t\t</wlanlist>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t</page>''')
+
+    # Insert the <wlanlist> opening after card/list positions
+    wlanlist_open = '\t\t\t<wlanlist style="skyward_wlan_list">\n' \
+                    '\t\t\t\t<condition var1="tw_wlan_enabled" var2="1"/>\n' \
+                    '\t\t\t\t<placement x="36" y="800" w="1008" h="960"/>\n' \
+                    '\t\t\t\t<data name="tw_selected_wlan"/>'
+    # Find index right before the first select action appended
+    first_action_idx = next(i for i, s in enumerate(wlan) if '<action role="select">' in s)
+    wlan.insert(first_action_idx, wlanlist_open)
+
+    xml = put_page(xml, "wlan", "\n".join(wlan))
+
+    password = '''\t\t<page name="wlan_password">
+\t\t\t<template name="page"/>
+\t\t\t<action>
+\t\t\t\t<condition var1="tw_selected_wlan_encryption" var2="Open"/>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="set">tw_wlan_password=</action>
+\t\t\t\t\t<action function="page">wlan</action>
+\t\t\t\t\t<action function="wlanconnect"/>
+\t\t\t\t</actions>
+\t\t\t</action>
+\t\t\t<text style="text_l">
+\t\t\t\t<placement x="78" y="240"/>
+\t\t\t\t<text>输入密码</text>
+\t\t\t</text>
+\t\t\t<text style="text_section">
+\t\t\t\t<placement x="86" y="345"/>
+\t\t\t\t<text>%tw_selected_wlan%</text>
+\t\t\t</text>
+''' + image("skyward_list_card", 36, 400, 1008, 280) + '''
+\t\t\t<text style="text_wlan_label">
+\t\t\t\t<placement x="86" y="430"/>
+\t\t\t\t<text>密码</text>
+\t\t\t</text>
+\t\t\t<input>
+\t\t\t\t<placement x="72" y="480" w="936" h="120"/>
+\t\t\t\t<text>%tw_wlan_password%</text>
+\t\t\t\t<data name="tw_wlan_password" mask="*"/>
+\t\t\t\t<action function="page">wlan</action>
+\t\t\t\t<action function="wlanconnect"/>
+\t\t\t</input>
+\t\t\t<fill color="%accent_color%">
+\t\t\t\t<placement x="72" y="603" w="936" h="3"/>
+\t\t\t</fill>
+\t\t\t<text style="text_value">
+\t\t\t\t<placement x="86" y="612"/>
+\t\t\t\t<text>安全性：%tw_selected_wlan_encryption_text% · 8-63 位密码</text>
+\t\t\t</text>
+\t\t\t<template name="keyboardtemplate"/>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">wlan</action>
+\t\t\t</action>
+\t\t</page>'''
+    xml = put_page(xml, "wlan_password", password)
+
+    add_name = '''\t\t<page name="wlan_add_name">
+\t\t\t<template name="page"/>
+\t\t\t<text style="text_l">
+\t\t\t\t<placement x="78" y="240"/>
+\t\t\t\t<text>添加网络</text>
+\t\t\t</text>
+\t\t\t<text style="text_value">
+\t\t\t\t<placement x="86" y="345"/>
+\t\t\t\t<text>输入网络名称（SSID）</text>
+\t\t\t</text>
+''' + image("skyward_list_card", 36, 400, 1008, 280) + '''
+\t\t\t<text style="text_wlan_label">
+\t\t\t\t<placement x="86" y="430"/>
+\t\t\t\t<text>网络名称</text>
+\t\t\t</text>
+\t\t\t<input>
+\t\t\t\t<placement x="72" y="480" w="936" h="120"/>
+\t\t\t\t<text>%tw_selected_wlan%</text>
+\t\t\t\t<data name="tw_selected_wlan"/>
+\t\t\t\t<action function="page">wlan_add_security</action>
+\t\t\t</input>
+\t\t\t<fill color="%accent_color%">
+\t\t\t\t<placement x="72" y="603" w="936" h="3"/>
+\t\t\t</fill>
+\t\t\t<text style="text_value">
+\t\t\t\t<placement x="86" y="612"/>
+\t\t\t\t<text>可输入隐藏网络或手动指定网络名称</text>
+\t\t\t</text>
+\t\t\t<template name="keyboardtemplate"/>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">wlan</action>
+\t\t\t</action>
+\t\t</page>'''
+    xml = put_page(xml, "wlan_add_name", add_name)
+
+    security = ['\t\t<page name="wlan_add_security">',
+                '\t\t\t<template name="page"/>',
+                '\t\t\t<text style="text_l">\n\t\t\t\t<placement x="78" y="240"/>\n\t\t\t\t<text>安全性</text>\n\t\t\t</text>',
+                '\t\t\t<text style="text_value">\n\t\t\t\t<placement x="86" y="345"/>\n\t\t\t\t<text>%tw_selected_wlan%</text>\n\t\t\t</text>',
+                image("skyward_list_card", 36, 410, 1008, 375)]
+    rows = [
+        ("开放网络（无加密）", 472, "Open", "wlan", None),
+        ("WPA/WPA2-Personal", 597, "WPA2", "wlan_password", None),
+        ("WPA3-Personal", 722, "WPA3", "wlan_password", None),
+    ]
+    for label, cy, enc, target, _ in rows:
+        y = cy - 60
+        security.append(hit(36, y, 1008, 125,
+                            '\t\t\t\t<action function="set">tw_selected_wlan_encryption=%s</action>\n'
+                            '\t\t\t\t<action function="set">tw_wlan_password=</action>\n'
+                            '\t\t\t\t<action function="set">tw_wlan_hidden_network=1</action>\n'
+                            '\t\t\t\t<action function="page">%s</action>' % (enc, target)
+                            + ('\n\t\t\t\t<action function="wlanconnect"/>' if target == "wlan" else "")))
+        security.append(row_text(label, 96, cy))
+        security.append(image("skyward_chevron", 964, cy - 24))
+    security.append('''\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">wlan_add_name</action>
+\t\t\t</action>
+\t\t</page>''')
+    xml = put_page(xml, "wlan_add_security", "\n".join(security))
+
+    detail_labels = [
+        ("状态", "%tw_wlan_detail_status%"),
+        ("信号强度", "%tw_wlan_detail_signal%"),
+        ("安全性", "%tw_wlan_detail_security%"),
+        ("频段", "%tw_wlan_detail_band%"),
+        ("IP 地址", "%tw_wlan_detail_ip%"),
+        ("子网掩码", "%tw_wlan_detail_mask%"),
+        ("路由器", "%tw_wlan_detail_gateway%"),
+    ]
+    detail = ['\t\t<page name="wlan_network">',
+              '\t\t\t<template name="page"/>',
+              '\t\t\t<text style="text_l">\n\t\t\t\t<placement x="78" y="240"/>\n\t\t\t\t<text>网络详情</text>\n\t\t\t</text>',
+              '\t\t\t<text style="text_value">\n\t\t\t\t<placement x="86" y="345"/>\n\t\t\t\t<text>%tw_wlan_detail_title%</text>\n\t\t\t</text>',
+              image("skyward_list_card", 36, 410, 1008, 820)]
+    for index, (label, value) in enumerate(detail_labels):
+        cy = 468 + index * 110
+        detail.append(text(label, 86, cy - 28, "text_value"))
+        detail.append(text(value, 400, cy - 28, "text_wlan_detail_value"))
+    detail.append('''\t\t\t<button style="skyward_wlan_primary">
+\t\t\t\t<conditions>
+\t\t\t\t\t<condition var1="tw_wlan_detail_joined" var2="0"/>
+\t\t\t\t\t<condition var1="tw_wlan_detail_out" var2="0"/>
+\t\t\t\t</conditions>
+\t\t\t\t<placement x="36" y="1620" w="492" h="120"/>
+\t\t\t\t<text>连接</text>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="set">tw_wlan_password=</action>
+\t\t\t\t\t<action function="set">tw_wlan_hidden_network=0</action>
+\t\t\t\t\t<action function="page">wlan_password</action>
+\t\t\t\t</actions>
+\t\t\t</button>
+\t\t\t<button style="skyward_wlan_secondary">
+\t\t\t\t<condition var1="tw_wlan_detail_joined" var2="1"/>
+\t\t\t\t<placement x="36" y="1620" w="492" h="120"/>
+\t\t\t\t<text>断开连接</text>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="wlandisconnect"/>
+\t\t\t\t\t<action function="page">wlan</action>
+\t\t\t\t</actions>
+\t\t\t</button>
+\t\t\t<button style="skyward_wlan_danger">
+\t\t\t\t<condition var1="tw_wlan_detail_saved" var2="1"/>
+\t\t\t\t<placement x="552" y="1620" w="492" h="120"/>
+\t\t\t\t<text>忘记网络</text>
+\t\t\t\t<actions>
+\t\t\t\t\t<action function="wlanforget"/>
+\t\t\t\t\t<action function="page">wlan</action>
+\t\t\t\t</actions>
+\t\t\t</button>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">wlan</action>
+\t\t\t</action>
+\t\t</page>''')
+    xml = put_page(xml, "wlan_network", "\n".join(detail))
+    return xml
+
+
+def make_download_pages(xml):
+    romdl = ['\t\t<page name="romdl">',
+             '\t\t\t<template name="page"/>',
+             '\t\t\t<text style="text_l">\n\t\t\t\t<placement x="78" y="240"/>\n\t\t\t\t<text>ROM 下载</text>\n\t\t\t</text>',
+             '\t\t\t<text style="text_value">\n\t\t\t\t<placement x="86" y="345"/>\n\t\t\t\t<text>通过 HTTPS 下载刷机包，完成后可直接安装</text>\n\t\t\t</text>',
+             image("skyward_list_card", 36, 410, 1008, 150),
+             hit(36, 410, 1008, 150, '\t\t\t\t<action function="page">nxdl_url</action>'),
+             text("下载地址", 86, 430, "text_wlan_label"),
+             text("%tw_rom_url%", 86, 482, "text_wlan_url",
+                  conditions=wcond("tw_rom_url", "")),
+             text("未设置（点击输入 HTTPS 链接）", 86, 482, "text_value",
+                  conditions=wcond("tw_rom_url", "", "!=")),
+             image("skyward_chevron", 964, 461),
+             image("skyward_list_card", 36, 600, 1008, 125),
+             hit(36, 600, 1008, 125, '''\t\t\t\t<action function="set">tw_back=romdl</action>
+\t\t\t\t<action function="set">tw_action=romdl</action>
+\t\t\t\t<action function="set">tw_action_param=%tw_rom_url%</action>
+\t\t\t\t<action function="set">tw_has_action2=0</action>
+\t\t\t\t<action function="set">tw_action_text1=ROM 下载</action>
+\t\t\t\t<action function="set">tw_action_text2=%tw_rom_url%</action>
+\t\t\t\t<action function="set">tw_complete_text1=下载完成</action>
+\t\t\t\t<action function="set">tw_has_cancel=1</action>
+\t\t\t\t<action function="set">tw_cancel_action=romdlstop</action>
+\t\t\t\t<action function="set">tw_cancel_param=</action>
+\t\t\t\t<action function="page">action_page</action>''',
+                 conditions=wcond("tw_rom_url", "")),
+             hit(36, 600, 1008, 125, '\t\t\t\t<action function="page">nxdl_url</action>',
+                 conditions=wcond("tw_rom_url", "", "!=")),
+             image("skyward_globe", 84, 620),
+             row_text("开始下载并安装", 230, 662),
+             image("skyward_chevron", 964, 638),
+             image("skyward_list_card", 36, 760, 1008, 300),
+             text("• 仅支持 HTTPS 直链，自动校验证书与主机名", 86, 790, "text_value"),
+             text("• 文件保存到内部存储 Download 目录", 86, 850, "text_value"),
+             text("• 下载完成后可直接进入安装流程", 86, 910, "text_value"),
+             text("• 需要先连接可用的 Wi-Fi 网络", 86, 970, "text_value"),
+             '''\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">extension_menu</action>
+\t\t\t</action>
+\t\t</page>''']
+    xml = put_page(xml, "romdl", "\n".join(romdl))
+
+    nxdl_url = '''\t\t<page name="nxdl_url">
+\t\t\t<template name="page"/>
+\t\t\t<text style="text_l">
+\t\t\t\t<placement x="78" y="240"/>
+\t\t\t\t<text>设置下载地址</text>
+\t\t\t</text>
+\t\t\t<text style="text_value">
+\t\t\t\t<placement x="86" y="345"/>
+\t\t\t\t<text>输入 ROM 刷机包的 HTTPS 直链</text>
+\t\t\t</text>
+''' + image("skyward_list_card", 36, 400, 1008, 280) + '''
+\t\t\t<text style="text_wlan_label">
+\t\t\t\t<placement x="86" y="430"/>
+\t\t\t\t<text>下载地址（HTTPS）</text>
+\t\t\t</text>
+\t\t\t<input>
+\t\t\t\t<placement x="72" y="480" w="936" h="120"/>
+\t\t\t\t<text>%tw_rom_url%</text>
+\t\t\t\t<data name="tw_rom_url"/>
+\t\t\t\t<action function="page">romdl</action>
+\t\t\t</input>
+\t\t\t<fill color="%accent_color%">
+\t\t\t\t<placement x="72" y="603" w="936" h="3"/>
+\t\t\t</fill>
+\t\t\t<text style="text_value">
+\t\t\t\t<placement x="86" y="612"/>
+\t\t\t\t<text>仅支持 HTTPS，例如 https://example.com/rom.zip</text>
+\t\t\t</text>
+\t\t\t<template name="keyboardtemplate"/>
+\t\t\t<action>
+\t\t\t\t<touch key="home"/>
+\t\t\t\t<action function="page">main</action>
+\t\t\t</action>
+\t\t\t<action>
+\t\t\t\t<touch key="back"/>
+\t\t\t\t<action function="page">romdl</action>
+\t\t\t</action>
+\t\t</page>'''
+    xml = put_page(xml, "nxdl_url", nxdl_url)
+    return xml
+
+
 def make_portrait_xml(source):
     xml = Path(source).read_text()
     xml = style_card_backgrounds(xml)
@@ -2515,6 +2990,8 @@ def make_portrait_xml(source):
         xml,
     )
     xml = xml.replace('<fill color="%text_color%">', '<fill color="%accent_color%">')
+    xml = make_skyward_wlan_pages(xml)
+    xml = make_download_pages(xml)
     audit_page_bounds(xml)
     return xml
 
@@ -3009,6 +3486,85 @@ def generate_spec_icons(tmp):
         icon.save(tmp / "images" / f"skyward_spec_{name}.png")
 
 
+def mix_color(a, b, t):
+    ra, rb = rgba(a), rgba(b)
+    return "#%02X%02X%02X" % tuple(round(ra[i] * (1 - t) + rb[i] * t) for i in range(3))
+
+
+def wlan_fan_image(level, lit, unlit, size=78, scale=4):
+    canvas = size * scale
+    image = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    cx = cy = canvas / 2.0
+    radius = 27.0 * scale
+    width = 0.17 * radius
+    dot = 0.13 * radius
+    apex = cy + (radius - dot) / 2.0
+    lit_color, unlit_color = rgba(lit), rgba(unlit)
+    for index, reach in enumerate((0.42, 0.71, 1.0)):
+        color = lit_color if index < level else unlit_color
+        arc = radius * reach
+        draw.arc((cx - arc, apex - arc, cx + arc, apex + arc), 225, 315,
+                 fill=color, width=max(1, round(width)))
+    draw.ellipse((cx - dot, apex - dot, cx + dot, apex + dot), fill=lit_color)
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def wlan_lock_image(color, size=(30, 36), scale=8):
+    width, height = size[0] * scale, size[1] * scale
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    ink = rgba(color)
+    h = (size[1] - 4) * scale
+    body_w, body_h = 0.84 * h, 0.6 * h
+    stroke = max(1, round(0.13 * h))
+    shackle = 0.25 * h
+    top = (height - h) / 2.0
+    body = top + h - body_h
+    cx = width / 2.0
+    cy = top + shackle + stroke / 2.0
+    draw.arc((cx - shackle, cy - shackle, cx + shackle, cy + shackle), 180, 360,
+             fill=ink, width=stroke)
+    draw.line((cx - shackle, cy, cx - shackle, body), fill=ink, width=stroke)
+    draw.line((cx + shackle, cy, cx + shackle, body), fill=ink, width=stroke)
+    draw.rounded_rectangle((cx - body_w / 2, body, cx + body_w / 2, body + body_h),
+                           radius=max(1, round(0.12 * h)), fill=ink)
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
+def wlan_round_image(background, mark, size=64, scale=4):
+    canvas = size * scale
+    image = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((0, 0, canvas - 1, canvas - 1), fill=rgba(background))
+    cx = cy = canvas / 2.0
+    k = scale * size / 64.0
+    w, h, stroke = 10 * k, 18 * k, max(1, round(4 * k))
+    x0, x1 = cx - w / 2 + stroke / 2, cx + w / 2 - stroke / 2
+    y0, y1 = cy - h / 2 + stroke / 2, cy + h / 2 - stroke / 2
+    draw.line((x0, y0, x1, cy), fill=rgba(mark), width=stroke)
+    draw.line((x1, cy, x0, y1), fill=rgba(mark), width=stroke)
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def wlan_tag_image(text, color, fill, font_path, scale=4):
+    font = ImageFont.truetype(str(font_path), 26 * scale)
+    probe = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    bbox = ImageDraw.Draw(probe).textbbox((0, 0), text, font=font)
+    text_w, text_h = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    pad, stroke, height = 12 * scale, 2 * scale, 36 * scale
+    width = int(text_w + pad * 2 + stroke * 2)
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=10 * scale, fill=rgba(fill))
+    draw.rounded_rectangle((stroke, stroke, width - 1 - stroke, height - 1 - stroke),
+                           radius=max(1, 10 * scale - stroke), outline=rgba(color), width=stroke)
+    draw.text(((width - text_w) / 2 - bbox[0], (height - text_h) / 2 - bbox[1]),
+              text, font=font, fill=rgba(color))
+    return image.resize((max(1, round(width / scale)), max(1, round(height / scale))),
+                        Image.Resampling.LANCZOS)
+
+
 def generate_assets(repo, theme, tmp, card_sizes):
     generate_theme_previews(tmp)
     generate_about_background(tmp)
@@ -3149,6 +3705,30 @@ def generate_assets(repo, theme, tmp, card_sizes):
         )
     for alias, name in ALIASES.items():
         shutil.copyfile(tmp / "images" / f"skyward_{name}.png", tmp / "images" / f"skyward_{alias}.png")
+
+    # Skyward WLAN UI assets
+    faint_on_accent = mix_color(ACCENT, "#FFFFFF", 0.35)
+    for level in range(4):
+        wlan_fan_image(level, TEXT, CHEVRON).save(
+            tmp / "images" / f"skyward_wlan_fan_{level}.png"
+        )
+        wlan_fan_image(level, "#FFFFFF", faint_on_accent).save(
+            tmp / "images" / f"skyward_wlan_fan_lit_{level}.png"
+        )
+    wlan_lock_image(VALUE).save(tmp / "images/skyward_wlan_lock.png")
+    wlan_lock_image("#FFFFFF").save(tmp / "images/skyward_wlan_lock_lit.png")
+    wlan_round_image(ROUND, ROUND_MARK).save(tmp / "images/skyward_wlan_round.png")
+    wlan_round_image("#FFFFFF38", "#FFFFFF").save(tmp / "images/skyward_wlan_round_lit.png")
+    tag_font = repo / "themes/skyward/fonts/MiSansVF.ttf"
+    for key, label in (("5g", "5G"), ("6g", "6G"), ("24_5", "2.4G/5G"),
+                       ("5_6", "5G/6G"), ("24_6", "2.4G/6G"), ("24_5_6", "2.4G/5G/6G")):
+        wlan_tag_image(label, VALUE, CARD, tag_font).save(
+            tmp / f"images/skyward_wlan_tag_{key}.png"
+        )
+    squircle((1008, 145), ACCENT, 48).save(tmp / "images/skyward_wlan_joined_card.png")
+    squircle((492, 120), ACCENT, 40).save(tmp / "images/skyward_wlan_primary_half.png")
+    squircle((492, 120), CARD, 40).save(tmp / "images/skyward_wlan_secondary_half.png")
+    squircle((492, 120), CARD, 40).save(tmp / "images/skyward_wlan_danger_half.png")
 
     for name in ("RobotoCondensed-Regular.ttf", "DroidSansMono.ttf"):
         shutil.copyfile(theme / "common/fonts" / name, tmp / "fonts" / name)

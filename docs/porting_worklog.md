@@ -1,6 +1,6 @@
 # NX819J 移植工作记录（工作文档）
 
-最后更新：2026-12-24（TWRP 卡刷包：静态 vendor_boot 更新器；已推送分支 `nx819j`）
+最后更新：2026-12-25（Skyward 风格 WLAN 页面 + ROM 下载页；已推送分支 `nx819j`）
 
 目标：把 NX809J（红魔 11 Pro+，sm8850/canoe，Android 16）的 TWRP 设备树移植到
 NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A/B 动态分区，
@@ -680,3 +680,61 @@ tail -f build.log
   `nx819j-vendorboot-update`（与 ramdisk 内一致）、`update-binary`、`updater-script`、
   `otacert`。ramdisk fragment 内已确认包含 `system/bin/nx819j-vendorboot-update`。
 - 待实机验证：在 TWRP「安装」页刷入卡刷包，确认备份、替换当前槽位与回读校验流程。
+
+---
+
+## 14. 2026-12-25 更新：Skyward 风格 WLAN 页面 + ROM 下载页
+
+### 14.1 需求取舍
+
+- 移植 `kirklin/skyward` 的 WLAN 页面 UI：WLAN 开关卡片、已连接网络高亮卡片、
+  「选择附近的网络 + 刷新」与列表（信号 fan、SSID、频段标签、锁图标、圆钮详情、
+  「已保存」副标题）、「添加网络」行、「已保存的网络」分组、输入密码页、
+  添加网络（名称/安全性）页、网络详情页。
+- AERA-Recovery 的浏览器与移动数据未移植：浏览器是 AERA LVGL 界面/插件宿主上的
+  WPE WebKit 插件（约 210 MB 展开运行时 + Turnip/Mesa GPU 驱动），无法在 classic
+  minuitwrp 中运行；移动数据守护进程 `aera-cellular-provider` 依赖一加的
+  `/dev/mdmfeature` 与 `oplusreserve1` 特性记录分区，NX819J 无此接口且 AERA 的
+  NX819J 设备树已将 `AERA_ENABLE_MOBILE_DATA := 0`，其 art 上游记录也仅到
+  「modem 启动成功、数据服务发现失败」。作为浏览器的实用替代，重做了基于现有
+  `nxdl`（HTTPS + CA 校验）的 ROM 下载页面。
+
+### 14.2 实现
+
+- `patches/gui_wlanlist.cpp`：重写 `GUIWlanList`，按 Skyward 样式绘制每行（信号 fan
+  0–3 级、SSID、频段标签 5G/6G/2.4G/5G/2.4G/6G、已保存/超出范围副标题、锁图标、
+  圆形详情按钮），支持任意行内动作（`<action role="select|details">`）与圆钮
+  独立命中；行高/偏移按主题缩放系数换算。
+- `patches/gui_wlan_actions.inc`：重写 Wi-Fi GUI 后端（`wlanrefresh`、`wlantoggle`、
+  `wlanscan`、`wlanconnect`、`wlandisconnect`、`wlanforget`、`wlaninfoselected`、
+  `wlanjoineddetails`、`wlanstart/stop` 等）：直接调用 `wpa_cli_recovery` 与
+  `ifconfig`/`pidof`/`dhcpcd`，通过 DataManager 变量驱动 UI；扫描按 SSID 合并取最强
+  信号、解析频段/加密并标记 `/persist/twrp/wpa_supplicant.conf` 已保存网络；
+  连接前校验密码长度，连接成功后原子写入 persist 配置；断开/忘记网络清理运行时
+  网络并清 IP；结果缓存 8 秒，返回页面不重复扫描；`wlaninfoselected` /
+  `wlanjoineddetails` 在调用线程执行避免与扫描线程竞态。
+- `build_twrp.sh`：新增 `skyward_wlan_ui()` 幂等更新 `wlanlist.cpp`、`objects.hpp`、
+  `action.cpp`（替换原 Wi-Fi 演示实现，保留 `SetWlanLogBox` 符号）。
+- `tools/make_skyward_theme.py`：生成 WLAN 专用图标（fan 普通/高亮、锁、圆钮、频段
+  标签、高亮卡片、半宽按钮）与样式，生成/替换 `wlan`、`wlan_password`、
+  `wlan_add_name`、`wlan_add_security`、`wlan_network` 页面，并重做 `romdl`、
+  `nxdl_url` 页面（HTTPS 地址卡片、开始下载并安装、说明卡片、状态行）。
+- `recovery/root/system/bin/romdl.sh`：URL 去掉 query/fragment、过滤控制字符、
+  非法文件名回退 `rom.zip`、增加「开始下载...」提示。
+
+### 14.3 构建与实机验证
+
+- 构建（2026-12-25 23:37）：`vendor_boot.img` 100,663,296 字节，sha256
+  `08ae87a2923f73d02149f19c554faf13abca3d185bc3534685ff1cc415ccd5f9`；
+  recovery fragment 74,394,682 字节，sha256
+  `b12abed8dc653e522222e226d60a362c0796e30bbbaa4f5d36393b75db41787d`；
+  卡刷包 `TWRP-3.7.1-17-NX819J-20261225-233754-recovery.zip` sha256
+  `6ce5e915cad8a16cad945ddce4cdd73ad049005bc1b94c2778f3869d934677d1`。
+- 实机：刷入 `vendor_boot_b`（回读 sha256 一致）并重启到 TWRP。WLAN 页面无 XML
+  加载错误，截图确认：WLAN 开关卡片、蓝色已连接卡片（CMCC-0599-5G，含信号 fan、
+  白色锁、圆钮与「已连接」）、附近网络列表（各行带信号图标/锁/频段标签/圆钮）、
+  右侧滚动条正常；密码页（`ZTE_BBF179_5G` / WPA3-Personal，键盘、掩码输入）与
+  网络详情页（日志出现 `Set page: 'wlan_network'`）均可打开。用户已在现场交互测试。
+- 待补测：新网络连接（输入正确密码）、断开/忘记、手动添加网络、下载页完整流程。
+- 注意：设备 `/sdcard/TWRP/theme/ui.zip` 若是旧版自定义主题副本会覆盖内置
+  `/twres/themes/skyward.zip`（theme center 选择主题时复制）；验证时已同步更新。

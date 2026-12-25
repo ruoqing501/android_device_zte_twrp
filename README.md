@@ -199,6 +199,8 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 | 30 | 电量显示 | `TW_USE_LEGACY_BATTERY_SERVICES` 直接读 `/sys/class/power_supply/battery` |
 | 31 | 版本号 | TWRP 主版本改为 `3.7.1_17`；移除写满 `/persist` 的 `twrp_persistlog` |
 | 32 | 崩溃诊断（临时） | 输出 `/tmp/twrp_crash.txt`（含寄存器与 BACKTRACE） |
+| 33 | Skyward WLAN 页面 | 开关卡片、已连接高亮卡片、附近网络列表（信号/频段/锁/详情）、添加网络、密码/详情页；重写 Wi-Fi GUI 后端与 `GUIWlanList` |
+| 34 | ROM 下载页 | Skyward 风格地址卡片、下载并安装入口、说明；`romdl.sh` 文件名清理 |
 
 ## 实现要点
 
@@ -211,6 +213,11 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 - **恢复分区不存在**：所有备份/刷写入口基于 `vendor_boot`，不再包含 `/recovery`。
 - **下载器启用完整 TLS 验证**，默认拒绝 HTTP（调试可用
   `NXDL_ALLOW_INSECURE_HTTP=1`）。
+- **WLAN 页面为 Skyward 风格**（`wlan` / `wlan_password` / `wlan_add_name` /
+  `wlan_add_security` / `wlan_network`），由 `patches/gui_wlanlist.cpp` 与
+  `patches/gui_wlan_actions.inc` 提供；AERA-Recovery 的 WPE WebKit 浏览器和移动数据
+  因依赖 LVGL 插件宿主及一加 `/dev/mdmfeature` 接口未移植，浏览器的实用替代为
+  ROM 下载页（`nxdl`）。
 - **Disable AVB2.0**（高级页，上游 TWRP 自带）：置位 vbmeta_a/vbmeta_b 镜像第 123
   字节 flags 的 verity 位，等效 `fastboot --disable-verity`。
 - p7zip 编译：`patches/p7zip_Android.bp` 加 `-Wno-non-virtual-dtor` 绕过 `-Werror`。

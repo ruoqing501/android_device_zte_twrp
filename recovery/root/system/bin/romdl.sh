@@ -26,11 +26,16 @@ fi
 mkdir -p "$DEST_DIR"
 
 FNAME="${URL%%\?*}"
+FNAME="${FNAME%%#*}"
 FNAME="${FNAME##*/}"
-[ -z "$FNAME" ] && FNAME="rom.zip"
+FNAME=$(printf '%s' "$FNAME" | tr -d '\000-\037')
+case "$FNAME" in
+	""|"."|"..") FNAME="rom.zip" ;;
+esac
 
 echo "下载地址:$URL"
 echo "保存位置:$DEST_DIR/$FNAME"
+echo "开始下载..."
 echo ""
 
 FINAL="$DEST_DIR/$FNAME"

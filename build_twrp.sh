@@ -2182,6 +2182,169 @@ int GUIAction::wlangetstatus(std::string arg __unused) {"""
 
 wifi_save_persist()
 
+# 12b Skyward WLAN UI: 替换 Wi-Fi 动作实现为状态变量驱动的后端,并启用 Skyward 风格列表控件
+def skyward_wlan_ui():
+    patch_dir = Path("device/nubia/NX819J/patches")
+    # 1) 列表控件
+    wlanlist_dst = Path("bootable/recovery/gui/wlanlist.cpp")
+    wlanlist_src = (patch_dir / "gui_wlanlist.cpp").read_text()
+    if wlanlist_dst.read_text() != wlanlist_src:
+        wlanlist_dst.write_text(wlanlist_src)
+        print("[done] skyward wlanlist")
+    else:
+        print("[skip] skyward wlanlist")
+
+    # 2) 动作声明
+    p = Path("bootable/recovery/gui/objects.hpp")
+    text = p.read_text()
+    old_decl = """\tint wlanstart(std::string arg);
+\tint wlanstop(std::string arg);
+\tint wlanscan(std::string arg);
+\tint wlanconnect(std::string arg);
+\tint wlangetstatus(std::string arg);
+\tint wlantest(std::string arg);"""
+    new_decl = old_decl + """
+\tint wlanrefresh(std::string arg);
+\tint wlantoggle(std::string arg);
+\tint wlaninfoselected(std::string arg);
+\tint wlanjoineddetails(std::string arg);
+\tint wlandisconnect(std::string arg);
+\tint wlanforget(std::string arg);"""
+    if "int wlanrefresh(std::string arg);" not in text:
+        assert old_decl in text, "skyward_wlan_ui: action decl anchor not found"
+        text = text.replace(old_decl, new_decl, 1)
+
+    # 3) GUIWlanList 类定义
+    if "size_t mDetailsPressed;" not in text:
+        cstart = text.index("class GUIWlanList : public GUIScrollList")
+        cend = text.index("\n};\n", cstart) + len("\n};\n")
+        new_class = """class GUIWlanList : public GUIScrollList
+{
+public:
+\tGUIWlanList(xml_node<>* node);
+\tvirtual ~GUIWlanList();
+
+public:
+\tvirtual int Update();
+\tvirtual int NotifyVarChange(const std::string& varName, const std::string& value);
+\tvirtual void SetPageFocus(int inFocus);
+\tvirtual int NotifyTouch(TOUCH_STATE state, int x, int y);
+\tvirtual size_t GetItemCount();
+\tvirtual void RenderItem(size_t itemindex, int yPos, bool selected);
+\tvirtual void NotifySelect(size_t item_selected);
+
+public:
+\tstruct WlanItem {
+\t\tstd::string ssid;
+\t\tstd::string signal;
+\t\tstd::string encryption;
+\t\tbool selected;
+\t\tint kind;
+\t\tint level;
+\t\tint signal_dbm;
+\t\tint freq_mhz;
+\t\tint band_flags;
+\t\tbool saved;
+\t\tbool locked;
+\t\tstd::string subtitle;
+\t\tWlanItem() : selected(false), kind(0), level(0), signal_dbm(-100),
+\t\t\tfreq_mhz(0), band_flags(0), saved(false), locked(false) {}
+\t};
+
+protected:
+\tvoid SelectItem(size_t index);
+\tvoid RunItemActions(const std::vector<GUIAction*>& actions);
+
+protected:
+\tstd::vector<WlanItem> mList;
+\tstd::string mVariable;
+\tstd::string currentValue;
+\tImageResource* mIconSelected;
+\tImageResource* mIconUnselected;
+\tbool updateList;
+\tsize_t mDetailsPressed;
+\tint mRowHeight;
+\tFontResource* mSubtitleFont;
+\tCOLOR mSubtitleColor;
+\tCOLOR mAccentColor;
+\tImageResource* mFan[4];
+\tImageResource* mLock;
+\tImageResource* mRound;
+\tImageResource* mTag[8];
+\tstd::vector<GUIAction*> mSelectActions;
+\tstd::vector<GUIAction*> mDetailsActions;
+};
+"""
+        text = text[:cstart] + new_class + text[cend:]
+    p.write_text(text)
+    print("[done] skyward wlan objects.hpp")
+
+    # 4) action.cpp: 注册表与实现
+    p = Path("bootable/recovery/gui/action.cpp")
+    text = p.read_text()
+    old_reg = """#ifndef TW_NO_NETWORK
+        ADD_ACTION(wlanstart);
+        ADD_ACTION(wlanstop);
+        ADD_ACTION(wlanscan);
+        ADD_ACTION(wlanconnect);
+        ADD_ACTION(wlangetstatus);
+        ADD_ACTION(wlantest);
+#endif"""
+    new_reg = """#ifndef TW_NO_NETWORK
+        ADD_ACTION(wlaninfoselected);
+        ADD_ACTION(wlanjoineddetails);
+#endif"""
+    if old_reg in text:
+        text = text.replace(old_reg, "", 1)
+    if new_reg in text:
+        text = text.replace(new_reg + "\n", "", 1)
+    caller_anchor = "\t\tADD_ACTION(wlancheck);\n"
+    caller_block = (caller_anchor +
+                    "#ifndef TW_NO_NETWORK\n"
+                    "\t\tADD_ACTION(wlaninfoselected);\n"
+                    "\t\tADD_ACTION(wlanjoineddetails);\n"
+                    "#endif\n")
+    if "ADD_ACTION(wlaninfoselected);" not in text:
+        assert caller_anchor in text, "skyward_wlan_ui: caller registration anchor not found"
+        text = text.replace(caller_anchor, caller_block, 1)
+    threaded_anchor = "\t\t// These actions will run in a separate thread\n\t\tADD_ACTION(flash);"
+    threaded_block = """\t\t// These actions will run in a separate thread
+#ifndef TW_NO_NETWORK
+\t\tADD_ACTION(wlanstart);
+\t\tADD_ACTION(wlanstop);
+\t\tADD_ACTION(wlanscan);
+\t\tADD_ACTION(wlanconnect);
+\t\tADD_ACTION(wlangetstatus);
+\t\tADD_ACTION(wlantest);
+\t\tADD_ACTION(wlanrefresh);
+\t\tADD_ACTION(wlantoggle);
+\t\tADD_ACTION(wlandisconnect);
+\t\tADD_ACTION(wlanforget);
+#endif
+\t\tADD_ACTION(flash);"""
+    if "ADD_ACTION(wlantoggle);" not in text:
+        assert threaded_anchor in text, "skyward_wlan_ui: threaded registration anchor not found"
+        text = text.replace(threaded_anchor, threaded_block, 1)
+    new_marker = "#ifndef TW_NO_NETWORK\n// ===== NX819J Skyward WLAN UI backend v1 ====="
+    old_marker = "#ifndef TW_NO_NETWORK\nstatic GUIBorderedLogBox* s_wlanLogBox = NULL;"
+    start = text.find(new_marker)
+    if start < 0:
+        start = text.find(old_marker)
+    assert start >= 0, "skyward_wlan_actions.inc: wifi block start not found"
+    end = text.find("\n#endif\n", start)
+    assert end >= 0, "skyward_wlan_actions.inc: wifi block end not found"
+    body = (patch_dir / "gui_wlan_actions.inc").read_text().rstrip("\n")
+    new_block = "#ifndef TW_NO_NETWORK\n" + body + "\n#endif\n"
+    if text[start:end + len("\n#endif\n")] != new_block:
+        text = text[:start] + new_block + text[end + len("\n#endif\n"):]
+        print("[done] skyward wlan actions")
+    else:
+        print("[skip] skyward wlan actions")
+    p.write_text(text)
+    print("[done] skyward wlan ui")
+
+skyward_wlan_ui()
+
 # 13 刷机脚本环境修正:updater 去 CRLF/补 shebang,注入 PATH,ENOEXEC 兜底
 def updater_env_fixup():
     p = Path("bootable/recovery/twrpinstall/twinstall.cpp")
