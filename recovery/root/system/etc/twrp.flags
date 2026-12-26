@@ -35,4 +35,5 @@
 
 # Removable storage
 /storage        auto    /data/media/0                  		                            flags=display="Internal Storage";backup=1;usermrf;fsflags="bind,utf8";removable
-/usb_otg        vfat    /dev/block/sdg1                            /dev/block/sdg           flags=display="USB-Storage";fsflags=utf8;storage;wipeingui;removable
+# USB OTG storage is discovered dynamically by PartitionManager::Refresh_USB_Storage()
+# from /sys/block (xHCI USB mass-storage disks), so no static entry is needed here.

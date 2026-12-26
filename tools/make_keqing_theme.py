@@ -2,9 +2,110 @@
 import re, sys, zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
+import make_skyward_theme as sky
 
 CYAN   = "#40C4E8"
 STROKE = (185, 168, 232, 255)
+HIDE_FASTSCROLL = '<fastscroll linecolor="#00000000" rectcolor="#00000000" w="1" linew="0" rectw="0" recth="0"/>'
+KEQING_WLAN_STYLES = '''\t\t<style name="text_wlan_title">
+\t\t\t<font resource="font_title" color="%text_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_body">
+\t\t\t<font resource="font_value" color="%text_color%"/>
+\t\t</style>
+
+\t\t<style name="text_value">
+\t\t\t<font resource="font_value" color="%value_color%"/>
+\t\t</style>
+
+\t\t<style name="text_section">
+\t\t\t<font resource="font_value" color="%subtitle_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_label">
+\t\t\t<font resource="font_label" color="%subtitle_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_accent">
+\t\t\t<font resource="font_label" color="%accent_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_on_accent">
+\t\t\t<font resource="font_label" color="#FFFFFF"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_on_accent_sub">
+\t\t\t<font resource="font_value" color="#FFFFFFCC"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_detail_value">
+\t\t\t<font resource="font_value" color="%text_color%"/>
+\t\t</style>
+
+\t\t<style name="text_wlan_url">
+\t\t\t<font resource="font_value" color="%accent_color%"/>
+\t\t</style>
+
+\t\t<style name="skyward_hit">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<fill color="#00000000"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_primary">
+\t\t\t<highlight color="%caps_highlight_color%"/>
+\t\t\t<image resource="skyward_wlan_primary_half"/>
+\t\t\t<font resource="font_label" color="#FFFFFF"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_secondary">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<image resource="skyward_wlan_secondary_half"/>
+\t\t\t<font resource="font_label" color="%accent_color%"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_danger">
+\t\t\t<highlight color="%highlight_color%"/>
+\t\t\t<image resource="skyward_wlan_danger_half"/>
+\t\t\t<font resource="font_label" color="#FF7A8A"/>
+\t\t</style>
+
+\t\t<style name="skyward_wlan_list">
+\t\t\t<highlight color="%fileselector_highlight_color%"/>
+\t\t\t<fastscroll linecolor="#00000000" rectcolor="#00000000" w="1" linew="0" rectw="0" recth="0"/>
+\t\t\t<separator color="#00000000" height="0"/>
+\t\t\t<background color="#00000000"/>
+\t\t\t<font resource="font_label" color="%text_color%" highlightcolor="%accent_color%"/>
+\t\t\t<wlanrow rowheight="125" subtitlefont="font_value" subtitlecolor="%value_color%" accentcolor="%accent_color%"/>
+\t\t</style>
+
+'''
+WLAN_IMAGE_RESOURCES = '''\t\t<image name="skyward_wlan_joined_card" filename="skyward_wlan_joined_card"/>
+\t\t<image name="skyward_wlan_primary_half" filename="skyward_wlan_primary_half"/>
+\t\t<image name="skyward_wlan_secondary_half" filename="skyward_wlan_secondary_half"/>
+\t\t<image name="skyward_wlan_danger_half" filename="skyward_wlan_danger_half"/>
+\t\t<image name="skyward_wlan_lock" filename="skyward_wlan_lock" retainaspect="1"/>
+\t\t<image name="skyward_wlan_lock_lit" filename="skyward_wlan_lock_lit" retainaspect="1"/>
+\t\t<image name="skyward_wlan_round" filename="skyward_wlan_round" retainaspect="1"/>
+\t\t<image name="skyward_wlan_round_lit" filename="skyward_wlan_round_lit" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_0" filename="skyward_wlan_fan_0" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_1" filename="skyward_wlan_fan_1" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_2" filename="skyward_wlan_fan_2" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_3" filename="skyward_wlan_fan_3" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_lit_0" filename="skyward_wlan_fan_lit_0" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_lit_1" filename="skyward_wlan_fan_lit_1" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_lit_2" filename="skyward_wlan_fan_lit_2" retainaspect="1"/>
+\t\t<image name="skyward_wlan_fan_lit_3" filename="skyward_wlan_fan_lit_3" retainaspect="1"/>
+\t\t<image name="skyward_wlan_tag_5g" filename="skyward_wlan_tag_5g" retainaspect="1"/>
+\t\t<image name="skyward_wlan_tag_6g" filename="skyward_wlan_tag_6g" retainaspect="1"/>
+\t\t<image name="skyward_wlan_tag_24_5" filename="skyward_wlan_tag_24_5" retainaspect="1"/>
+\t\t<image name="skyward_wlan_tag_5_6" filename="skyward_wlan_tag_5_6" retainaspect="1"/>
+\t\t<image name="skyward_wlan_tag_24_6" filename="skyward_wlan_tag_24_6" retainaspect="1"/>
+\t\t<image name="skyward_wlan_tag_24_5_6" filename="skyward_wlan_tag_24_5_6" retainaspect="1"/>
+\t\t<image name="skyward_chevron" filename="skyward_chevron" retainaspect="1"/>
+\t\t<image name="miuix_switch_true" filename="miuix_switch_true" retainaspect="1"/>
+\t\t<image name="miuix_switch_false" filename="miuix_switch_false" retainaspect="1"/>
+'''
 
 def hex2rgba(h):
     h = h.lstrip('#')
@@ -121,7 +222,8 @@ def make_ui_xml(src_ui: str, root: Path) -> str:
             ("highlight_color", "#22174180"), ("caps_highlight_color", "#32215C80"),
             ("highlight", CYAN), ("fileselector_linecolor", "#5C4A8F"),
             ("fileselector_highlight_color", "#3D2C6680"),
-            ("fastscroll_rectw", "8"),
+            ("fastscroll_w", "1"), ("fastscroll_linew", "0"),
+            ("fastscroll_rectw", "0"), ("fastscroll_recth", "0"),
             ("indent_right", "1000"),
             ("indent", "64"), ("content_width", "980"),
             ("btn3_col2_x", "398"),
@@ -136,6 +238,17 @@ def make_ui_xml(src_ui: str, root: Path) -> str:
     t = t.replace('\t\t<image name="logo" filename="logo" retainaspect="1"/>',
                   '\t\t<image name="logo" filename="logo" retainaspect="1"/>\n'
                   '\t\t<image name="background_img" filename="background"/>')
+    t = t.replace('\t\t<font name="font_s" filename="RobotoCondensed-Regular.ttf" size="36"/>',
+                  '\t\t<font name="font_s" filename="RobotoCondensed-Regular.ttf" size="36"/>\n'
+                  '\t\t<font name="font_title" filename="NotoSansCJKsc-Regular.ttf" size="54"/>\n'
+                  '\t\t<font name="font_value" filename="NotoSansCJKsc-Regular.ttf" size="34"/>\n'
+                  '\t\t<font name="font_label" filename="NotoSansCJKsc-Regular.ttf" size="40"/>', 1)
+    t = t.replace('\t</resources>', WLAN_IMAGE_RESOURCES + '\t</resources>', 1)
+    t = t.replace('\t\t<variable name="background_color"',
+                  '\t\t<variable name="card_color" value="#120C24"/>\n'
+                  '\t\t<variable name="subtitle_color" value="#B9A8E8"/>\n'
+                  '\t\t<variable name="value_color" value="#A99BD6"/>\n'
+                  '\t\t<variable name="background_color"', 1)
 
     tpl_anchor = '\t\t<template name="page">\n\t\t\t<background color="%background_color%"/>\n'
     assert tpl_anchor in t, "page 模板锚点未找到"
@@ -234,8 +347,22 @@ def main():
         if portrait[_e:_e+1] == '\n':
             _e += 1
         portrait = portrait[:_s] + portrait[_e:]
+    # Keqing palette WLAN pages (same Skyward-style structure as skyward theme)
+    assert '\t</styles>' in portrait
+    portrait = portrait.replace('\t</styles>', KEQING_WLAN_STYLES + '\t</styles>', 1)
+    portrait = sky.make_skyward_wlan_pages(portrait)
+    for _page in ("wlan", "wlan_password", "wlan_add_name", "wlan_add_security", "wlan_network"):
+        _start = portrait.index(f'\t\t<page name="{_page}">')
+        _end = portrait.index("\t\t</page>", _start) + len("\t\t</page>")
+        _seg = portrait[_start:_end]
+        _seg = _seg.replace('style="text_l"', 'style="text_wlan_title"')
+        _seg = _seg.replace('style="text_m"', 'style="text_wlan_body"')
+        portrait = portrait[:_start] + _seg + portrait[_end:]
+    portrait = re.sub(r'<fastscroll\b[^>]*/>', HIDE_FASTSCROLL, portrait)
+    ui = make_ui_xml(theme / "portrait_hdpi/ui.xml", root)
+    portrait, ui, card_sizes = sky.size_card_resources(portrait, ui)
     (tmp / "portrait.xml").write_text(portrait)
-    (tmp / "ui.xml").write_text(make_ui_xml(theme / "portrait_hdpi/ui.xml", root))
+    (tmp / "ui.xml").write_text(ui)
 
     img_dir = theme / "portrait_hdpi/images"
     for f in img_dir.glob("*.png"):
@@ -328,6 +455,64 @@ def main():
             _im = Image.new("RGBA", _im.size, (0, 0, 0, 0))
             _im.paste(_g, ((50 if _n == "sort_asc" else 219), _bb[1]), _g)
             _im.save(_p)
+
+    # Keqing WLAN assets (dark purple cards / cyan accent / lavender stroke)
+    sky.configure_palette(True)
+    sky.CARD = "#120C24"
+    sky.TEXT = "#FFFFFF"
+    sky.SUBTITLE = "#B9A8E8"
+    sky.VALUE = "#A99BD6"
+    sky.ACCENT = CYAN
+    sky.CHEVRON = "#8C7BB8"
+    sky.ROUND = "#221741"
+    sky.ROUND_MARK = "#B9A8E8"
+    sky.DANGER = "#FF5C7A"
+    sky.OUTLINE = "#5C4A8F"
+    sky.TRACK = "#221741"
+
+    def _wlan_card(w, h, fill, radius=40, border=None):
+        if not border:
+            return sky.squircle((w, h), fill, min(radius, w // 2, h // 2))
+        outer = sky.squircle((w, h), border, min(radius, w // 2, h // 2))
+        inner = sky.squircle((w - 4, h - 4), fill, max(1, min(radius - 2, (w - 4) // 2, (h - 4) // 2)))
+        outer.paste(inner, (2, 2), inner)
+        return outer
+
+    for _w, _h in card_sizes:
+        _wlan_card(_w, _h, sky.CARD, 40, "#5C4A8F").save(
+            tmp / "images" / f"skyward_card_{_w}x{_h}.png")
+    _wlan_card(1008, 145, CYAN, 40).save(tmp / "images/skyward_wlan_joined_card.png")
+    _wlan_card(492, 120, CYAN, 36).save(tmp / "images/skyward_wlan_primary_half.png")
+    _wlan_card(492, 120, sky.CARD, 36, "#5C4A8F").save(tmp / "images/skyward_wlan_secondary_half.png")
+    _wlan_card(492, 120, "#3A1626", 36, "#FF7A8A").save(tmp / "images/skyward_wlan_danger_half.png")
+    _faint = sky.mix_color(CYAN, "#FFFFFF", 0.35)
+    for _level in range(4):
+        sky.wlan_fan_image(_level, "#FFFFFF", "#6F5FA0").save(
+            tmp / "images" / f"skyward_wlan_fan_{_level}.png")
+        sky.wlan_fan_image(_level, "#FFFFFF", _faint).save(
+            tmp / "images" / f"skyward_wlan_fan_lit_{_level}.png")
+    sky.wlan_lock_image("#B9A8E8").save(tmp / "images/skyward_wlan_lock.png")
+    sky.wlan_lock_image("#FFFFFF").save(tmp / "images/skyward_wlan_lock_lit.png")
+    sky.wlan_round_image("#221741", "#B9A8E8").save(tmp / "images/skyward_wlan_round.png")
+    sky.wlan_round_image("#FFFFFF38", "#FFFFFF").save(tmp / "images/skyward_wlan_round_lit.png")
+    _tag_font = repo / "themes/skyward/fonts/MiSansVF.ttf"
+    for _key, _label in (("5g", "5G"), ("6g", "6G"), ("24_5", "2.4G/5G"),
+                         ("5_6", "5G/6G"), ("24_6", "2.4G/6G"), ("24_5_6", "2.4G/5G/6G")):
+        sky.wlan_tag_image(_label, "#B9A8E8", "#1B1236", _tag_font).save(
+            tmp / "images" / f"skyward_wlan_tag_{_key}.png")
+    _chev = Image.new("RGBA", (30, 48), (0, 0, 0, 0))
+    ImageDraw.Draw(_chev).line((6, 6, 22, 24, 6, 42), fill=hex2rgba("#8C7BB8"), width=3, joint="curve")
+    _chev.save(tmp / "images/skyward_chevron.png")
+    for _selected in (True, False):
+        _toggle = Image.new("RGBA", (147, 84), (0, 0, 0, 0))
+        _td = ImageDraw.Draw(_toggle)
+        _td.rounded_rectangle((1, 1, 145, 82), radius=41,
+                              fill=hex2rgba(CYAN if _selected else "#221741"),
+                              outline=hex2rgba("#5C4A8F"), width=2)
+        _tx = 75 if _selected else 12
+        _td.ellipse((_tx, 12, _tx + 60, 72),
+                    fill=hex2rgba("#FFFFFF" if _selected else "#B9A8E8"))
+        _toggle.save(tmp / "images" / f"miuix_switch_{'true' if _selected else 'false'}.png")
 
     for f in ["RobotoCondensed-Regular.ttf", "DroidSansMono.ttf"]:
         (tmp / "fonts" / f).write_bytes((theme / "common/fonts" / f).read_bytes())

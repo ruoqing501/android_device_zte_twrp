@@ -900,6 +900,7 @@ int GUIAction::wlantoggle(std::string arg __unused) {
 
 int GUIAction::wlanscan(std::string arg __unused) {
 	WlanStatus s = wlan_read_status();
+	wlan_apply_status(s, "");
 	if (s.enabled) {
 		wlan_scan_and_fill(s.joined ? s.ssid : "");
 	} else {
@@ -907,12 +908,14 @@ int GUIAction::wlanscan(std::string arg __unused) {
 		DataManager::SetValue("tw_wlan_nearby_count", "0");
 		DataManager::SetValue("tw_wlan_list_update", std::to_string(++g_wlan_list_seq));
 	}
-	wlan_apply_status(s, "");
 	return 0;
 }
 
 int GUIAction::wlanrefresh(std::string arg __unused) {
 	WlanStatus s = wlan_read_status();
+	// Publish tw_wlan_enabled before scanning so the WLAN list widget's
+	// condition is already true when tw_wlan_list_update arrives.
+	wlan_apply_status(s, "");
 	if (s.enabled) {
 		long long now = wlan_now_ms();
 		if (GetWlanList().empty() || now - g_wlan_last_scan_ms > 8000)
@@ -923,7 +926,6 @@ int GUIAction::wlanrefresh(std::string arg __unused) {
 		DataManager::SetValue("tw_wlan_list_update", std::to_string(++g_wlan_list_seq));
 		g_wlan_last_scan_ms = 0;
 	}
-	wlan_apply_status(s, "");
 	return 0;
 }
 

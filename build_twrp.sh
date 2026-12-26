@@ -2215,7 +2215,7 @@ def skyward_wlan_ui():
         text = text.replace(old_decl, new_decl, 1)
 
     # 3) GUIWlanList 类定义
-    if "size_t mDetailsPressed;" not in text:
+    if "bool mConditionActive;" not in text:
         cstart = text.index("class GUIWlanList : public GUIScrollList")
         cend = text.index("\n};\n", cstart) + len("\n};\n")
         new_class = """class GUIWlanList : public GUIScrollList
@@ -2262,6 +2262,7 @@ protected:
 \tImageResource* mIconSelected;
 \tImageResource* mIconUnselected;
 \tbool updateList;
+\tbool mConditionActive;
 \tsize_t mDetailsPressed;
 \tint mRowHeight;
 \tFontResource* mSubtitleFont;
@@ -2344,6 +2345,147 @@ protected:
     print("[done] skyward wlan ui")
 
 skyward_wlan_ui()
+
+# 12c USB OTG storage: stock fstab.qcom xHCI wildcard entry matched with fnmatch
+# so uevents (hotplug) and Coldboot (inserted at boot) only match the USB bus.
+def usb_otg_storage():
+    pm = Path("bootable/recovery/partitionmanager.cpp")
+    text = pm.read_text()
+    changed = False
+    if "#include <fnmatch.h>" not in text:
+        anchor = "#include <sys/socket.h>\n"
+        assert anchor in text, "usb_otg_storage: socket include anchor not found"
+        text = text.replace(anchor, anchor + "#include <fnmatch.h>\n", 1)
+        changed = True
+
+    new_match = ("\t\tif (!(*iter)->Sysfs_Entry.empty()) {\n"
+                 "\t\t\tif (fnmatch((*iter)->Sysfs_Entry.c_str(), uevent_data.sysfs_path.c_str(), 0) == 0) {")
+    if new_match not in text:
+        old_match = ("\tfor (iter = Partitions.begin(); iter != Partitions.end(); iter++) {\n"
+                     "\t\tif (!(*iter)->Sysfs_Entry.empty()) {\n"
+                     "\t\t\tstring device;\n"
+                     "\t\t\tsize_t wildcard = (*iter)->Sysfs_Entry.find(\"*\");\n"
+                     "\t\t\tif (wildcard != string::npos) {\n"
+                     "\t\t\t\tdevice = (*iter)->Sysfs_Entry.substr(0, wildcard);\n"
+                     "\t\t\t} else {\n"
+                     "\t\t\t\tdevice = (*iter)->Sysfs_Entry;\n"
+                     "\t\t\t}\n"
+                     "\t\t\tif (device == uevent_data.sysfs_path.substr(0, device.size())) {")
+        assert old_match in text, "usb_otg_storage: uevent match anchor not found"
+        text = text.replace(old_match,
+            "\tfor (iter = Partitions.begin(); iter != Partitions.end(); iter++) {\n"
+            "\t\tif (!(*iter)->Sysfs_Entry.empty()) {\n"
+            "\t\t\tif (fnmatch((*iter)->Sysfs_Entry.c_str(), uevent_data.sysfs_path.c_str(), 0) == 0) {", 1)
+        changed = True
+    old_log = 'LOGINFO("Found a match \'%s\' \'%s\'\\n", uevent_data.block_device.c_str(), device.c_str());'
+    new_log = 'LOGINFO("Found a match \'%s\' \'%s\'\\n", uevent_data.block_device.c_str(), (*iter)->Sysfs_Entry.c_str());'
+    if old_log in text:
+        text = text.replace(old_log, new_log, 1)
+        changed = True
+
+    new_cold = ("\t\tstring Match_Path = Real_Path;\n"
+                "\t\tif (Match_Path.compare(0, 4, \"/sys\") == 0)\n"
+                "\t\t\tMatch_Path = Match_Path.substr(4);\n"
+                "\t\tfor (iter = sysfs_entries->begin(); iter != sysfs_entries->end(); iter++) {\n"
+                "\t\t\tif (fnmatch(iter->c_str(), Match_Path.c_str(), 0) == 0) {")
+    if new_cold not in text:
+        old_cold = ("\t\tfor (iter = sysfs_entries->begin(); iter != sysfs_entries->end(); iter++) {\n"
+                    "\t\t\tif (Real_Path.find((*iter)) != string::npos) {")
+        assert old_cold in text, "usb_otg_storage: coldboot scan anchor not found"
+        text = text.replace(old_cold, new_cold, 1)
+        changed = True
+    old_push = ("\t\tif (!(*iter)->Sysfs_Entry.empty()) {\n"
+                "\t\t\tsize_t wildcard_pos = (*iter)->Sysfs_Entry.find(\"*\");\n"
+                "\t\t\tif (wildcard_pos == string::npos)\n"
+                "\t\t\t\twildcard_pos = (*iter)->Sysfs_Entry.size();\n"
+                "\t\t\tsysfs_entries.push_back((*iter)->Sysfs_Entry.substr(0, wildcard_pos));\n"
+                "\t\t}")
+    new_push = ("\t\tif (!(*iter)->Sysfs_Entry.empty())\n"
+                "\t\t\tsysfs_entries.push_back((*iter)->Sysfs_Entry);")
+    if old_push in text:
+        text = text.replace(old_push, new_push, 1)
+        changed = True
+    if changed:
+        pm.write_text(text)
+        print("[done] usb otg uevent matching")
+    else:
+        print("[skip] usb otg uevent matching")
+
+    pp = Path("bootable/recovery/partition.cpp")
+    pt = pp.read_text()
+    old_label = ("\t\tstring display = Get_Volume_Label(item);\n"
+                 "\t\tif (display.empty())\n"
+                 "\t\t\tdisplay = Storage_Name;")
+    new_label = ("\t\tstring display = Get_Volume_Label(item);\n"
+                 "\t\tif (display.empty()) {\n"
+                 "\t\t\tdisplay = Display_Name;\n"
+                 "\t\t\tif (display.empty() || display == \"usb-otg\" || display == \"usb_otg\")\n"
+                 "\t\t\t\tdisplay = \"USB OTG\";\n"
+                 "\t\t}")
+    if new_label not in pt:
+        assert old_label in pt, "usb_otg_storage: wildcard label anchor not found"
+        pp.write_text(pt.replace(old_label, new_label, 1))
+        print("[done] usb otg wildcard label")
+    else:
+        print("[skip] usb otg wildcard label")
+
+usb_otg_storage()
+
+def usb_otg_scanner():
+    inc = (Path("device/nubia/NX819J/patches/usb_otg_scanner.inc").read_text().rstrip("\n") + "\n")
+    pm = Path("bootable/recovery/partitionmanager.cpp")
+    text = pm.read_text()
+    changed = False
+    for inc_line, anchor in (("#include <algorithm>\n", "#include <map>\n"),
+                             ("#include <limits.h>\n", "#include <unistd.h>\n")):
+        if inc_line.strip() not in text:
+            assert anchor in text, f"usb_otg_scanner: include anchor not found: {anchor.strip()}"
+            text = text.replace(anchor, anchor + inc_line, 1)
+            changed = True
+    marker = "// ===== NX819J USB OTG storage scanner v1 ====="
+    end_marker = "// ===== end NX819J USB OTG storage scanner =====\n"
+    if marker in text:
+        start = text.index(marker)
+        end = text.index(end_marker, start) + len(end_marker)
+        if text[start:end] != inc:
+            text = text[:start] + inc + text[end:]
+            changed = True
+    else:
+        anchor = ("void TWPartitionManager::Get_Partition_List(string ListType, "
+                  "std::vector<PartitionList> *Partition_List) {\n")
+        assert anchor in text, "usb_otg_scanner: Get_Partition_List anchor not found"
+        text = text.replace(anchor, inc + "\n" + anchor, 1)
+        changed = True
+    old_body = ("void TWPartitionManager::Get_Partition_List(string ListType, "
+                "std::vector<PartitionList> *Partition_List) {\n"
+                "\tstd::vector<TWPartition*>::iterator iter;\n")
+    new_body = ("void TWPartitionManager::Get_Partition_List(string ListType, "
+                "std::vector<PartitionList> *Partition_List) {\n"
+                "\tstd::vector<TWPartition*>::iterator iter;\n"
+                "\tif (ListType == \"storage\" || ListType == \"mount\")\n"
+                "\t\tRefresh_USB_Storage();\n")
+    if new_body not in text:
+        assert old_body in text, "usb_otg_scanner: list body anchor not found"
+        text = text.replace(old_body, new_body, 1)
+        changed = True
+    if changed:
+        pm.write_text(text)
+        print("[done] usb otg storage scanner")
+    else:
+        print("[skip] usb otg storage scanner")
+
+    hdr = Path("bootable/recovery/partitions.hpp")
+    ht = hdr.read_text()
+    decl_anchor = "\tvoid Get_Partition_List(string ListType, std::vector<PartitionList> *Partition_List);\n"
+    decl_line = "\tvoid Refresh_USB_Storage();                                                // Discovers USB OTG mass-storage devices\n"
+    if "void Refresh_USB_Storage();" not in ht:
+        assert decl_anchor in ht, "usb_otg_scanner: header decl anchor not found"
+        hdr.write_text(ht.replace(decl_anchor, decl_anchor + decl_line, 1))
+        print("[done] usb otg storage scanner decl")
+    else:
+        print("[skip] usb otg storage scanner decl")
+
+usb_otg_scanner()
 
 # 13 刷机脚本环境修正:updater 去 CRLF/补 shebang,注入 PATH,ENOEXEC 兜底
 def updater_env_fixup():

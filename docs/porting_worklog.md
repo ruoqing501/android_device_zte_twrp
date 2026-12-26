@@ -1,6 +1,6 @@
 # NX819J 移植工作记录（工作文档）
 
-最后更新：2026-12-25（Skyward 风格 WLAN 页面 + ROM 下载页；已推送分支 `nx819j`）
+最后更新：2026-12-26（WLAN 列表自动加载、刻晴 WLAN 页面、隐藏滚动条、USB OTG 存储；已推送分支 `nx819j`）
 
 目标：把 NX809J（红魔 11 Pro+，sm8850/canoe，Android 16）的 TWRP 设备树移植到
 NX819J（红魔 12 Pro+，SM8975/`ro.board.platform=art`，Android 17/API 37，A/B 动态分区，
@@ -738,3 +738,90 @@ tail -f build.log
 - 待补测：新网络连接（输入正确密码）、断开/忘记、手动添加网络、下载页完整流程。
 - 注意：设备 `/sdcard/TWRP/theme/ui.zip` 若是旧版自定义主题副本会覆盖内置
   `/twres/themes/skyward.zip`（theme center 选择主题时复制）；验证时已同步更新。
+
+
+---
+
+## 15. 2026-12-26 更新：WLAN 自动加载、刻晴 WLAN 页面、无滚动条、USB OTG 存储
+
+### 15.1 用户反馈与修复
+
+- **刻晴主题 WiFi 框看不见字**：刻晴主题此前只改配色，仍使用原版 TWRP `wlan` 页面
+  （`borderedlogbox` 日志框）与老式 `select_wlan` 列表；重写后的 Wi-Fi 后端不再向
+  `GUIBorderedLogBox` 写日志，导致框内空白。现由 `tools/make_keqing_theme.py` 复用
+  `make_skyward_theme.py` 的页面生成器，把 Skyward 的 `wlan` / `wlan_password` /
+  `wlan_add_name` / `wlan_add_security` / `wlan_network` 页面整套接入刻晴主题，并生成
+  刻晴深紫/青色配色的卡片、WLAN 信号/锁/圆钮/频段标签/开关/按钮资源：
+  - 新增 `skyward_card_1008x{125,280,375,820,960}` 卡片（`#120C24` + `#5C4A8F` 描边）、
+    青色已连接卡片、主/次/危险半宽按钮、fan/lock/round/tag 图标、chevron、开关。
+  - `wlan` 页面标题、正文、详情标签分别使用 `NotoSansCJKsc-Regular.ttf` 的
+    `font_title/font_value/font_label`；新样式 `text_wlan_title/body/label/accent/
+    on_accent/on_accent_sub/detail_value/list` 均在 `portrait.xml` 中定义，旧页面
+    `wlan`/`wlan_password` 被替换，`gui_wlanlist.cpp` 复用同一套资源。
+- **Skyward 主题 WLAN 列表需点刷新才出现**：`wlanrefresh` 原先先扫描并写入
+  `tw_wlan_list_update`，之后才 `wlan_apply_status()` 设置 `tw_wlan_enabled=1`；此时
+  `GUIWlanList` 条件仍为假，`NotifyVarChange` 提前返回丢弃了列表更新。修复：
+  - `patches/gui_wlan_actions.inc` 中 `wlanrefresh`/`wlanscan` 先 `wlan_apply_status`
+    发布状态，再按需要扫描填充列表。
+  - `patches/gui_wlanlist.cpp` 为 `GUIWlanList` 增加 `mConditionActive`：条件从假变真
+    时立即加载 `GetWlanList()`，收到 `tw_wlan_list_update` 时刷新；`Update()` 也在
+    条件激活时兜底重载一次。`build_twrp.sh` 同步更新 `objects.hpp` 类定义。
+- **不要滚动条**：`tools/make_skyward_theme.py` 与 `tools/make_keqing_theme.py` 在生成
+  完主题后，把 `portrait.xml` 中全部 `<fastscroll .../>` 统一替换为
+  `<fastscroll linecolor="#00000000" rectcolor="#00000000" w="1" linew="0" rectw="0"
+  recth="0"/>`（视觉无滚动条、`w=1` 基本不占快滑触摸区，列表仍可手势滚动）；刻晴
+  `ui.xml` 的 `fastscroll_*` 变量同步改为 `1/0/0/0`。Skyward / Skyward Dark / 刻晴
+  三个主题均生效。
+- **备份功能不显示外置 U 盘**：原 `twrp.flags` 写死
+  `/usb_otg vfat /dev/block/sdg1 /dev/block/sdg`，挂载点不是 TWRP 翻译的 `/usb-otg`，
+  且没有热插拔发现逻辑。修复：
+  - `recovery/root/system/etc/twrp.flags` 删除静态 USB 条目。
+  - 新增 `patches/usb_otg_scanner.inc`，通过 `build_twrp.sh` 的 `usb_otg_scanner()`
+    注入 `partitions.hpp` 与 `partitionmanager.cpp`：
+    - 声明/实现 `TWPartitionManager::Refresh_USB_Storage()`，在
+      `Get_Partition_List("storage"|"mount")` 开头调用；
+    - 读取 `/sys/block/sd*` 的 `realpath`，仅接受路径含 `xhci-hcd` 或 `/usb` 的 USB
+      磁盘（排除 UFS `ufshc` 与 MMC），枚举 `/sys/block/<disk>/<disk>*` 分区并验证
+      `/dev/block/<part>` 为块设备（无分区表时回退整盘 `/dev/block/<disk>`）；
+    - 为每个新设备创建 `TWPartition`，挂载点 `/usb-otg`（多分区/多盘依次
+      `/usb-otg-N`），行 `auto nosuid,nodev,utf8 defaults`（`auto` 检测
+      vfat/exfat/ntfs，含 utf8 挂载选项），设置 `Removable/Is_Storage`、
+      `Display_Name/Storage_Name = "USB OTG"`/`"USB OTG N"`，`Update_Size(false)` 读取
+      容量后调用 `Add_Partition()`；已存在的按 `Original_Path`/`Primary`/`Actual`
+      去重；扫描不到的设备卸载并从 `Partitions` 移除。
+  - `partitionmanager.cpp` 的 uevent/Coldboot 通配符匹配改用 `fnmatch`
+    （`Handle_Uevent` 直接匹配 `Sysfs_Entry`；`Coldboot_Scan` 对 realpath 去掉 `/sys`
+    前缀后匹配完整模式），避免 `/devices/platform/soc/*.ssusb/...` 前缀把 UFS 磁盘
+    误当成 USB 设备。当前 `twrp.flags` 不再使用 sysfs 项，扫描器独立兜底 hotplug；
+    主机模式由内核 UCSI/PMIC-GLINK 自动切换（recovery 首阶段已加载
+    `ucsi_qti_glink`/`qti_pmic_glink`/`qti_battery_charger` 等，init 启动 ADSP 固件），
+    `init.recovery.qcom.rc` 保留默认 `mode peripheral` 以尽早提供 adb。
+
+### 15.2 构建与验证
+
+- 宿主机外置盘重枚举（`/dev/sdb` → `/dev/sdc`），原 `/media/ruoqing/AndroidKernel`
+  挂载点因 I/O 错误不可访问；本次在 `/media/ruoqing/AndroidKernel1/TWRP/twrp_build`
+  完成构建。为绕过旧路径的 `.ninja_deps` 记录，将 20 条旧绝对路径分别映射到
+  `/media/ruoqing/AndroidKernel1/TWRP/twrp_build/` 与
+  `/home/ruoqing/twrp_build1/`（后者为指向新树的软链），并将其余 `fnmatch`/WLAN 补丁
+  正常应用。
+- 构建（2026-12-26 23:26）：
+  - `vendor_boot.img`：100,663,296 字节，sha256
+    `9097c6424337909d5c04637d8fa17eedd23e2127760a27fd5c4ea91c5fd45898`
+  - recovery fragment：74,482,901 字节，lz4 legacy，sha256
+    `789345f8d53be06f92358e726229ca2cc41d7f39059ec2aa33f50519490c2053`
+  - 卡刷包：`TWRP-3.7.1-17-NX819J-20261226-232608-recovery.zip`（74,780,878 字节，
+    sha256 `3eec14e26233c18f02ad3f0665cfe8af77521dc58649cc15e0fbec99f2cf99a0`，
+    SignApk testkey 整包签名）
+  - recovery root 内 `twrp.flags`、三个主题 zip 与设备树源文件逐字节一致
+    （keqing `5052edce...`、skyward `ee678376...`、skyward_dark `070b87ff...`）；
+    `recovery` ELF 含 `USB OTG storage added/removed` 与新的 `tw_wlan_*` 依赖；
+    `partitionmanager.cpp`、`action.cpp`、`wlanlist.cpp` 编译通过（仅原有未用变量警告）。
+  - 主题生成脚本自检：`ui.xml`/`portrait.xml` XML 解析通过；keqing 新 WLAN 页面的
+    样式与图片资源无缺失，`skyward_card_*` 资源均已生成；所有主题 fastscroll 均为
+    透明零宽。
+- 待实机验证（当前 adb 未连接设备）：Skyward WLAN 打开即显示附近网络列表；刻晴主题
+  WLAN 页面文字/按钮；滚动条消失；插入 OTG U 盘后「备份 → 选择存储」/挂载页显示
+  `USB OTG (容量)` 并可完成一次备份（若内核 UCSI 在 recovery 下未切 host 模式，需在
+  设备上读取 `/sys/bus/platform/devices/a600000.ssusb/mode`、`/sys/class/typec/port0`
+  与 dmesg 进一步处理）。

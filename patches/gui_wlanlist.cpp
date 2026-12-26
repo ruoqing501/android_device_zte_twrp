@@ -61,6 +61,7 @@ GUIWlanList::GUIWlanList(xml_node<>* node) : GUIScrollList(node)
 	mIconSelected = mIconUnselected = NULL;
 	mUpdate = 0;
 	updateList = false;
+	mConditionActive = isConditionTrue();
 	mDetailsPressed = NO_ITEM;
 	mRowHeight = 125;
 	mSubtitleFont = NULL;
@@ -219,8 +220,22 @@ int GUIWlanList::NotifyTouch(TOUCH_STATE state, int x, int y)
 
 int GUIWlanList::Update(void)
 {
-	if (!isConditionTrue())
+	if (!isConditionTrue()) {
+		mConditionActive = false;
 		return 0;
+	}
+
+	if (!mConditionActive) {
+		// Condition turned true without a NotifyVarChange we acted on
+		// (e.g. results were filled while tw_wlan_enabled was still 0).
+		mConditionActive = true;
+		mList = GetWlanList();
+		updateList = false;
+		firstDisplayedItem = 0;
+		y_offset = 0;
+		scrollingSpeed = 0;
+		mUpdate = 1;
+	}
 
 	if (updateList) {
 		mList = GetWlanList();
@@ -243,10 +258,14 @@ int GUIWlanList::NotifyVarChange(const std::string& varName, const std::string& 
 {
 	GUIScrollList::NotifyVarChange(varName, value);
 
-	if (!isConditionTrue())
+	if (!isConditionTrue()) {
+		mConditionActive = false;
 		return 0;
+	}
 
-	if (varName == "tw_wlan_list_update") {
+	bool became_active = !mConditionActive;
+	mConditionActive = true;
+	if (varName == "tw_wlan_list_update" || became_active) {
 		mList = GetWlanList();
 		updateList = false;
 		firstDisplayedItem = 0;

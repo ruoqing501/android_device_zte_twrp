@@ -199,8 +199,10 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 | 30 | 电量显示 | `TW_USE_LEGACY_BATTERY_SERVICES` 直接读 `/sys/class/power_supply/battery` |
 | 31 | 版本号 | TWRP 主版本改为 `3.7.1_17`；移除写满 `/persist` 的 `twrp_persistlog` |
 | 32 | 崩溃诊断（临时） | 输出 `/tmp/twrp_crash.txt`（含寄存器与 BACKTRACE） |
-| 33 | Skyward WLAN 页面 | 开关卡片、已连接高亮卡片、附近网络列表（信号/频段/锁/详情）、添加网络、密码/详情页；重写 Wi-Fi GUI 后端与 `GUIWlanList` |
+| 33 | Skyward WLAN 页面 | 开关卡片、已连接高亮卡片、附近网络列表（信号/频段/锁/详情）、添加网络、密码/详情页；重写 Wi-Fi GUI 后端与 `GUIWlanList`；刻晴主题使用同套页面（深紫/青色主题）；WLAN 刷新先发布启用状态、控件可见时自动加载扫描结果 |
 | 34 | ROM 下载页 | Skyward 风格地址卡片、下载并安装入口、说明；`romdl.sh` 文件名清理 |
+| 35 | USB OTG 外置存储 | `PartitionManager::Refresh_USB_Storage()` 扫描 `/sys/block` 中 xHCI USB 磁盘及其分区，动态注册为 `USB OTG` 存储（支持启动前/后插入与拔出），备份选择存储可识别 U 盘 |
+| 36 | 隐藏列表滚动条 | 所有 Skyward/刻晴主题列表与日志框将 fastscroll 设为透明、`w=1`（保留触摸滚动） |
 
 ## 实现要点
 
@@ -211,6 +213,14 @@ fastboot flash vendor_boot_b vendor_boot.img   # 若当前在 b 槽
 - **fstab 不使用不存在的 vbmeta_vendor**：NX819J 没有 vbmeta_vendor 分区，统一用
   `avb=vbmeta`。
 - **恢复分区不存在**：所有备份/刷写入口基于 `vendor_boot`，不再包含 `/recovery`。
+- **USB OTG 存储**：`twrp.flags` 不再写死 `/dev/block/sdg1`；由
+  `partitions.hpp` / `partitionmanager.cpp` 中的 `Refresh_USB_Storage()` 在打开存储/挂载
+  列表时扫描 `/sys/block` 里位于 `xhci-hcd` 路径下的 USB 磁盘，按分区动态创建
+  `/usb-otg`（多分区为 `/usb-otg-N`）存储项并挂载（`auto` 检测 vfat/exfat，`utf8`）。
+  主机模式由内核 UCSI/PMIC-GLINK 角色切换提供，`init.recovery.qcom.rc` 仍保留默认
+  peripheral 以尽早提供 adb。
+- **Skyward/刻晴主题无滚动条**：`<fastscroll>` 统一替换为透明且 `w="1"`，
+  `linew/rectw/recth=0`；手指滑动仍可滚动列表。
 - **下载器启用完整 TLS 验证**，默认拒绝 HTTP（调试可用
   `NXDL_ALLOW_INSECURE_HTTP=1`）。
 - **WLAN 页面为 Skyward 风格**（`wlan` / `wlan_password` / `wlan_add_name` /

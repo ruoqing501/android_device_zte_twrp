@@ -2992,6 +2992,12 @@ def make_portrait_xml(source):
     xml = xml.replace('<fill color="%text_color%">', '<fill color="%accent_color%">')
     xml = make_skyward_wlan_pages(xml)
     xml = make_download_pages(xml)
+    # Hide scrollbars in every list/logbox (still scrollable by touch).
+    xml = re.sub(
+        r'<fastscroll\b[^>]*/>',
+        '<fastscroll linecolor="#00000000" rectcolor="#00000000" w="1" linew="0" rectw="0" recth="0"/>',
+        xml,
+    )
     audit_page_bounds(xml)
     return xml
 
