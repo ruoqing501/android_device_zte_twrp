@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  仅检出 recovery 构建实际使用的 Linux 主机预编译目录，配合 repo 的
+  sparse-path 自动启用 partial clone，避免 CI 同步 14GB clang / 12GB rust
+  全量仓库导致 runner 磁盘耗尽。
+  保留 clang-r547379（build/soong 默认版本）、clang-stable/clang-3289846
+  （prebuilts/clang Android.bp 引用）以及 rust/linux-x86。
+-->
+<manifest>
+  <extend-project name="platform/prebuilts/clang/host/linux-x86">
+    <sparse-path path="clang-r547379" />
+    <sparse-path path="clang-stable" />
+    <sparse-path path="clang-3289846" />
+    <sparse-path path="llvm-binutils-stable" />
+    <sparse-path path="profiles" />
+    <sparse-path path="mlgo-models" />
+    <sparse-path path="embedded-sysroots" />
+    <sparse-path path="soong" />
+    <sparse-path path="kleaf" />
+    <sparse-path path="docs" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/rust">
+    <sparse-path path="linux-x86" />
+    <sparse-path path="soong" />
+    <sparse-path path="bootstrap" />
+    <sparse-path path="tests" />
+  </extend-project>
+</manifest>

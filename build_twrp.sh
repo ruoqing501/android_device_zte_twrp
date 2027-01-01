@@ -40,6 +40,9 @@ if $DO_SYNC; then
 	git -C .repo/manifests checkout -B default "$MANIFEST_REVISION"
 	mkdir -p .repo/local_manifests
 	cp -f "$DEVICE_DIR/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
+	if [ -f "$DEVICE_DIR/patches/twrp-sparse.xml" ]; then
+		cp -f "$DEVICE_DIR/patches/twrp-sparse.xml" .repo/local_manifests/twrp-sparse.xml
+	fi
 	repo sync -j"$JOBS" --no-tags
 	git -C "$DEVICE_DIR" pull --rebase || true
 else

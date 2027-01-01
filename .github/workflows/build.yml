@@ -79,6 +79,7 @@ jobs:
           git -C .repo/manifests checkout -B default "$TWRP_MANIFEST_REVISION"
           mkdir -p .repo/local_manifests
           cp "device/$DEVICE_PATH/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
+          cp "device/$DEVICE_PATH/patches/twrp-sparse.xml" .repo/local_manifests/twrp-sparse.xml
           repo sync -j4 --no-tags
       - name: Trim unused prebuilts
         run: |
