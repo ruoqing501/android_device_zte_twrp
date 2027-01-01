@@ -2913,7 +2913,7 @@ if python3 -c "import PIL" 2>/dev/null; then
 	python3 "$DEVICE_DIR/tools/make_skyward_theme.py" "$PWD" "$DARK_THEME_SRC" \
 		&& cp -f "$DARK_THEME_SRC" "$DEVICE_DIR/recovery/root/twres/themes/skyward_dark.zip"
 else
-	echo "错误:缺少 PIL，无法保证主题与当前补丁一致；请安装 pillow==10.2.0" >&2
+	echo "错误:缺少 PIL，无法保证主题与当前补丁一致；请安装 pillow（Python 3.14 需 11.3+，推荐 pillow==12.1.0）" >&2
 	exit 1
 fi
 

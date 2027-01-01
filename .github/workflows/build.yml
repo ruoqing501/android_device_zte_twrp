@@ -55,7 +55,9 @@ jobs:
           else
             echo "zram module unavailable, continuing without zram swap"
           fi
-          python3 -m pip install --break-system-packages pillow==10.2.0
+          # ubuntu-latest 默认 Python 3.14 没有 pillow 10.2.0 的 wheel，
+          # 源码构建会报 KeyError: '__version__'；12.x 提供 cp314 wheel。
+          python3 -m pip install --break-system-packages pillow==12.1.0
       - name: Check out device tree
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
