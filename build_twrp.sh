@@ -382,10 +382,6 @@ patch("romdl file var clear on start",
     "bootable/recovery/gui/action.cpp",
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);',
     '\toperation_start("ROM Download");\n\tDataManager::SetValue("tw_romdl_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
-patch("romdl file var clear on otarip",
-    "bootable/recovery/gui/action.cpp",
-    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);',
-    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
 patch("romdl file marker parse",
     "bootable/recovery/gui/action.cpp",
     '\t\tgui_print("%s", line);\n\t\tint pct = 0;',
@@ -480,7 +476,7 @@ insert_before_unique("themectl decl",
     "\tint themectl(std::string arg);")
 insert_before_unique("themectl register",
     "bootable/recovery/gui/action.cpp",
-    "\t\tADD_ACTION(reinjecttwrp);",
+    "\t\tADD_ACTION(reflashtwrp);",
     "\t\tADD_ACTION(themectl);\n",
     "\t\tADD_ACTION(themectl);")
 
@@ -1237,6 +1233,12 @@ int GUIAction::otaripstop(std::string arg __unused)
 
 otarip_impl()
 
+# otarip 实现由 otarip_impl() 生成,必须在其之后打这个补丁
+patch("romdl file var clear on otarip",
+    "bootable/recovery/gui/action.cpp",
+    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);',
+    '\toperation_start("OTA Extract");\n\tDataManager::SetValue("tw_otarip_cancel", 0);\n\tDataManager::SetValue("tw_romdl_file", "");')
+
 # 旧树迁移:otarip 改调 otaextract.sh(新树自动 skip)
 patch("otarip via otaextract.sh",
     "bootable/recovery/gui/action.cpp",
@@ -1255,7 +1257,7 @@ insert_before_unique("otaflash decl",
     "\tint otaflash(std::string arg);")
 insert_before_unique("otaflash register",
     "bootable/recovery/gui/action.cpp",
-    "\t\tADD_ACTION(reinjecttwrp);",
+    "\t\tADD_ACTION(reflashtwrp);",
     "\t\tADD_ACTION(otaflash);\n\t\tADD_ACTION(otaflashcheck);\n",
     "\t\tADD_ACTION(otaflash);")
 
@@ -2088,7 +2090,7 @@ cc_binary {
 '''
 patch("lz4 recovery variant",
     "external/lz4/programs/Android.bp",
-    "", lz4_recovery_bp, append=True)
+    "", lz4_recovery_bp, append=True, skip_if='name: "lz4_recovery"')
 PY
 
 # 主题包依赖补丁后的 portrait.xml;built ui.xml 仅用于取 themeversion,无则默认 6

@@ -149,6 +149,16 @@ otaripper "https://example.com/ota.zip" -p boot   # 走 Wi-Fi 流式解包
 
 ## 实现要点（坑与对策）
 
+- **新系统触屏兼容**：新版 vendor_dlkm 自带
+  `modules.load.recovery`，其中包含 `zte_tpd.ko`，recovery init 会在开机
+  约 0.5 秒时提前加载触摸驱动。此时 SPI 控制器与面板尚未就绪，
+  `synaptics_tcm.0` 平台设备在 `dev->platform_data == NULL` 时 probe，
+  报 `syna_dev_probe: Fail to find hardware configuration` 后永久失败；
+  随后 SPI probe 虽会补上 platform_data，但平台设备不会重试。新增
+  `twrp_touch_reload.sh` 服务：在 TWRP UI 启动时检测到触摸未就绪（旧版
+  Android 16 系统由 TWRP 晚加载驱动，直接跳过），先用当前系统
+  `/vendor/firmware/syna_firmware.img` 覆盖 ramdisk 固件（避免回刷旧版
+  Android 16 固件），再 `rmmod`/`insmod` 重载 `zte_tpd.ko` 即可恢复触摸。
 - **FBE 解密**要求 persist 挂在 `/mnt/vendor/persist`（`on fs` 里完成），
   否则 qseecomd 的 GPFS 文件服务失败，Gatekeeper 返回空 auth token。
   persist 同时挂一份到 `/persist`，TWRP 看到已挂载就不会再 ro 重挂

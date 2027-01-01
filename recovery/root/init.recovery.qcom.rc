@@ -47,6 +47,12 @@ service unbind_inputs /system/bin/sh /system/bin/unbind_inputs.sh
     oneshot
     seclabel u:r:recovery:s0
 
+service twrp_touch_reload /system/bin/sh /system/bin/twrp_touch_reload.sh
+    user root
+    group root
+    oneshot
+    seclabel u:r:recovery:s0
+
 on init
     write /sys/class/backlight/panel0-backlight/brightness 200
     setprop sys.usb.configfs 1
@@ -78,6 +84,7 @@ on property:twrp.modules.loaded=true
     wait /sys/class/power_supply/battery
     start vendor.health-default
     start unbind_inputs
+    start twrp_touch_reload
 
 on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
     start prepdecrypt.vendor
