@@ -36,7 +36,7 @@ echo "==> [1/5] 同步源码"
 if $DO_SYNC; then
 	repo init -u "$MANIFEST_URL" -b twrp-16.0 --depth=1
 	git -C .repo/manifests fetch --depth=1 origin "$MANIFEST_REVISION"
-	git -C .repo/manifests checkout --detach "$MANIFEST_REVISION"
+	git -C .repo/manifests checkout -B default "$MANIFEST_REVISION"
 	repo sync -j"$JOBS" --no-tags
 	git -C "$DEVICE_DIR" pull --rebase
 else
