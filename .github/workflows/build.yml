@@ -26,6 +26,15 @@ jobs:
         uses: rokibhasansagar/slimhub_actions@c2a6e4317d3de2b623ac7395b05e9d2149e8289b
       - name: Maximize build space
         uses: easimon/maximize-build-space@c28619d8999a147d5e09c1199f84ff6af6ad5794
+        with:
+          root-reserve-mb: 1024
+          temp-reserve-mb: 100
+          swap-size-mb: 2048
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168
         with:
@@ -72,6 +81,15 @@ jobs:
           mkdir -p .repo/local_manifests
           cp "device/$DEVICE_PATH/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
           repo sync -j4 --no-tags
+      - name: Trim unused prebuilts
+        run: |
+          set -e
+          # 仅保留 Linux 主机实际使用的 Rust/Clang 预编译目录，避免 runner 磁盘耗尽
+          rm -rf prebuilts/rust/darwin-x86 prebuilts/rust/windows-x86 prebuilts/rust/linux-musl-x86
+          rm -rf prebuilts/clang/host/linux-x86/clang-r522817 \
+                 prebuilts/clang/host/linux-x86/clang-r530567 \
+                 prebuilts/clang/host/linux-x86/clang-r536225
+          df -h
       - name: Build TWRP
         run: |
           set -e
