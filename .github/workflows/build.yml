@@ -35,11 +35,26 @@ jobs:
           set -e
           export DEBIAN_FRONTEND=noninteractive
           sudo apt update
-          sudo apt install -y repo linux-modules-extra-$(uname -r) zram-tools python3-pip
-          sudo modprobe zram
-          sudo sed -i 's/^#PERCENT=50/PERCENT=90/' /etc/default/zramswap
-          sudo sed -i 's/^#PRIORITY=100/PRIORITY=1000/' /etc/default/zramswap
-          sudo systemctl restart zramswap
+          sudo apt install -y repo zram-tools python3-pip
+          # Runner kernels can be newer than the matching linux-modules-extra
+          # package in the Ubuntu archive; zram is only an optional build swap.
+          zram_ok=0
+          if sudo modprobe zram 2>/dev/null; then
+            zram_ok=1
+          else
+            sudo apt install -y "linux-modules-extra-$(uname -r)" || \
+              echo "linux-modules-extra-$(uname -r) unavailable"
+            if sudo modprobe zram 2>/dev/null; then
+              zram_ok=1
+            fi
+          fi
+          if [ "$zram_ok" = 1 ]; then
+            sudo sed -i 's/^#PERCENT=50/PERCENT=90/' /etc/default/zramswap
+            sudo sed -i 's/^#PRIORITY=100/PRIORITY=1000/' /etc/default/zramswap
+            sudo systemctl restart zramswap || true
+          else
+            echo "zram module unavailable, continuing without zram swap"
+          fi
           python3 -m pip install --break-system-packages pillow==10.2.0
       - name: Check out device tree
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
