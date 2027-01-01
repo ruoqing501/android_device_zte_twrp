@@ -37,6 +37,8 @@ if $DO_SYNC; then
 	repo init -u "$MANIFEST_URL" -b twrp-16.0 --depth=1
 	git -C .repo/manifests fetch --depth=1 origin "$MANIFEST_REVISION"
 	git -C .repo/manifests checkout -B default "$MANIFEST_REVISION"
+	mkdir -p .repo/local_manifests
+	cp -f "$DEVICE_DIR/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
 	repo sync -j"$JOBS" --no-tags
 	git -C "$DEVICE_DIR" pull --rebase
 else

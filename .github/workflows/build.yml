@@ -25,6 +25,15 @@ jobs:
         uses: rokibhasansagar/slimhub_actions@c2a6e4317d3de2b623ac7395b05e9d2149e8289b
       - name: Maximize build space
         uses: easimon/maximize-build-space@c28619d8999a147d5e09c1199f84ff6af6ad5794
+        with:
+          root-reserve-mb: 1024
+          temp-reserve-mb: 100
+          swap-size-mb: 2048
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168
         with:
@@ -57,18 +66,29 @@ jobs:
           # ubuntu-latest 默认 Python 3.14 没有 pillow 10.2.0 的 wheel，
           # 源码构建会报 KeyError: '__version__'；12.x 提供 cp314 wheel。
           python3 -m pip install --break-system-packages pillow==12.1.0
+      - name: Check out device tree
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: device/${{ env.DEVICE_PATH }}
+          fetch-depth: 0
       - name: Sync pinned source
         run: |
           set -e
           repo init -u "$TWRP_MANIFEST_URL" -b twrp-16.0 --depth=1
           git -C .repo/manifests fetch --depth=1 origin "$TWRP_MANIFEST_REVISION"
           git -C .repo/manifests checkout -B default "$TWRP_MANIFEST_REVISION"
-          repo sync -c -j4 --no-tags
-      - name: Check out device tree
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          path: device/${{ env.DEVICE_PATH }}
-          fetch-depth: 0
+          mkdir -p .repo/local_manifests
+          cp "device/$DEVICE_PATH/patches/twrp-pins.xml" .repo/local_manifests/twrp-pins.xml
+          repo sync -j4 --no-tags
+      - name: Trim unused prebuilts
+        run: |
+          set -e
+          # 仅保留 Linux 主机实际使用的 Rust/Clang 预编译目录，避免 runner 磁盘耗尽
+          rm -rf prebuilts/rust/darwin-x86 prebuilts/rust/windows-x86 prebuilts/rust/linux-musl-x86
+          rm -rf prebuilts/clang/host/linux-x86/clang-r522817 \
+                 prebuilts/clang/host/linux-x86/clang-r530567 \
+                 prebuilts/clang/host/linux-x86/clang-r536225
+          df -h
       - name: Build TWRP
         run: |
           set -e
