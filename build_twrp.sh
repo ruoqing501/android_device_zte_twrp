@@ -2091,6 +2091,154 @@ cc_binary {
 patch("lz4 recovery variant",
     "external/lz4/programs/Android.bp",
     "", lz4_recovery_bp, append=True, skip_if='name: "lz4_recovery"')
+
+# 新版 TWRP 源码上的兼容与稳定性修复(与新系统 FBE/KeyMint 及进程重启有关)
+patch("blkid null probe guard",
+    "bootable/recovery/partition.cpp",
+    '\tpr = blkid_new_probe_from_filename(Actual_Block_Device.c_str());\n'
+    '\tif (blkid_do_fullprobe(pr)) {\n',
+    '\tpr = blkid_new_probe_from_filename(Actual_Block_Device.c_str());\n'
+    '\tif (!pr) {\n'
+    '\t\tLOGINFO("blkid_new_probe_from_filename failed for %s\\n", Actual_Block_Device.c_str());\n'
+    '\t\treturn;\n'
+    '\t}\n'
+    '\tif (blkid_do_fullprobe(pr)) {\n')
+
+patch("include FsCrypt in partition.cpp",
+    "bootable/recovery/partition.cpp",
+    '\t#include "Decrypt.h"\n#endif',
+    '\t#include "Decrypt.h"\n'
+    '#ifdef TW_INCLUDE_FBE\n'
+    '\t#include "FsCrypt.h"\n'
+    '#endif\n'
+    '#endif')
+
+patch("verify CE key before skipping decrypt",
+    "bootable/recovery/partition.cpp",
+    '\tproperty_get("ro.crypto.fs_crypto_blkdev", crypto_blkdev, "error");\n'
+    '\tif (strcmp(crypto_blkdev, "error") != 0) {\n',
+    '\tproperty_get("ro.crypto.fs_crypto_blkdev", crypto_blkdev, "error");\n'
+    '\t// The ro property survives a TWRP process restart, but the fscrypt CE key\n'
+    '\t// installed in the old process does not. Only trust the property when the\n'
+    '\t// CE key is actually present in this process; otherwise fall through so\n'
+    '\t// Decrypt_Data() re-runs and installs the CE key again.\n'
+    '\tbool ce_key_loaded = false;\n'
+    '#ifdef TW_INCLUDE_FBE\n'
+    '\tfor (int uid : fscrypt_get_unlocked_users()) {\n'
+    '\t\tif (uid == 0) {\n'
+    '\t\t\tce_key_loaded = true;\n'
+    '\t\t\tbreak;\n'
+    '\t\t}\n'
+    '\t}\n'
+    '#else\n'
+    '\tce_key_loaded = true;\n'
+    '#endif\n'
+    '\tif (strcmp(crypto_blkdev, "error") != 0 && ce_key_loaded) {\n')
+
+patch("reuse active metadata dm device",
+    "system/vold/MetadataCrypt.cpp",
+    '    auto& dm = DeviceMapper::Instance();\n'
+    '    if (dm_name == kDmNameUserdata && dm.GetState(dm_name) == DmDeviceState::SUSPENDED) {\n'
+    '        // The device was created in advance, populate it now.\n'
+    '        if (!dm.LoadTableAndActivate(dm_name, table)) {\n'
+    '            LOG(ERROR) << "Failed to populate default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '        if (!dm.WaitForDevice(dm_name, 20s, crypto_blkdev)) {\n'
+    '            LOG(ERROR) << "Failed to wait for default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '    } else if (!dm.CreateDevice(dm_name, table, crypto_blkdev, 5s)) {\n'
+    '        LOG(ERROR) << "Could not create default-key device " << dm_name;\n'
+    '        return false;\n'
+    '    }',
+    '    auto& dm = DeviceMapper::Instance();\n'
+    '    DmDeviceState dm_state = dm.GetState(dm_name);\n'
+    '    if (dm_name == kDmNameUserdata && dm_state == DmDeviceState::SUSPENDED) {\n'
+    '        // The device was created in advance, populate it now.\n'
+    '        if (!dm.LoadTableAndActivate(dm_name, table)) {\n'
+    '            LOG(ERROR) << "Failed to populate default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '        if (!dm.WaitForDevice(dm_name, 20s, crypto_blkdev)) {\n'
+    '            LOG(ERROR) << "Failed to wait for default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '    } else if (dm_name == kDmNameUserdata && dm_state == DmDeviceState::ACTIVE) {\n'
+    '        // A previous recovery process already created this device; reuse it.\n'
+    '        if (!dm.WaitForDevice(dm_name, 5s, crypto_blkdev)) {\n'
+    '            LOG(ERROR) << "Failed to wait for existing default-key device " << dm_name;\n'
+    '            return false;\n'
+    '        }\n'
+    '    } else if (!dm.CreateDevice(dm_name, table, crypto_blkdev, 5s)) {\n'
+    '        LOG(ERROR) << "Could not create default-key device " << dm_name;\n'
+    '        return false;\n'
+    '    }')
+
+twrp_crash_handler_code = r'''
+#include <ucontext.h>
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+#include <execinfo.h>
+
+static void twrp_crash_handler(int sig, siginfo_t* si, void* uctx) {
+    int fd = open("/tmp/twrp_crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+        ucontext_t* uc = (ucontext_t*)uctx;
+        char buf[512];
+        int len = snprintf(buf, sizeof(buf),
+            "CRASH sig=%d code=%d addr=%p pc=%llx lr=%llx sp=%llx r0=%llx r1=%llx r2=%llx x29=%llx\n",
+            sig, si ? si->si_code : 0, si ? si->si_addr : NULL,
+            (unsigned long long)uc->uc_mcontext.pc,
+            (unsigned long long)uc->uc_mcontext.regs[30],
+            (unsigned long long)uc->uc_mcontext.sp,
+            (unsigned long long)uc->uc_mcontext.regs[0],
+            (unsigned long long)uc->uc_mcontext.regs[1],
+            (unsigned long long)uc->uc_mcontext.regs[2],
+            (unsigned long long)uc->uc_mcontext.regs[29]);
+        if (len > 0) write(fd, buf, len);
+        void* frames[32];
+        int nf = backtrace(frames, 32);
+        const char btag[] = "BACKTRACE:";
+        write(fd, btag, sizeof(btag) - 1);
+        for (int i = 0; i < nf; i++) {
+            int bl = snprintf(buf, sizeof(buf), " %p", frames[i]);
+            if (bl > 0) write(fd, buf, bl);
+        }
+        write(fd, "\n", 1);
+        int mfd = open("/proc/self/maps", O_RDONLY);
+        if (mfd >= 0) {
+            char mbuf[512];
+            ssize_t n;
+            while ((n = read(mfd, mbuf, sizeof(mbuf))) > 0)
+                write(fd, mbuf, n);
+            close(mfd);
+        }
+        close(fd);
+    }
+    _exit(139);
+}
+
+static void install_twrp_crash_handler() {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = twrp_crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+    sigaction(SIGABRT, &sa, NULL);
+}
+'''
+patch("crash handler",
+    "bootable/recovery/twrp.cpp",
+    "int main(int argc, char **argv) {\n",
+    twrp_crash_handler_code + "\nint main(int argc, char **argv) {\n")
+patch("crash handler install",
+    "bootable/recovery/twrp.cpp",
+    "\tsignal(SIGPIPE, SIG_IGN);\n",
+    "\tsignal(SIGPIPE, SIG_IGN);\n\tinstall_twrp_crash_handler();\n")
 PY
 
 # 主题包依赖补丁后的 portrait.xml;built ui.xml 仅用于取 themeversion,无则默认 6
